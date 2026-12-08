@@ -40,9 +40,11 @@ const I = {
 };
 
 // ---------- Hilfen ----------
-function toast(msg, ms = 2600) {
-  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
-  setTimeout(() => t.remove(), ms);
+function toast(msg, ms = 2600, act = null) {
+  $$('.toast').forEach(x => x.remove());
+  const t = document.createElement('div'); t.className = 'toast'; const sp = document.createElement('span'); sp.textContent = msg; t.appendChild(sp);
+  if (act) { const b = document.createElement('button'); b.className = 'tact'; b.textContent = act.label || 'Rückgängig'; b.onclick = () => { t.remove(); act.fn(); }; t.appendChild(b); t.classList.add('has-act'); }
+  document.body.appendChild(t); setTimeout(() => t.remove(), ms);
 }
 function setTop(html, compact = false) { top.innerHTML = html; top.parentElement.classList.toggle('compact', compact); }
 function applyTheme() {
@@ -621,11 +623,17 @@ function songMenu(s) {
     if ($('#m-pr', el)) $('#m-pr', el).onclick = () => { close(); setTimeout(() => window.print(), 100); };
     if ($('#m-rs', el)) $('#m-rs', el).onclick = async () => { if (playerSongId === s.id) hidePlayer(); const o = await songDb.get(s.id); for (const t of o?.tracks || []) await fileDb.del(t); await songDb.del(s.id); close(); route(); };
     $('#m-del', el).onclick = async () => {
-      if (!confirm(s.builtin ? 'Startsong ausblenden? Du kannst ihn unter Mehr wieder einblenden.' : 'Song und seine Dateien löschen?')) return;
       if (playerSongId === s.id) hidePlayer();
+      const prev = await songDb.get(s.id), ids = [...(s.tracks || []), ...(s.fileId ? [s.fileId] : [])], files = [];
+      for (const id of ids) { const f = await fileDb.get(id); if (f) files.push(f); }
       if (s.builtin) await songDb.put({ id: s.id, deleted: true });
-      else { for (const t of s.tracks || []) await fileDb.del(t); if (s.fileId) await fileDb.del(s.fileId); await songDb.del(s.id); }
+      else { for (const id of ids) await fileDb.del(id); await songDb.del(s.id); }
       close(); nav('#/songs');
+      toast(s.builtin ? 'Startsong ausgeblendet' : 'Song gelöscht', 7000, { fn: async () => {
+        for (const f of files) await fileDb.put(f);
+        if (prev) await songDb.put(prev); else await songDb.del(s.id);
+        persist(); route(); toast('Wiederhergestellt');
+      } });
     };
   });
 }
@@ -880,15 +888,17 @@ async function showPlayer(s) {
 
   // ---------- Kompakter Player ----------
   const draw = () => {
-    const nm = tracks.length > 1 ? `<select class="inp" id="tsel" style="min-height:34px;padding:4px 6px;flex:1;min-width:0">${tracks.map((t, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : `<div class="nm">${esc(tracks[0].name)}</div>`;
+    const nm = `<div class="nm2">${tracks.length > 1
+      ? `<select class="inp" id="tsel">${tracks.map((t, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>${esc(t.name.replace(/\.[^.]+$/, ''))}</option>`).join('')}</select>`
+      : `<b>${esc(s.title || tracks[0].name.replace(/\.[^.]+$/, ''))}</b>`}<span class="num"><span id="cur">${fmtTime(cur())}</span> / <span id="dur">${fmtTime(dur())}</span></span></div>`;
     const rates = [...new Set([...RATES, rate])].sort((x, y) => x - y);
     p.innerHTML = `<div class="in">
-      <div class="row" style="gap:6px;flex-wrap:nowrap">
+      <div class="row" style="gap:8px;flex-wrap:nowrap">
         <button class="btn icon pri" id="pp" aria-label="Abspielen">${!playing() ? I.play : I.pause}</button>${nm}
         <button class="btn sm${loopOn ? ' on' : ''}" id="lo" title="Looper öffnen" aria-label="Looper öffnen">${I.loop}</button>
-        <select class="inp" id="rt" style="min-height:34px;width:76px;padding:4px" aria-label="Tempo">${rates.map(r => `<option value="${r}"${r === rate ? ' selected' : ''}>${Math.round(r * 100)} %</option>`).join('')}</select>
+        <select class="inp" id="rt" style="min-height:34px;width:72px;padding:4px" aria-label="Tempo">${rates.map(r => `<option value="${r}"${r === rate ? ' selected' : ''}>${Math.round(r * 100)} %</option>`).join('')}</select>
       </div>
-      <div class="row" style="gap:6px;flex-wrap:nowrap;margin-top:4px"><span class="tm num" id="cur">${fmtTime(cur())}</span><input type="range" id="sk" min="0" max="${dur()}" step="0.1" value="${cur()}" class="grow"><span class="tm num" id="dur">${fmtTime(dur())}</span></div>
+      <input type="range" id="sk" min="0" max="${dur()}" step="0.1" value="${cur()}" class="pk" aria-label="Position">
     </div>`;
     $('#pp').onclick = toggle;
     if ($('#tsel')) $('#tsel').onchange = e => { idx = +e.target.value; load(); };
@@ -1014,7 +1024,10 @@ async function showPlayer(s) {
       loops.push({ id: uid(), name, a: A, b: B, file: tracks[idx].id }); await saveDeck(); renderDeck(); toast('Loop gespeichert');
     };
     deck.querySelectorAll('[data-l]').forEach(x => x.onclick = () => { const l = loops.find(y => y.id === x.dataset.l); if (!l) return; A = l.a; B = l.b; loopOn = true; rounds = 0; seek(A); if (!playing()) play(); renderDeck(); });
-    deck.querySelectorAll('[data-x]').forEach(x => x.onclick = async () => { const l = loops.find(y => y.id === x.dataset.x); if (!l || !confirm(`Loop „${l.name}“ löschen?`)) return; loops = loops.filter(y => y !== l); await saveDeck(); renderDeck(); });
+    deck.querySelectorAll('[data-x]').forEach(x => x.onclick = async () => {
+      const l = loops.find(y => y.id === x.dataset.x); if (!l) return; loops = loops.filter(y => y !== l); await saveDeck(); renderDeck();
+      toast(`Loop „${l.name}“ gelöscht`, 6000, { fn: async () => { loops.push(l); await saveDeck(); renderDeck(); } });
+    });
     // Zoom-Wellenform: ziehen = spulen, Loop-Marken nahe am Finger = verschieben
     const wz = q('#wz'); let drag = null;
     const pps = () => wz.getBoundingClientRect().width / zoom, tAt = e => cur() + (e.clientX - wz.getBoundingClientRect().left - wz.getBoundingClientRect().width / 2) / pps();
@@ -1306,6 +1319,12 @@ async function viewTuner() {
     try { await startTuner(); }
     catch (e) { tuner = null; $('#pst').textContent = hz.textContent = 'Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Browsers erlauben.'; }
   };
+  // Mikrofon startet sofort (nach der einmaligen Freigabe). Verweigert iOS den Start ohne Fingertipp, bleibt der Knopf bereit.
+  setTimeout(async () => {
+    if (tuner || !$('#go')) return;
+    try { await startTuner(); if (ac().state !== 'running') { tuner.stop(); tuner = null; $('#go').textContent = 'Mikrofon starten'; keepAwake(false); } }
+    catch { tuner = null; if ($('#go')) $('#go').textContent = 'Mikrofon starten'; }
+  }, 0);
   cleanup = () => { if (tuner) tuner.stop(); cancelAnimationFrame(sAnim); keepAwake(false); };
 }
 
