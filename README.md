@@ -3,6 +3,16 @@
 **play guitar. not subscriptions.** Gitarren- und Ukulele-App ohne Werbung, ohne Abo, ohne Konto.
 Teil von OpenSuite. Von Calvin Steinbach.
 
+**https://calvinsteinbach.github.io/openfret/**
+
+## Installieren
+
+OpenFret ist eine Web-App (PWA). Kein App Store, keine Anmeldung.
+
+**iPhone:** Link in **Safari** öffnen, Teilen-Symbol → **„Zum Home-Bildschirm“**.
+
+**Android:** Link in **Chrome** öffnen, Menü (drei Punkte) → **„Zum Startbildschirm hinzufügen“** oder **„App installieren“**.
+
 ## Funktionen
 
 - **Songbuch:** Songs mit Akkorden über dem Text, als ChordPro (`[Am]Text`) oder klassisch mit Akkordzeilen über dem Text.
@@ -37,7 +47,7 @@ geschützt, und eine veröffentlichte PWA ist für jeden mit dem Link abrufbar. 
 | `tools/build_chords.py` | Baut `public/chords.json` aus `data/chords-db` |
 | `tools/build_pwa.py` | Baut die PWA mit Service Worker nach `dist/pwa` |
 | `tools/make_icons.py` | Zeichnet die App-Symbole |
-| `.github/workflows/pwa.yml` | Veröffentlicht `dist/pwa` auf dem Branch `gh-pages` (nur von Hand gestartet) |
+| `.github/workflows/pwa.yml` | Baut die PWA bei jedem Push auf `main` und veröffentlicht sie auf dem Branch `gh-pages` |
 
 Lokal ausprobieren: `python3 -I tools/build_pwa.py` und dann `python3 -m http.server -d dist/pwa 8000`,
 im Browser `http://localhost:8000` öffnen. Ohne Framework, ohne npm.
