@@ -15,11 +15,18 @@ def main():
     js, n = re.subn(r"const APP_VERSION = '[^']*'", f"const APP_VERSION = '1.0.{ver}'", js)
     assert n == 1, 'APP_VERSION nicht gefunden'
     open(app, 'w', encoding='utf-8').write(js)
+    # Module mit ?v=N importieren: so lädt der Browser nach einem Update nie eine veraltete audio.js oder app-Teil aus dem HTTP-Zwischenspeicher
+    for f in os.listdir(OUT):
+        if f.endswith('.js') and f not in ('sw.js', 'pwa.js') and not f.startswith(('pdf', 'beatnn-worker')):
+            fp = os.path.join(OUT, f); t = open(fp, encoding='utf-8').read()
+            t2 = re.sub(r"(from\s+'\./[A-Za-z0-9_-]+\.js)'", rf"\1?v={ver}'", t)
+            t2 = re.sub(r"(new URL\('\./beatnn-worker\.js)'", rf"\1?v={ver}'", t2)
+            if t2 != t: open(fp, 'w', encoding='utf-8').write(t2)
     html = html.replace('</body>', '<script src="./pwa.js" defer></script>\n</body>', 1)
     open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8').write(html)
     open(os.path.join(OUT, 'pwa.js'), 'w', encoding='utf-8').write(PWA_JS)
     files = ['./', './index.html', f'./style.css?v={ver}', f'./app.js?v={ver}', './pwa.js', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png']
-    files += ['./' + f for f in sorted(os.listdir(PUB)) if f.endswith(('.js', '.json')) and f != 'app.js' and not f.startswith('pdf')]  # pdf.js (1,4 MB) wird erst beim ersten PDF geladen und dann zwischengespeichert
+    files += ['./' + f + ('?v=' + ver if f.endswith('.js') and f not in ('pwa.js', 'beatnn-worker.js') else '') for f in sorted(os.listdir(PUB)) if f.endswith(('.js', '.json')) and f != 'app.js' and not f.startswith('pdf')]  # pdf.js (1,4 MB) wird erst beim ersten PDF geladen
     open(os.path.join(OUT, 'sw.js'), 'w', encoding='utf-8').write(SW_JS.replace('__V__', ver).replace('__FILES__', json.dumps(files)))
     open(os.path.join(OUT, '.nojekyll'), 'w').write('')
     print('PWA fertig:', OUT, 'Version', ver)
