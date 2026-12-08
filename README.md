@@ -36,7 +36,7 @@ wieder ein.
 - Eigene Sammlung importieren: Text, ChordPro, PDF, Bilder und Audio, auch ganze Ordner. Gleich benannte Dateien werden ein Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`)
 - PDFs mit allen Seiten untereinander, auch auf dem iPhone
 - ZIP-Dateien lassen sich direkt importieren (werden in der App entpackt)
-- Backing-Track-Player mit Looper-Deck wie in DJ-Software: gezoomte Wellenform zum Spulen, Übersicht, IN/OUT/Reloop, ÷2 und ×2, Auto-Loop, vier Cue-Marken, Tempo-Regler 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, Beat-Raster, das beim ersten Öffnen automatisch erkannt wird (klassisch oder optional mit dem neuronalen Netz Beat This!), von Hand anpassbar: BPM, ÷2 und ×2, Versatz, Raster in der Wellenform ziehen, Eins setzen, benannte Loops pro Song
+- Backing-Track-Player mit Looper-Deck wie in DJ-Software (nahtlose Schleife bei 100 % Tempo, IN/OUT/Auto-Loop rasten am Beat-Raster ein): gezoomte Wellenform zum Spulen, Übersicht, IN/OUT/Reloop, ÷2 und ×2, Auto-Loop, vier Cue-Marken, Tempo-Regler 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, Beat-Raster, das beim ersten Öffnen automatisch erkannt wird (klassisch oder optional mit dem neuronalen Netz Beat This!), von Hand anpassbar: BPM, ÷2 und ×2, Versatz, Raster in der Wellenform ziehen, Eins setzen, benannte Loops pro Song
 - Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, zum Anhören
 - Stimmgerät über das Mikrofon, auch als Polytune (alle Saiten gleichzeitig): Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
 - Metronom von 30 bis 260 BPM mit Takt, Unterteilung, Betonung und Tippen
