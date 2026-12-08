@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.27';
+const APP_VERSION = '1.0.28';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1238,8 +1238,8 @@ async function viewTuner() {
       for (let r = 4; r <= 8; r++) dot(cc, r, col, 1); // senkrechte Reihe
       for (let c = Math.min(cc, CC); c <= Math.max(cc, CC); c++) dot(c, 6, col, .55); // Spur zur Mitte
       const nm = M.noteName(sNote % 12, { german: S.german, flat: false }), acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '';
-      GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(14 + k, 3 + r, col, 1)));
-      if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(19 + k, 3 + r, col, 1)));
+      GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(14 + k, 3 + r, '#ff4a2e', 1)));
+      if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(19 + k, 3 + r, '#ff4a2e', 1)));
     }
   };
   const onPitch = (midi, rms) => {
