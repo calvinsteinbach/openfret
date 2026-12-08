@@ -436,3 +436,19 @@ html{scrollbar-width:none}
 .sh-r.s2 .dk-b{white-space:normal;line-height:1.15;font-size:13px;padding:0 8px;text-align:center}
 .set.stk{flex-direction:column;align-items:stretch;gap:8px;padding-top:10px;padding-bottom:12px}.set.stk .l{flex:none}.set.stk .seg{display:grid;width:100%}
 .item .s{margin-top:5px}.item .s .badge{margin-top:1px}
+
+/* ---------- Startscreen: Logo federt herein, die sechs Saiten werden angezupft, dann die Wortmarke ---------- */
+#splash{position:fixed;inset:0;z-index:200;background:var(--bg);display:grid;place-content:center;justify-items:center;padding-bottom:40px;transition:opacity .45s ease,transform .45s cubic-bezier(.4,0,.2,1)}
+#splash svg{width:148px;height:148px;overflow:visible;animation:spLogo 1.2s linear .05s both;will-change:transform,opacity}
+#splash .r1,#splash .r2{stroke:light-dark(var(--a),var(--ad))}
+#splash .st{fill:light-dark(var(--al),var(--ald));transform-box:fill-box;transform-origin:center;animation:spPluck .95s cubic-bezier(.2,.7,.2,1) calc(.95s + var(--i) * .07s) both}
+#splash b{margin-top:26px;font-size:34px;line-height:41px;font-weight:700;letter-spacing:-.02em;animation:spWord .56s cubic-bezier(.2,.8,.2,1) 1.25s both;will-change:transform,opacity}
+#splash small{margin-top:2px;font-size:15px;color:var(--mut);animation:spTag .5s cubic-bezier(.2,.8,.2,1) 1.4s both;will-change:transform,opacity}
+#splash.out{opacity:0;transform:scale(1.06);pointer-events:none}
+@keyframes spLogo{0%{opacity:0;transform:scale(.55) rotate(-120deg);animation-timing-function:cubic-bezier(.2,.8,.3,1)}45%{opacity:1;transform:scale(1.05) rotate(4deg);animation-timing-function:ease-in-out}65%{transform:scale(1) rotate(0)}100%{opacity:1;transform:none}}
+@keyframes spPluck{0%{transform:translateX(0)}12%{transform:translateX(-9px)}28%{transform:translateX(7px)}44%{transform:translateX(-5px)}60%{transform:translateX(3.5px)}78%{transform:translateX(-2px)}100%{transform:none}}
+@keyframes spWord{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:none}}
+@keyframes spTag{from{opacity:0;transform:translate3d(0,8px,0)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#splash *{animation:none!important;opacity:1}}
+/* Wischaktionen: die Knöpfe sind nur sichtbar, solange gewischt wird (sonst blitzen sie an den runden Ecken durch) */
+.sw-act{visibility:hidden}.sw-li.sw-on .sw-act{visibility:visible}

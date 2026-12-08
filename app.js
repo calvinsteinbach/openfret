@@ -1,15 +1,15 @@
 // OpenFret: Songbuch, Tabs, Akkorde, Stimmgerät und Metronom. Alles bleibt auf dem Gerät.
 'use strict';
-import * as M from './music.js?v=55';
-import { chordSvg, chordMidis } from './diagram.js?v=55';
-import { strum, warm, warmGuitar, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=55';
-import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=55';
-import { PD_SONGS } from './songs.js?v=55';
-import { detectBeats } from './beats.js?v=55';
-import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=55';
+import * as M from './music.js?v=56';
+import { chordSvg, chordMidis } from './diagram.js?v=56';
+import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=56';
+import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=56';
+import { PD_SONGS } from './songs.js?v=56';
+import { detectBeats } from './beats.js?v=56';
+import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=56';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.55';
+const APP_VERSION = '1.0.56';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -418,9 +418,9 @@ async function viewSongs() {
     $$('#ls .sw-li').forEach(li => {
       const it = li.querySelector('.item'); let x0 = 0, y0 = 0, dx = 0, drag = false, moved = false;
       it.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; drag = false; it.style.transition = 'none'; }, { passive: true });
-      it.addEventListener('touchmove', e => { const t = e.touches[0]; dx = t.clientX - x0; if (!drag && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(t.clientY - y0) * 1.5) drag = true; if (drag) { moved = true; it.style.transform = `translateX(${Math.max(-160, Math.min(0, (li.dataset.open ? -160 : 0) + dx))}px)`; } }, { passive: true });
-      it.addEventListener('touchend', () => { it.style.transition = ''; if (drag) { if ((li.dataset.open ? -160 : 0) + dx < -70) { li.dataset.open = '1'; it.style.transform = 'translateX(-160px)'; } else { delete li.dataset.open; it.style.transform = ''; } setTimeout(() => { moved = false; }, 60); } });
-      it.addEventListener('click', e => { if (moved || li.dataset.open) { e.preventDefault(); if (!moved) { delete li.dataset.open; it.style.transform = ''; } } });
+      it.addEventListener('touchmove', e => { const t = e.touches[0]; dx = t.clientX - x0; if (!drag && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(t.clientY - y0) * 1.5) drag = true; if (drag) { moved = true; li.classList.add('sw-on'); it.style.transform = `translateX(${Math.max(-160, Math.min(0, (li.dataset.open ? -160 : 0) + dx))}px)`; } }, { passive: true });
+      it.addEventListener('touchend', () => { it.style.transition = ''; if (drag) { if ((li.dataset.open ? -160 : 0) + dx < -70) { li.dataset.open = '1'; it.style.transform = 'translateX(-160px)'; } else { delete li.dataset.open; it.style.transform = ''; setTimeout(() => li.classList.remove('sw-on'), 260); } setTimeout(() => { moved = false; }, 60); } });
+      it.addEventListener('click', e => { if (moved || li.dataset.open) { e.preventDefault(); if (!moved) { delete li.dataset.open; it.style.transform = ''; setTimeout(() => li.classList.remove('sw-on'), 260); } } });
     });
   };
   $('#ls').onclick = async e => {
@@ -643,13 +643,13 @@ function chordSheet(tok, label, inst) {
     const draw = () => {
       if (!hit) { $('#cs', el).innerHTML = '<p class="empty">Für diesen Akkord habe ich kein Griffbild.</p>'; return; }
       const p = hit.positions[i];
-      warm(chordMidis(p, chordDb[inst].tuning), inst === 'ukulele' ? 'nylon' : 'steel'); // Töne im Hintergrund vorberechnen
+      warm(); // Gitarrenaufnahmen im Hintergrund laden
       $('#cs', el).innerHTML = `<div style="padding:10px 0">${chordSvg(p, chordDb[inst].strings, { lefty: S.lefty, size: 1.5 })}</div>
         <div class="row"><button class="btn" id="pv" ${i ? '' : 'disabled'}>‹</button><div class="grow" style="text-align:center" class="mut">Griff ${i + 1} von ${hit.positions.length}</div><button class="btn" id="nx" ${i < hit.positions.length - 1 ? '' : 'disabled'}>›</button></div>
         <button class="btn pri" id="pl" style="width:100%;margin-top:10px">${I.sound} Anhören</button>`;
       $('#pv', el).onclick = () => { i--; draw(); };
       $('#nx', el).onclick = () => { i++; draw(); };
-      $('#pl', el).onclick = () => strum(chordMidis(p, chordDb[inst].tuning), { kind: inst === 'ukulele' ? 'nylon' : 'steel' });
+      $('#pl', el).onclick = () => strum(chordMidis(p, chordDb[inst].tuning));
     };
     draw();
   });
@@ -1214,7 +1214,7 @@ async function viewEdit(id) {
 const COMMON = [['major', 'Dur'], ['minor', 'Moll'], ['7', '7'], ['maj7', 'maj7'], ['m7', 'm7'], ['sus2', 'sus2'], ['sus4', 'sus4'], ['add9', 'add9'], ['6', '6'], ['m6', 'm6'], ['9', '9'], ['dim', 'dim'], ['dim7', 'dim7'], ['aug', 'aug'], ['7sus4', '7sus4'], ['m7b5', 'm7b5']];
 let chordState = null;
 async function viewChords() {
-  warmGuitar();
+  warm();
   await chordDbReady;
   chordState = chordState || { inst: S.instrument, root: 0, suf: 'major' };
   const cs = chordState;
@@ -1239,7 +1239,6 @@ async function viewChords() {
     const pos = d.chords[`${cs.root}|${cs.suf}`] || [];
     const notes = pos[0] ? [...new Set(chordMidis(pos[0], d.tuning).map(m => M.noteName(m % 12, { flat: [3, 10, 8, 1, 5].includes(cs.root), german: S.german })))].join(' · ') : '';
     $('#nt').textContent = notes ? 'Töne: ' + notes : '';
-    if (pos[0]) warm(chordMidis(pos[0], d.tuning), cs.inst === 'ukulele' ? 'nylon' : 'steel'); // Standard-Griff im Hintergrund vorberechnen
     $('#pos').innerHTML = pos.length ? pos.map((p, i) => `<div class="pos" data-p="${i}">${chordSvg(p, d.strings, { lefty: S.lefty, size: 1.15 })}<div class="n">${i === 0 ? 'Standard' : `Variante ${i + 1}`}${p[2] > 1 ? ` · ${p[2]}. Bund` : ''} · antippen zum Hören</div></div>`).join('') : '<p class="empty">Für dieses Instrument gibt es diesen Akkord nicht.</p>';
   };
   draw();
@@ -1248,7 +1247,7 @@ async function viewChords() {
     const r = e.target.closest('[data-r]'), sf = e.target.closest('[data-s]'), p = e.target.closest('[data-p]');
     if (r) { cs.root = +r.dataset.r; draw(); }
     if (sf) { cs.suf = sf.dataset.s; draw(); }
-    if (p) { const d = chordDb[cs.inst]; strum(chordMidis(d.chords[`${cs.root}|${cs.suf}`][+p.dataset.p], d.tuning), { kind: cs.inst === 'ukulele' ? 'nylon' : 'steel' }); }
+    if (p) { const d = chordDb[cs.inst]; strum(chordMidis(d.chords[`${cs.root}|${cs.suf}`][+p.dataset.p], d.tuning)); }
   };
   $('#cq').oninput = e => {
     const v = e.target.value.trim(); if (!v) return;
@@ -1279,7 +1278,7 @@ const TUNINGS = {
 const nameToMidi = n => { const m = /^([A-G])(#|b)?(-?\d)$/.exec(n); return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };
 
 async function viewTuner() {
-  warmGuitar(); // Gitarrenaufnahmen für den Referenzton im Hintergrund laden
+  warm(); // Gitarrenaufnahmen für den Referenzton im Hintergrund laden
   setTop(`<h1>Stimmen</h1>`);
   const tun = TUNINGS[S.tuning] ? S.tuning : 'guitar-standard';
   main.innerHTML = `<div style="margin-top:14px"><select class="inp" id="tu">${Object.entries(TUNINGS).map(([k, [l]]) => `<option value="${k}"${k === tun ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
@@ -1656,4 +1655,13 @@ async function viewMore() {
 applyTheme();
 renderTabs();
 window.addEventListener('hashchange', route);
-route();
+// Startscreen ausblenden, sobald die erste Ansicht steht (mindestens, bis die Saiten angezupft wurden)
+function hideSplash() {
+  const sp = document.getElementById('splash'); if (!sp || sp.dataset.out) return; sp.dataset.out = 1;
+  const wait = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Math.max(0, 2150 - performance.now());
+  setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 520); }, wait);
+}
+setTimeout(hideSplash, 6000);
+route().finally(hideSplash);
+// Neue Version: nicht mehr mitten im Start neu laden, sondern anbieten
+window.addEventListener('of-update', () => toast('Neue Version bereit', 12000, { label: 'Neu laden', fn: () => location.reload() }));

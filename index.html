@@ -20,17 +20,29 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="OpenFret">
 <link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./icon.svg?v=55" type="image/svg+xml">
-<link rel="apple-touch-icon" href="./icon-180.png?v=55">
-<link rel="stylesheet" href="./style.css?v=55">
+<link rel="icon" href="./icon.svg?v=56" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon-180.png?v=56">
+<link rel="stylesheet" href="./style.css?v=56">
 <script>try{var o=JSON.parse(localStorage.getItem('of:settings')||'{}'),d=document.documentElement.dataset;if(o.theme&&o.theme!=='system')d.theme=o.theme;if(o.accent&&o.accent!=='indigo')d.accent=o.accent}catch(e){}</script>
 </head>
 <body>
+<div id="splash" aria-hidden="true">
+  <svg viewBox="52 52 408 408">
+    <defs><clipPath id="spHole"><circle cx="256" cy="256" r="125"/></clipPath></defs>
+    <circle class="r1" cx="256" cy="256" r="196" fill="none" stroke-width="10"/>
+    <circle class="r2" cx="256" cy="256" r="140" fill="none" stroke-width="30"/>
+    <g clip-path="url(#spHole)">
+      <rect class="st" style="--i:0" x="193.5" y="131" width="5" height="250"/><rect class="st" style="--i:1" x="217.5" y="131" width="5" height="250"/><rect class="st" style="--i:2" x="241.5" y="131" width="5" height="250"/>
+      <rect class="st" style="--i:3" x="265.5" y="131" width="5" height="250"/><rect class="st" style="--i:4" x="289.5" y="131" width="5" height="250"/><rect class="st" style="--i:5" x="313.5" y="131" width="5" height="250"/>
+    </g>
+  </svg>
+  <b>OpenFret</b><small>play guitar. not subscriptions</small>
+</div>
 <header class="top"><div class="in" id="top"></div></header>
 <main class="page" id="main"></main>
 <div class="player" id="player" hidden></div>
 <nav class="tabs glass" aria-label="Bereiche"><div class="in" id="tabs"></div></nav>
-<script type="module" src="./app.js?v=55"></script>
+<script type="module" src="./app.js?v=56"></script>
 <script src="./pwa.js" defer></script>
 </body>
 </html>
