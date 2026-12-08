@@ -1,15 +1,15 @@
 // OpenFret: Songbuch, Tabs, Akkorde, Stimmgerät und Metronom. Alles bleibt auf dem Gerät.
 'use strict';
-import * as M from './music.js?v=57';
-import { chordSvg, chordMidis } from './diagram.js?v=57';
-import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=57';
-import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=57';
-import { PD_SONGS } from './songs.js?v=57';
-import { detectBeats } from './beats.js?v=57';
-import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=57';
+import * as M from './music.js?v=58';
+import { chordSvg, chordMidis } from './diagram.js?v=58';
+import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=58';
+import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=58';
+import { PD_SONGS } from './songs.js?v=58';
+import { detectBeats } from './beats.js?v=58';
+import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=58';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.57';
+const APP_VERSION = '1.0.58';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -687,7 +687,7 @@ function songMenu(s) {
   });
 }
 
-// ---------- Backing-Track-Player mit Looper (Deck wie in DJ-Software) ----------
+// ---------- Backing-Track-Player mit Looper ----------
 let audioEl = null, playerUrl = null, playerStop = null;
 function hidePlayer() {
   if (playerStop) { playerStop(); playerStop = null; }
@@ -819,7 +819,7 @@ async function showPlayer(s) {
     }).catch(() => { beatMsg = 'Takt nicht erkannt'; renderDeck(); });
   };
   const setRate = r => { rate = clamp(Math.round(r * 100) / 100, .25, 2); a.playbackRate = rate; if (eng && rate !== 1) toElement(true); else if (!a.paused && rate === 1 && useEng()) toEngine(); syncDeck(); const rt = $('#rt'); if (rt) { if (![...rt.options].some(o => +o.value === rate)) draw(); else rt.value = rate; } };
-  // Wiedergabe wie in DJ-Software: Der ganze Track liegt dekodiert im Speicher und wird über Web Audio abgespielt.
+  // Der ganze Track liegt dekodiert im Speicher und wird über Web Audio abgespielt.
   // Springen, Loop setzen, Loop ändern und Loop verlassen geschehen sofort und samplegenau, ohne zu suchen und ohne Warten:
   //  - Loop setzen oder ändern: loopStart und loopEnd der laufenden Quelle werden direkt umgestellt
   //  - Springen oder Start am Loop-Anfang: eine neue Quelle beginnt in 3 Millisekunden am Zielpunkt
@@ -1019,7 +1019,7 @@ async function showPlayer(s) {
     const stat = busy ? `${busy.stage} ${Math.round(busy.p * 100)} %` : have ? 'Bereit, die Erkennung läuft auf dem Gerät' : 'Dieses neuronale Netz ist noch nicht geladen';
     return `<div class="dk-sheet">
       <div class="sh-h"><b>Grid</b><span class="mut">${hasGrid() ? (dyn() ? 'dynamisch, ' + m.beats.length + ' Beats' : 'fest') : 'noch keins'}</span><button class="dk-b s" id="gx" aria-label="Schließen">${I.x}</button></div>
-      <div class="sh-r s5"><button class="dk-b" data-bpm="-1">−1</button><button class="dk-b" data-bpm="-0.1">−0,1</button><span class="sh-v num">${hasGrid() ? m.bpm.toFixed(2) : '–'}<small>BPM</small></span><button class="dk-b" data-bpm="0.1">+0,1</button><button class="dk-b" data-bpm="1">+1</button></div>
+      <div class="sh-r s5"><button class="dk-b" data-bpm="-1">−1</button><button class="dk-b" data-bpm="-0.1">−0,1</button><span class="sh-v num">${hasGrid() ? m.bpm.toFixed(2) : '·'}<small>BPM</small></span><button class="dk-b" data-bpm="0.1">+0,1</button><button class="dk-b" data-bpm="1">+1</button></div>
       <div class="sh-r s5"><button class="dk-b" id="gh">÷2</button><button class="dk-b" id="gd">×2</button><button class="dk-b" id="tap2">TAP</button><button class="dk-b" id="gb" title="Nächste Grid-Linie auf die aktuelle Stelle ziehen">Beat hier</button><button class="dk-b" id="g1" title="Nächsten Beat zur Eins machen">Eins hier</button></div>
       <div class="sh-r s5"><button class="dk-b" data-sh="-50">−50 ms</button><button class="dk-b" data-sh="-10">−10</button><button class="dk-b ${gridDrag ? 'lit' : ''}" id="gdrag" title="In der Wellenform ziehen verschiebt das Grid">Ziehen</button><button class="dk-b" data-sh="10">+10</button><button class="dk-b" data-sh="50">+50 ms</button></div>
       <div class="sh-r s3"><button class="dk-b" id="gcl">Klassisch erkennen</button><button class="dk-b" id="gdel">Grid löschen</button><button class="dk-b ${quantOn() ? 'lit' : ''}" id="gq" title="IN, OUT, Auto-Loop und Marken rasten am Grid ein">Einrasten</button></div>
@@ -1057,7 +1057,7 @@ async function showPlayer(s) {
       <div class="dk-r tp"><i>Tempo</i><input type="range" id="rg" min="0.5" max="1.25" step="0.01" value="${rate}"><button class="dk-b" id="r1">${(rate * 100).toFixed(0)} %</button>
         <button class="dk-b ${train ? 'lit' : ''}" id="tr" title="Alle zwei Runden 5 % schneller">Training</button>
         <select class="inp" id="gp" aria-label="Pause zwischen den Runden">${[0, 1, 2, 3, 5].map(g => `<option value="${g}"${g === gap ? ' selected' : ''}>${g ? 'Pause ' + g + ' s' : 'Pause aus'}</option>`).join('')}</select></div>
-      <div class="dk-r rs"><i>${hasGrid() ? m.bpm.toFixed(1) : '–'}<small>${nnBusy && nnBusy.kind === 'run' ? 'erkenne …' : m.auto ? 'BPM ' + (m.auto === true ? 'auto' : String(m.auto).replace(/^Netz/, 'neuronal').replace(', bearbeitet', '')) : 'BPM'}</small></i>
+      <div class="dk-r rs"><i>${hasGrid() ? m.bpm.toFixed(1) : '·'}<small>${nnBusy && nnBusy.kind === 'run' ? 'erkenne …' : m.auto ? 'BPM ' + (m.auto === true ? 'auto' : String(m.auto).replace(/^Netz/, 'neuronal').replace(', bearbeitet', '')) : 'BPM'}</small></i>
         <button class="dk-b" id="tap">TAP</button><button class="dk-b" id="grid" title="Taktanfang an die aktuelle Stelle setzen">Eins hier</button><button class="dk-b ${gridOpen ? 'lit' : ''}" id="gedit">Grid ▸</button></div>
       <div class="dk-r sv"><button class="dk-b s3" id="sv">+ Loop</button><div class="dk-chips">${ml.length ? ml.map(l => `<span class="dk-chip"><button data-l="${l.id}">${esc(l.name)} <small>${ft(l.a)}</small></button><button data-x="${l.id}" aria-label="Löschen">×</button></span>`).join('') : '<span class="mut small">Gespeicherte Loops erscheinen hier</span>'}</div></div>
       ${gridOpen ? gridSheet() : ''}
@@ -1333,7 +1333,7 @@ async function viewTuner() {
   };
   const drawPoly = () => {
     const nt = notesNow(); $('#py').style.gridTemplateColumns = `repeat(${Math.max(1, nt.length)},1fr)`;
-    $('#py').innerHTML = nt.map((n, i) => { const m = nameToMidi(n); return `<div class="pcol" data-i="${i}"><button class="pn" data-m="${m}">${esc(M.noteName(m % 12, { german: S.german, flat: false }))}<small>${n}</small></button><div class="pc num">–</div></div>`; }).join('');
+    $('#py').innerHTML = nt.map((n, i) => { const m = nameToMidi(n); return `<div class="pcol" data-i="${i}"><button class="pn" data-m="${m}">${esc(M.noteName(m % 12, { german: S.german, flat: false }))}<small>${n}</small></button><div class="pc num">·</div></div>`; }).join('');
     lastSt = []; focus = -1; requestAnimationFrame(() => drawMatrix([]));
   };
   const applyMode = () => {
@@ -1346,7 +1346,7 @@ async function viewTuner() {
     st.forEach((x, i) => {
       const c = cols[i]; if (!c) return; const ok = polyOk[i] === true;
       c.className = 'pcol' + (x.live ? (ok ? ' ok' : Math.abs(x.cents) <= 15 ? ' near' : ' far') : '');
-      c.querySelector('.pc').textContent = x.live ? (x.cents > 0 ? '+' : '') + Math.round(x.cents) : '–';
+      c.querySelector('.pc').textContent = x.live ? (x.cents > 0 ? '+' : '') + Math.round(x.cents) : '·';
       if (!(x.live && ok)) all = false;
     });
     $('#pst').textContent = all ? 'Alle Saiten gestimmt ✓' : st.some(x => x.live) ? 'Rot: noch nicht gestimmt. Höher heißt zu hoch.' : 'Alle Saiten zusammen anschlagen';
@@ -1511,7 +1511,7 @@ async function viewMetronome() {
   const header = () => {
     const u = unit(), q = ms.bpm * u.q, tm = tempoMarking(q);
     $('#mu').innerHTML = `<b>${u.sym}</b> = ${ms.bpm} <span class="mut">· ${u.word}</span>`;
-    $('#bn').innerHTML = `${tm.name} <small>${tm.lo}–${tm.hi > 900 ? '' : tm.hi}${tm.hi > 900 ? ' ♩+' : ' ♩'}</small>`;
+    $('#bn').innerHTML = `${tm.name} <small>${tm.hi > 900 ? tm.lo + '+' : tm.lo + ' bis ' + tm.hi} ♩</small>`;
     $('#bpm').textContent = ms.bpm; $('#sl').value = ms.bpm;
   };
   const setBpm = v => { v = Math.max(20, Math.min(300, Math.round(v))); ms.bpm = v; metro.bpm = v; persist(); header(); };
@@ -1523,7 +1523,7 @@ async function viewMetronome() {
     const bt = $('#bt'); if (bt) bt.classList.toggle('silent', !!inf.muted); // stummer Takt: Anzeige gedimmt, der Takt läuft sichtbar weiter
     setStatus(inf.counting ? `Vorzähler · Schlag ${p + 1}` : `Takt ${inf.bar + 1} · Schlag ${p + 1}${inf.muted ? ' · stumm' : ''}`);
   };
-  metro.onBpm = nb => { $('#bpm') && ($('#bpm').textContent = nb); const u = unit(), tm = tempoMarking(nb * u.q); $('#mu') && ($('#mu').innerHTML = `<b>${u.sym}</b> = ${nb} <span class="mut">· ${u.word}</span>`); $('#bn') && ($('#bn').innerHTML = `${tm.name} <small>${tm.lo}–${tm.hi > 900 ? '' : tm.hi} ♩</small>`); $('#sl') && ($('#sl').value = nb); };
+  metro.onBpm = nb => { $('#bpm') && ($('#bpm').textContent = nb); const u = unit(), tm = tempoMarking(nb * u.q); $('#mu') && ($('#mu').innerHTML = `<b>${u.sym}</b> = ${nb} <span class="mut">· ${u.word}</span>`); $('#bn') && ($('#bn').innerHTML = `${tm.name} <small>${tm.hi > 900 ? tm.lo + '+' : tm.lo + ' bis ' + tm.hi} ♩</small>`); $('#sl') && ($('#sl').value = nb); };
   const sheetSig = () => sheet(`<div class="row"><h3 class="grow" style="color:var(--ink);font-size:20px">Taktart</h3><button class="btn ghost sm" data-close>Schließen</button></div>
     <div class="sigs">${SIGS.map(([n, d]) => `<button class="sig${n === ms.num && d === ms.den ? ' on' : ''}" data-sg="${n}/${d}"><span class="num">${n}</span><i></i><span class="num">${d}</span></button>`).join('')}</div>
     <div class="card" style="margin-top:12px"><ul class="list"><li class="set"><div class="l">Eigene Taktart</div><div class="row" style="gap:8px;flex-wrap:nowrap">${stepper('sn', ms.num)}<b>/</b><div class="seg" id="sd">${[2, 4, 8, 16].map(d => `<button data-d="${d}" class="${ms.den === d ? 'on' : ''}">${d}</button>`).join('')}</div></div></li></ul></div>

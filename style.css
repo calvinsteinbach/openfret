@@ -243,7 +243,7 @@ input[type=range]{accent-color:var(--btn);height:28px}
 .pdfpages{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}.pdfpg{width:100%;height:auto;background:#fff;border-radius:var(--r-ctl);display:block}
 
 
-/* Looper-Deck (immer dunkel, wie DJ-Software). Füllt den Bildschirm und passt sich der Höhe an, kein Scrollen. */
+/* Looper-Deck (immer dunkel). Füllt den Bildschirm und passt sich der Höhe an, kein Scrollen. */
 .deck{position:fixed;inset:0;z-index:80;background:color-mix(in srgb,var(--ad) 5%,#0d0e11);color:#eceef2;overflow:hidden;font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none}
 .deck *{box-sizing:border-box}
 .dk{height:100%;width:100%;max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 8px) 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;flex-direction:column;gap:clamp(4px,.9dvh,8px);--rh:clamp(34px,5.6dvh,48px)}
@@ -314,7 +314,7 @@ img{-webkit-user-drag:none}
 .pt.single{max-width:420px;padding:10px 12px}
 .tuner[data-mode=poly] .seg.single{display:none}
 
-/* ---------- Feinschliff: einheitlicher, ruhiger, hochwertiger ---------- */
+/* ---------- Feinschliff ---------- */
 /* Übergänge zwischen den Bildschirmen und Rückmeldung beim Antippen */
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 main>*{animation:rise .26s cubic-bezier(.2,.8,.2,1) both}

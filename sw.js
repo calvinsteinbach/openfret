@@ -1,6 +1,6 @@
 // Service Worker: App-Dateien offline, Updates beim nächsten Start (erst Netz, dann Zwischenspeicher).
-const CACHE = 'openfret-v57';
-const FILES = ["./", "./index.html", "./style.css?v=57", "./app.js?v=57", "./pwa.js", "./manifest.webmanifest", "./icon.svg", "./icon-180.png", "./icon-192.png", "./audio.js?v=57", "./beatnn-worker.js", "./beats.js?v=57", "./chords.json", "./diagram.js?v=57", "./music.js?v=57", "./nn.js?v=57", "./pitch.js?v=57", "./songs.js?v=57", "./store.js?v=57"];
+const CACHE = 'openfret-v58';
+const FILES = ["./", "./index.html", "./style.css?v=58", "./app.js?v=58", "./pwa.js", "./manifest.webmanifest", "./icon.svg", "./icon-180.png", "./icon-192.png", "./audio.js?v=58", "./beatnn-worker.js", "./beats.js?v=58", "./chords.json", "./diagram.js?v=58", "./music.js?v=58", "./nn.js?v=58", "./pitch.js?v=58", "./songs.js?v=58", "./store.js?v=58"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 // Nur die eigenen App-Caches (openfret-v…) aufräumen. Heruntergeladene Modelle (openfret-nn-…) bleiben erhalten.
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('openfret-v') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
