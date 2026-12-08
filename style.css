@@ -230,7 +230,7 @@ input[type=range]{accent-color:var(--btn);height:28px}
 /* Abschluss unter „Mehr“: Logo, Name, Motto, Version (wie OpenBite) */
 .about{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:12px;margin:28px auto 8px;padding:0;text-align:left;color:var(--mut)}
 .about .alogo{flex:none;width:44px;height:44px;overflow:visible}
-.about .alogo .dk{fill:light-dark(var(--a),var(--ad))}
+.about .alogo .dk{fill:none;stroke:light-dark(var(--a),var(--ad))}
 .about .alogo .gz{fill:light-dark(var(--al),var(--ald))}
 .about div{display:grid;gap:1px}
 .about b{font-size:15px;line-height:20px;margin:0;color:var(--ink);font-weight:700}
