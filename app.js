@@ -1,15 +1,15 @@
 // OpenFret: Songbuch, Tabs, Akkorde, Stimmgerät und Metronom. Alles bleibt auf dem Gerät.
 'use strict';
-import * as M from './music.js?v=49';
-import { chordSvg, chordMidis } from './diagram.js?v=49';
-import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=49';
-import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=49';
-import { PD_SONGS } from './songs.js?v=49';
-import { detectBeats } from './beats.js?v=49';
-import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=49';
+import * as M from './music.js?v=50';
+import { chordSvg, chordMidis } from './diagram.js?v=50';
+import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=50';
+import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=50';
+import { PD_SONGS } from './songs.js?v=50';
+import { detectBeats } from './beats.js?v=50';
+import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=50';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.49';
+const APP_VERSION = '1.0.50';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -706,7 +706,7 @@ async function decodeTrack(blob) {
   for (let i = 0; i < n; i++) { let m = 0; for (let j = i * per, e = Math.min(len, j + per); j < e; j += 2) { let v = 0; for (const ch of chs) v += Math.abs(ch[j]); v /= chs.length; if (v > m) m = v; } peaks[i] = m; if (m > mx) mx = m; }
   for (let i = 0; i < n; i++) peaks[i] = Math.pow(peaks[i] / mx, 0.75);
   for (let i = 0; i < q; i++) { let v = 0; for (let k = 0; k < 4; k++) for (const ch of chs) v += ch[4 * i + k]; mono[i] = v / (4 * chs.length); }
-  return { peaks, mono, sr: buf.sampleRate / 4 };
+  return { peaks, mono, sr: buf.sampleRate / 4, buf };
 }
 const RATES = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25];
 // Deck-Farben kommen aus der gewählten Akzentfarbe (CSS-Variablen --dkc, --dkw, --dk1 bis --dk4), so bleibt die Palette stimmig
@@ -742,7 +742,7 @@ async function showPlayer(s) {
     pr.catch(e => {
       if (gone || !e) return;
       if (e.name === 'NotAllowedError') toast('Zum Starten bitte Play antippen');
-      else if (e.name !== 'AbortError' && playRetry++ < 2) setTimeout(() => { if (!gone && a.paused && !wl) playEl(); }, 250);
+      else if (e.name !== 'AbortError' && playRetry++ < 2) setTimeout(() => { if (!gone && a.paused && !eng) playEl(); }, 250);
     });
   };
   const applyRate = () => { a.defaultPlaybackRate = rate; a.playbackRate = rate; }; // iOS setzt das Tempo beim Laden und nach Pausen gern zurück
@@ -804,81 +804,101 @@ async function showPlayer(s) {
   const gridEdit = fn => { if (!hasGrid() && fn !== 'bpm') { toast('Erst ein Grid setzen (TAP oder Erkennung)'); return false; } return true; };
   const saveGrid = () => { saveDeck(); renderDeck(); };
   const load = () => {
-    if (wl) { try { wl.src.stop(); } catch {} wl = null; } fullBuf = null; bufP = null;
+    engKill(); fullBuf = null; idlePos = 0;
     if (playerUrl) URL.revokeObjectURL(playerUrl); playerUrl = URL.createObjectURL(tracks[idx].blob); a.src = playerUrl; applyRate();
     A = B = null; loopOn = false; peaks = null; rounds = 0; draw();
     const my = idx;
     decP = decodeTrack(tracks[idx].blob);
     decP.then(async d => {
       if (gone || my !== idx) return; peaks = d.peaks; ovCache = null; paintAll();
+      if (d.buf && d.buf.length * d.buf.numberOfChannels * 4 <= 210e6) { fullBuf = d.buf; if (!a.paused && rate === 1 && gap === 0) toEngine(); } // Puffer bereit: ab jetzt Wiedergabe über die Engine
       if (hasGrid()) return; // schon erkannt oder von Hand gesetzt
       nnHave = { final0: await nnHas('final0'), small0: await nnHas('small0') };
       const want = settings.get().nnModel; // freiwillig geladenes neuronales Netz, falls vorhanden
       if (want && nnHave[want]) await runNn(want, my); else await analyse(d.mono, d.sr, my);
     }).catch(() => { beatMsg = 'Takt nicht erkannt'; renderDeck(); });
   };
-  const setRate = r => { rate = clamp(Math.round(r * 100) / 100, .25, 2); a.playbackRate = rate; syncDeck(); const rt = $('#rt'); if (rt) { if (![...rt.options].some(o => +o.value === rate)) draw(); else rt.value = rate; } };
-  // Nahtlose Schleife: Der Loop-Abschnitt wird als AudioBuffer abgespielt (loop = true, samplegenau). Das normale Audio-Element
-  // hängt beim Zurückspringen kurz, vor allem bei MP3 auf dem iPhone. Bei einem anderen Tempo als 100 % bleibt das Audio-Element.
-  let decP = null, wl = null, fullBuf = null, bufP = null, abKey = '', abSince = 0, lastPh = 0;
-  const cur = () => { if (!wl) return a.currentTime; const c = ac().currentTime, ph = (((c - wl.t0) % wl.len) + wl.len) % wl.len; return wl.A + ph; };
-  const playing = () => !!wl || !a.paused;
-  const ensureBuf = () => bufP || (bufP = (async () => {
-    if (decP) await decP.catch(() => {}); // erst fertig dekodieren (Wellenform), nie zwei Dekodierungen gleichzeitig: spart Speicher auf dem iPhone
-    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext, c = new Ctx(2, 1, 44100), data = await tracks[idx].blob.arrayBuffer();
-    fullBuf = await new Promise((ok, no) => { const r = c.decodeAudioData(data, ok, no); if (r && r.then) r.then(ok, no); });
-    return fullBuf;
-  })().catch(() => { bufP = null; fullBuf = null; }));
-  const exitWl = (resume = true) => {
-    if (!wl) return; const t = cur(); try { wl.src.stop(); wl.src.disconnect(); } catch {} wl = null;
-    a.currentTime = clamp(t, 0, dur()); if (resume) playEl();
+  const setRate = r => { rate = clamp(Math.round(r * 100) / 100, .25, 2); a.playbackRate = rate; if (eng && rate !== 1) toElement(true); else if (!a.paused && rate === 1 && useEng()) toEngine(); syncDeck(); const rt = $('#rt'); if (rt) { if (![...rt.options].some(o => +o.value === rate)) draw(); else rt.value = rate; } };
+  // Wiedergabe wie in DJ-Software: Der ganze Track liegt dekodiert im Speicher und wird über Web Audio abgespielt.
+  // Springen, Loop setzen, Loop ändern und Loop verlassen geschehen sofort und samplegenau, ohne zu suchen und ohne Warten:
+  //  - Loop setzen oder ändern: loopStart und loopEnd der laufenden Quelle werden direkt umgestellt
+  //  - Springen oder Start am Loop-Anfang: eine neue Quelle beginnt in 3 Millisekunden am Zielpunkt
+  // Das Audio-Element bleibt nur für Tempo ungleich 100 % (Tonhöhe bleibt erhalten) und solange der Puffer noch lädt.
+  let decP = null, fullBuf = null, eng = null, idlePos = 0, lastPos = 0;
+  const useEng = () => !!fullBuf && rate === 1 && gap === 0 && !gone;
+  const engPos = () => {
+    if (!eng) return idlePos; const c = ac().currentTime; let p = eng.p0 + Math.max(0, c - eng.t0);
+    if (eng.loop && p >= eng.B) p = eng.A + ((p - eng.A) % (eng.B - eng.A));
+    return Math.min(p, dur());
   };
-  const enterWl = () => {
-    if (wl || !fullBuf || !canLoop()) return; const c = ac(), sr = fullBuf.sampleRate, s0 = Math.max(0, Math.round(A * sr)), s1 = Math.min(fullBuf.length, Math.round(B * sr)), len = s1 - s0;
-    if (len < sr * .05) return;
-    audioMode('playback'); // hörbar auch bei stummem Klingelschalter
-    c.onstatechange = () => { if (wl && c.state !== 'running') { c.resume().catch(() => {}); setTimeout(() => { if (wl && ac().state !== 'running') exitWl(true); }, 800); } };
-    const rb = c.createBuffer(fullBuf.numberOfChannels, len, sr); for (let k = 0; k < fullBuf.numberOfChannels; k++) rb.copyToChannel(fullBuf.getChannelData(k).subarray(s0, s1), k);
-    const src = c.createBufferSource(); src.buffer = rb; src.loop = true; src.connect(c.destination);
-    const lead = .04, t = a.currentTime, inside = t >= A && t < B, off = inside ? ((t + lead - A) % (len / sr)) : 0, when = c.currentTime + lead;
-    src.start(when, off); wl = { src, A, B, len: len / sr, t0: when - off, key: A + ':' + B };
-    setTimeout(() => { if (wl && wl.src === src) a.pause(); }, lead * 1000);
-    lastPh = off; updateIcons();
+  const cur = () => eng ? engPos() : a.paused ? idlePos : a.currentTime;
+  const playing = () => !!eng || !a.paused;
+  const engKill = () => { if (!eng) return; try { eng.src.onended = null; eng.src.stop(); eng.src.disconnect(); } catch {} eng = null; };
+  const engStart = pos => {
+    const c = ac(); engKill(); audioMode('playback'); // hörbar auch bei stummem Klingelschalter
+    const lp = loopOn && canLoop(), p = clamp(lp && pos >= B ? A : pos, 0, Math.max(0, dur() - .02)), src = c.createBufferSource(), when = c.currentTime + .003;
+    src.buffer = fullBuf; if (lp) { src.loop = true; src.loopStart = A; src.loopEnd = B; }
+    src.connect(c.destination); src.start(when, p);
+    eng = { src, t0: when, p0: p, A, B, loop: lp }; lastPos = p;
+    src.onended = () => { if (eng && eng.src === src) { idlePos = dur(); eng = null; updateIcons(); } };
+    c.onstatechange = () => { if (eng && c.state !== 'running') { c.resume().catch(() => {}); setTimeout(() => { if (eng && ac().state !== 'running') toElement(true); }, 800); } };
+    updateIcons();
   };
-  // Entscheidet jedes Bild, ob die Schleife über Web Audio oder das Audio-Element läuft
-  const syncEngine = now => {
-    const want = loopOn && canLoop() && rate === 1 && gap === 0 && !inGap && (playing()) && !gone;
-    const key = A + ':' + B;
-    if (key !== abKey) { abKey = key; abSince = now; }
-    if (wl && (!want || (wl.key !== key && now - abSince > 250))) { exitWl(true); if (!want) return; }
-    if (want && !wl) { if (!fullBuf) ensureBuf(); else if (now - abSince > 120) enterWl(); }
-    if (wl) { const ph = cur() - wl.A; if (ph < lastPh - wl.len / 2) { rounds++; syncDeck(); } lastPh = ph; }
+  // Loop an der laufenden Quelle ändern, ohne sie neu zu starten
+  const engLoop = () => {
+    if (!eng) return; const p = engPos(), lp = loopOn && canLoop();
+    if (lp && (p >= B || p < A - .5)) { engStart(A); return; } // außerhalb des Loops: an den Anfang springen
+    const c = ac().currentTime; eng.p0 = p; eng.t0 = c; eng.A = A; eng.B = B; eng.loop = lp; eng.src.loop = lp; if (lp) { eng.src.loopStart = A; eng.src.loopEnd = B; }
+    lastPos = p;
   };
+  // Zwischen Engine und Audio-Element wechseln (Tempo, Hintergrund, Puffer noch nicht fertig)
+  const toElement = resume => { const p = engPos(); engKill(); idlePos = p; a.currentTime = p; if (resume) playEl(); updateIcons(); };
+  const toEngine = () => { const p = a.currentTime; a.pause(); idlePos = p; engStart(p); };
   const updateIcons = () => { const p = $('#pp'); if (p) p.innerHTML = playing() ? I.pause : I.play; syncDeck(); };
-  const seek = t => { const was = !!wl; if (wl) exitWl(false); a.currentTime = clamp(t, 0, dur()); if (was) playEl(); };
-  const play = () => { ac(); cancelGap(); if (loopOn && canLoop() && (cur() < A - .05 || cur() >= B)) seek(A); playEl(); };
-  const pause = () => { cancelGap(); if (wl) { exitWl(false); } a.pause(); updateIcons(); };
-  const toggle = () => !playing() ? play() : pause();
   const cancelGap = () => { if (inGap) { clearTimeout(inGap); inGap = null; } };
-  const wrap = () => {
+  const seek = t => {
+    t = clamp(t, 0, dur());
+    if (loopOn && canLoop() && (t < A - .001 || t >= B)) { loopOn = false; if (eng) engLoop(); renderDeck(); } // außerhalb des Loops springen: Loop verlassen
+    if (eng) { engStart(t); return; }
+    idlePos = t; a.currentTime = t;
+  };
+  const play = () => {
+    ac(); cancelGap();
+    let p = cur(); if (loopOn && canLoop() && (p < A - .05 || p >= B)) p = A;
+    if (useEng()) { engStart(p); return; }
+    a.currentTime = p; playEl();
+  };
+  const pause = () => { cancelGap(); if (eng) { idlePos = engPos(); engKill(); } else { idlePos = a.currentTime; a.pause(); } updateIcons(); };
+  const toggle = () => !playing() ? play() : pause();
+  const wrap = () => { // nur Audio-Element (Tempo ungleich 100 % oder Pause zwischen den Runden)
     rounds++;
     if (train && rate < 1 && rounds % 2 === 0) setRate(Math.min(1, rate + .05));
-    if (gap > 0) { a.pause(); seek(A); inGap = setTimeout(() => { inGap = null; if (!gone) playEl(); }, gap * 1000); } else seek(A);
+    if (gap > 0) { a.pause(); idlePos = A; a.currentTime = A; inGap = setTimeout(() => { inGap = null; if (!gone) playEl(); }, gap * 1000); } else a.currentTime = A;
     syncDeck();
   };
   // Loop-Bedienung wie am DJ-Pult
-  const loopIn = () => { A = qnt(cur()); if (B != null && B <= A + .1) { B = null; loopOn = false; } renderDeck(); };
-  const loopOut = () => { if (A == null) return toast('Erst IN setzen'); if (cur() <= A + .1) return toast('OUT muss nach IN liegen'); B = qnt(cur()); if (B <= A + .1 && hasGrid()) B = beatsFrom(A, 1); loopOn = true; rounds = 0; seek(A); if (!playing()) play(); renderDeck(); };
-  const reloop = () => { if (!canLoop()) return toast('Erst IN und OUT setzen'); loopOn = !loopOn; rounds = 0; if (loopOn && (cur() < A || cur() >= B)) seek(A); renderDeck(); };
+  const loopIn = () => { A = qnt(cur()); if (B != null && B <= A + .1) { B = null; loopOn = false; } engLoop(); renderDeck(); };
+  const loopOut = () => {
+    if (A == null) return toast('Erst IN setzen'); if (cur() <= A + .1) return toast('OUT muss nach IN liegen');
+    B = qnt(cur()); if (B <= A + .1 && hasGrid()) B = beatsFrom(A, 1); loopOn = true; rounds = 0;
+    if (eng) engStart(A); else { idlePos = A; a.currentTime = A; if (!playing()) play(); }
+    renderDeck();
+  };
+  const reloop = () => {
+    if (!canLoop()) return toast('Erst IN und OUT setzen'); loopOn = !loopOn; rounds = 0;
+    if (eng) engLoop(); else if (loopOn && (cur() < A || cur() >= B)) { idlePos = A; a.currentTime = A; }
+    renderDeck();
+  };
   const autoLoop = n => {
     // am Grid: Start auf dem nächsten Beat, Ende n Beats später (folgt dem Grid, auch bei Tempowechseln)
     const g = hasGrid(), st = g ? snap(cur()) : cur(), en = g ? beatsFrom(st, n) : st + n;
     A = clamp(st, 0, Math.max(0, dur() - .2)); B = Math.min(dur(), en); loopOn = true; rounds = 0;
-    if (cur() < A || cur() >= B) seek(A); if (!playing()) play(); renderDeck();
+    if (eng) engLoop(); else { if (cur() < A || cur() >= B) { idlePos = A; a.currentTime = A; } if (!playing()) play(); }
+    renderDeck();
   };
   const resize = f => {
     if (!canLoop()) return; let nb = hasGrid() ? beatsFrom(A, beatsBetween(A, B) * f) : A + (B - A) * f;
-    B = clamp(nb, A + .1, dur()); if (cur() >= B) seek(A); renderDeck();
+    B = clamp(nb, A + .1, dur()); if (eng) engLoop(); else if (cur() >= B) { idlePos = A; a.currentTime = A; } renderDeck();
   };
 
   let beatMsg = "", ovCache = null, lastPaint = 0;
@@ -914,8 +934,8 @@ async function showPlayer(s) {
   const tick = () => {
     if (gone) return;
     const t = cur();
-    syncEngine(performance.now());
-    if (!wl && loopOn && canLoop() && !a.paused && !inGap && t >= B - .015) wrap();
+    if (eng && eng.loop) { if (t < lastPos - (eng.B - eng.A) / 2) { rounds++; syncDeck(); } lastPos = t; }
+    if (!eng && loopOn && canLoop() && !a.paused && !inGap && t >= B - .015) wrap();
     const curEl = $('#cur'); if (curEl) curEl.textContent = fmtTime(t);
     const sk = $('#sk'); if (sk && document.activeElement !== sk) sk.value = t;
     if (deck) { if (!lastPaint || performance.now() - lastPaint > 30) { paintAll(); lastPaint = performance.now(); } const tm = $('#dt', deck); if (tm) tm.textContent = ft(t); const rm = $('#dr', deck); if (rm) rm.textContent = '−' + ft(dur() - t); }
@@ -982,8 +1002,8 @@ async function showPlayer(s) {
   };
 
   // ---------- Deck ----------
-  const openDeck = () => { if (deck) return; ensureBuf(); deck = document.createElement('div'); deck.className = 'deck'; document.body.appendChild(deck); document.body.classList.add('deck-open'); renderDeck(); };
-  const closeDeck = () => { if (deck) { deck.remove(); deck = null; } document.body.classList.remove('deck-open'); if (!wl) { fullBuf = null; bufP = null; } draw(); };
+  const openDeck = () => { if (deck) return; deck = document.createElement('div'); deck.className = 'deck'; document.body.appendChild(deck); document.body.classList.add('deck-open'); renderDeck(); };
+  const closeDeck = () => { if (deck) { deck.remove(); deck = null; } document.body.classList.remove('deck-open'); draw(); };
   const loopInfo = () => {
     const b = beat(); if (!canLoop()) return 'kein Loop'; const len = B - A;
     return `${ft(A)} → ${ft(B)} · ${b ? (len / b).toFixed(len / b % 1 ? 1 : 0) + ' Beats' : len.toFixed(1) + ' s'}${loopOn && rounds ? ' · Runde ' + rounds : ''}`;
@@ -1121,7 +1141,7 @@ async function showPlayer(s) {
       else if (drag.k === 'scrub') seek(drag.t0 - (e.clientX - drag.x) / pps());
       else if (drag.k === 'A') A = clamp(Math.min(qnt(tAt(e)), B != null ? B - .1 : 1e9), 0, dur()); else B = clamp(Math.max(qnt(tAt(e)), A + .1), 0, dur());
     };
-    wz.onpointerup = wz.onpointercancel = () => { const k = drag && drag.k; drag = null; if (k === 'grid') { md().auto = /^(Netz|neuronal)$/.test(md().auto) ? 'neuronal, bearbeitet' : md().auto; saveDeck(); renderDeck(); } else if (k === 'A' || k === 'B') renderDeck(); };
+    wz.onpointerup = wz.onpointercancel = () => { const k = drag && drag.k; drag = null; if (k === 'grid') { md().auto = /^(Netz|neuronal)$/.test(md().auto) ? 'neuronal, bearbeitet' : md().auto; saveDeck(); renderDeck(); } else if (k === 'A' || k === 'B') { engLoop(); renderDeck(); } };
     const wo = q('#wo'); const seekO = e => { const r = wo.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * dur()); }; let od = false;
     wo.style.touchAction = 'none'; wo.onpointerdown = e => { od = true; wo.setPointerCapture(e.pointerId); seekO(e); }; wo.onpointermove = e => { if (od) seekO(e); }; wo.onpointerup = wo.onpointercancel = () => { od = false; };
     paintAll();
@@ -1136,7 +1156,7 @@ async function showPlayer(s) {
     if (playerUrl) URL.revokeObjectURL(playerUrl); playerUrl = URL.createObjectURL(tracks[idx].blob); a.src = playerUrl; a.currentTime = t; toast('Wiedergabe neu verbunden');
   });
   // In den Hintergrund: die Schleife über Web Audio wird dort von iOS angehalten, das Audio-Element läuft weiter
-  const onVis = () => { if (document.hidden && wl) exitWl(true); };
+  const onVis = () => { if (document.hidden && eng) toElement(true); };
   document.addEventListener('visibilitychange', onVis);
   // Sperrbildschirm und Kontrollzentrum: Titel und Tasten
   if ('mediaSession' in navigator) {
@@ -1151,7 +1171,7 @@ async function showPlayer(s) {
   a.addEventListener('ended', () => { if (loopOn && canLoop()) { wrap(); if (!inGap) playEl(); } });
   playerStop = () => {
     gone = true; cancelAnimationFrame(raf); cancelGap(); document.removeEventListener('visibilitychange', onVis);
-    if (wl) { try { wl.src.stop(); } catch {} wl = null; } fullBuf = null; bufP = null;
+    engKill(); fullBuf = null;
     if ('mediaSession' in navigator) { try { ['play', 'pause', 'seekbackward', 'seekforward'].forEach(k => navigator.mediaSession.setActionHandler(k, null)); navigator.mediaSession.metadata = null; } catch {} }
   };
   playerPause = () => pause();
