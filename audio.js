@@ -1,16 +1,17 @@
 // Klang: Akkorde anspielen (gezupfte Saite, Karplus-Strong), Referenztöne, Metronom, Stimmgerät.
 'use strict';
-import { midiToFreq, freqToMidi } from './music.js?v=53';
-import { analyzePitch } from './pitch.js?v=53';
-import { renderPluck } from './guitar.js?v=53';
+import { midiToFreq, freqToMidi } from './music.js?v=54';
+import { analyzePitch } from './pitch.js?v=54';
+import { renderPluck } from './guitar.js?v=54';
 
 let ctx = null;
 // iOS: Audio-Sitzung passend setzen. "playback" hört man auch bei stummem Klingelschalter, erlaubt aber kein Mikrofon;
 // fürs Stimmgerät muss es "play-and-record" sein.
 export function audioMode(t) { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} }
 export function ac() {
-  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state === 'suspended') ctx.resume();
+  // Standard ist "playback": Ton kommt aus dem Lautsprecher und ist auch bei stummem Klingelschalter hörbar. Nur während das Mikrofon läuft, gilt "play-and-record".
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); audioMode('playback'); }
+  if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume();
   return ctx;
 }
 
@@ -228,7 +229,7 @@ export class Tuner {
   stop() {
     cancelAnimationFrame(this.raf);
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
-    this.stream = null; this.hist = []; audioMode('auto');
+    this.stream = null; this.hist = []; audioMode('playback');
   }
 }
 
@@ -283,5 +284,5 @@ export class PolyTuner {
     });
     this.onFrame(this.state);
   }
-  stop() { cancelAnimationFrame(this.raf); if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.state = []; audioMode('auto'); }
+  stop() { cancelAnimationFrame(this.raf); if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.state = []; audioMode('playback'); }
 }
