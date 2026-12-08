@@ -306,3 +306,4 @@ img{-webkit-user-drag:none}
 .wz.grid-drag{box-shadow:inset 0 0 0 2px #ff9f0a}
 .pcol.ok .pn{color:var(--ok)}.pcol.near .pn{color:var(--warn)}.pcol.far .pn{color:var(--bad)}
 .sh-r.s3{grid-template-columns:1.4fr 1.2fr 1fr}
+.pcol{padding:0 3px}

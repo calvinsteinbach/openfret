@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.23';
+const APP_VERSION = '1.0.24';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1170,14 +1170,15 @@ async function viewTuner() {
   const ROWS = 15, MID = 7, STEP = 6.5; // eine Punktzeile = 6,5 Cent, die Mitte gilt bis ±3 Cent als gestimmt
   let lastSt = [], focus = -1;
   const drawMatrix = st => {
-    const cv = $('#pcv'); if (!cv) return; const n = Math.max(1, notesNow().length), cols = n * 3 + 3, rows = ROWS, w = cv.clientWidth || 320, pitch = w / cols, h = pitch * rows, d = Math.min(2, window.devicePixelRatio || 1);
+    const cv = $('#pcv'); if (!cv) return; const n = Math.max(1, notesNow().length), cols = n * 3 + 1, rows = ROWS, w = cv.clientWidth || 320, pitch = w / cols, h = pitch * rows, d = Math.min(2, window.devicePixelRatio || 1);
+    const py = $('#py'); if (py) { py.style.maxWidth = '420px'; py.style.margin = '0 auto'; py.style.padding = `0 ${10 + pitch / 2}px`; py.style.gap = '0'; }
     cv.style.height = h + 'px'; if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
     const dot = (c, r, col, a = 1) => { const x = (c + .5) * pitch, y = (r + .5) * pitch; g.beginPath(); g.arc(x, y, pitch * .27, 0, 7); if (col) { g.shadowColor = col; g.shadowBlur = pitch * .6; g.fillStyle = col; g.globalAlpha = a; } else { g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.1)'; g.globalAlpha = 1; } g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; };
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) dot(c, r, null);
     // Mittelpunkt: die Soll-Zeile leuchtet schwach grün, Pfeile der Skala oben (zu hoch) und unten (zu tief)
-    for (let c = 0; c < cols; c++) dot(c, MID, '#b9f43a', c % 3 === 0 ? .1 : .3);
-    for (let i = 0; i < n; i++) { dot(1 + i * 3, MID, '#b9f43a', .45); dot(2 + i * 3, MID, '#b9f43a', .45); }
+    for (let c = 0; c < cols; c++) dot(c, MID, '#b9f43a', .4);
+    for (let i = 0; i < n; i++) { dot(1 + i * 3, MID, '#b9f43a', .4); dot(2 + i * 3, MID, '#b9f43a', .4); }
     let best = -1; st.forEach((x, i) => { if (x.live && (best < 0 || x.seen > st[best].seen)) best = i; });
     if (best >= 0) focus = best;
     st.forEach((x, i) => {
