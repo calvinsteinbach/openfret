@@ -1,15 +1,15 @@
 // OpenFret: Songbuch, Tabs, Akkorde, Stimmgerät und Metronom. Alles bleibt auf dem Gerät.
 'use strict';
-import * as M from './music.js?v=60';
-import { chordSvg, chordMidis } from './diagram.js?v=60';
-import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=60';
-import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=60';
-import { PD_SONGS } from './songs.js?v=60';
-import { detectBeats } from './beats.js?v=60';
-import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=60';
+import * as M from './music.js?v=61';
+import { chordSvg, chordMidis } from './diagram.js?v=61';
+import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=61';
+import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=61';
+import { PD_SONGS } from './songs.js?v=61';
+import { detectBeats } from './beats.js?v=61';
+import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=61';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.60';
+const APP_VERSION = '1.0.61';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
