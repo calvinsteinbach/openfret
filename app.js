@@ -1,15 +1,15 @@
 // OpenFret: Songbuch, Tabs, Akkorde, Stimmgerät und Metronom. Alles bleibt auf dem Gerät.
 'use strict';
-import * as M from './music.js?v=50';
-import { chordSvg, chordMidis } from './diagram.js?v=50';
-import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=50';
-import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=50';
-import { PD_SONGS } from './songs.js?v=50';
-import { detectBeats } from './beats.js?v=50';
-import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=50';
+import * as M from './music.js?v=51';
+import { chordSvg, chordMidis } from './diagram.js?v=51';
+import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=51';
+import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=51';
+import { PD_SONGS } from './songs.js?v=51';
+import { detectBeats } from './beats.js?v=51';
+import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=51';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.50';
+const APP_VERSION = '1.0.51';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1587,8 +1587,8 @@ async function viewMore() {
     </ul></div>
 
     <div class="h2">Takt-Erkennung mit neuronalem Netz</div>
-    <div class="card"><ul class="list">${Object.entries(MODELS).map(([k, v]) => `<li class="set"><div class="l">Neuronales Netz „Beat This!“: ${v.label}<small id="nns-${k}">${mb(v.bytes)} · ${v.note}. ${nnHaveMore[k] ? 'Geladen.' : 'Nicht geladen.'}</small></div><button class="btn sm" data-nn="${k}">${nnHaveMore[k] ? 'Löschen' : 'Laden'}</button></li>`).join('')}
-      <li class="set"><div class="l">Neuronales Netz automatisch nutzen<small>Nimmt das geladene neuronale Netz, wenn ein Track noch kein Grid hat. Sonst die klassische Erkennung.</small></div><div class="seg" id="nnauto"><button data-v="" class="${S.nnModel ? '' : 'on'}">Aus</button>${Object.entries(MODELS).filter(([k]) => nnHaveMore[k]).map(([k, v]) => `<button data-v="${k}" class="${S.nnModel === k ? 'on' : ''}">${v.label}</button>`).join('')}</div></li></ul>
+    <div class="card"><ul class="list">${Object.entries(MODELS).map(([k, v]) => `<li class="set"><div class="l">Neuronales Netz: ${v.label}<small id="nns-${k}">Beat This! · ${mb(v.bytes)} · ${v.note}. ${nnHaveMore[k] ? 'Geladen.' : 'Nicht geladen.'}</small></div><button class="btn sm" data-nn="${k}">${nnHaveMore[k] ? 'Löschen' : 'Laden'}</button></li>`).join('')}
+      <li class="set stk"><div class="l">Neuronales Netz automatisch nutzen<small>Nimmt das geladene neuronale Netz, wenn ein Track noch kein Grid hat. Sonst die klassische Erkennung.</small></div><div class="seg" id="nnauto"><button data-v="" class="${S.nnModel ? '' : 'on'}">Aus</button>${Object.entries(MODELS).filter(([k]) => nnHaveMore[k]).map(([k, v]) => `<button data-v="${k}" class="${S.nnModel === k ? 'on' : ''}">${v.label}</button>`).join('')}</div></li></ul>
       <p class="help" id="nnp" style="padding:0 16px 4px"></p>
       <p class="help" style="padding:0 16px 12px">Optionaler Download einer Modelldatei von huggingface.co (MIT-Lizenz, Foscarin, Schlüter, Widmer 2024). Die Erkennung läuft danach auf dem Gerät, es werden keine Daten von dir gesendet. Gespeichert wird die Datei im Speicher der App.</p></div>
     <div class="h2">Sammlung</div>
