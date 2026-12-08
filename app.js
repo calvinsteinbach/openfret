@@ -1,15 +1,15 @@
 // OpenFret: Songbuch, Tabs, Akkorde, Stimmgerät und Metronom. Alles bleibt auf dem Gerät.
 'use strict';
-import * as M from './music.js?v=58';
-import { chordSvg, chordMidis } from './diagram.js?v=58';
-import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=58';
-import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=58';
-import { PD_SONGS } from './songs.js?v=58';
-import { detectBeats } from './beats.js?v=58';
-import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=58';
+import * as M from './music.js?v=59';
+import { chordSvg, chordMidis } from './diagram.js?v=59';
+import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=59';
+import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=59';
+import { PD_SONGS } from './songs.js?v=59';
+import { detectBeats } from './beats.js?v=59';
+import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=59';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.58';
+const APP_VERSION = '1.0.59';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1658,7 +1658,7 @@ window.addEventListener('hashchange', route);
 // Startscreen ausblenden, sobald die erste Ansicht steht (mindestens, bis die Saiten angezupft wurden)
 function hideSplash() {
   const sp = document.getElementById('splash'); if (!sp || sp.dataset.out) return; sp.dataset.out = 1;
-  const wait = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Math.max(0, 2150 - performance.now());
+  const wait = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Math.max(0, 3200 - performance.now());
   setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 520); }, wait);
 }
 setTimeout(hideSplash, 6000);
