@@ -1587,8 +1587,8 @@ async function viewMore() {
     </ul></div>
 
     <div class="h2">Takt-Erkennung mit neuronalem Netz</div>
-    <div class="card"><ul class="list">${Object.entries(MODELS).map(([k, v]) => `<li class="set"><div class="l">Neuronales Netz „Beat This!“: ${v.label}<small id="nns-${k}">${mb(v.bytes)} · ${v.note}. ${nnHaveMore[k] ? 'Geladen.' : 'Nicht geladen.'}</small></div><button class="btn sm" data-nn="${k}">${nnHaveMore[k] ? 'Löschen' : 'Laden'}</button></li>`).join('')}
-      <li class="set"><div class="l">Neuronales Netz automatisch nutzen<small>Nimmt das geladene neuronale Netz, wenn ein Track noch kein Grid hat. Sonst die klassische Erkennung.</small></div><div class="seg" id="nnauto"><button data-v="" class="${S.nnModel ? '' : 'on'}">Aus</button>${Object.entries(MODELS).filter(([k]) => nnHaveMore[k]).map(([k, v]) => `<button data-v="${k}" class="${S.nnModel === k ? 'on' : ''}">${v.label}</button>`).join('')}</div></li></ul>
+    <div class="card"><ul class="list">${Object.entries(MODELS).map(([k, v]) => `<li class="set"><div class="l">Neuronales Netz: ${v.label}<small id="nns-${k}">Beat This! · ${mb(v.bytes)} · ${v.note}. ${nnHaveMore[k] ? 'Geladen.' : 'Nicht geladen.'}</small></div><button class="btn sm" data-nn="${k}">${nnHaveMore[k] ? 'Löschen' : 'Laden'}</button></li>`).join('')}
+      <li class="set stk"><div class="l">Neuronales Netz automatisch nutzen<small>Nimmt das geladene neuronale Netz, wenn ein Track noch kein Grid hat. Sonst die klassische Erkennung.</small></div><div class="seg" id="nnauto"><button data-v="" class="${S.nnModel ? '' : 'on'}">Aus</button>${Object.entries(MODELS).filter(([k]) => nnHaveMore[k]).map(([k, v]) => `<button data-v="${k}" class="${S.nnModel === k ? 'on' : ''}">${v.label}</button>`).join('')}</div></li></ul>
       <p class="help" id="nnp" style="padding:0 16px 4px"></p>
       <p class="help" style="padding:0 16px 12px">Optionaler Download einer Modelldatei von huggingface.co (MIT-Lizenz, Foscarin, Schlüter, Widmer 2024). Die Erkennung läuft danach auf dem Gerät, es werden keine Daten von dir gesendet. Gespeichert wird die Datei im Speicher der App.</p></div>
     <div class="h2">Sammlung</div>

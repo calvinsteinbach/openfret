@@ -434,3 +434,4 @@ html{scrollbar-width:none}
 .sh-seg button.on{box-shadow:inset 0 0 0 1.5px var(--dkc);background:color-mix(in srgb,var(--dkc) 14%,#1d1f25)}
 .sh-seg button.on b{color:var(--dkc)}.sh-seg button[disabled]{opacity:.5}
 .sh-r.s2 .dk-b{white-space:normal;line-height:1.15;font-size:13px;padding:0 8px;text-align:center}
+.set.stk{flex-direction:column;align-items:stretch;gap:8px;padding-top:10px;padding-bottom:12px}.set.stk .l{flex:none}.set.stk .seg{display:grid;width:100%}
