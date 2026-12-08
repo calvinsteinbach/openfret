@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.30';
+const APP_VERSION = '1.0.31';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1180,7 +1180,7 @@ async function viewTuner() {
     let best = -1; st.forEach((x, i) => { if (x.live && (best < 0 || x.seen > st[best].seen)) best = i; });
     if (best >= 0) focus = best;
     st.forEach((x, i) => {
-      if (!x.live) return; const row = Math.max(0, Math.min(ROWS - 1, MID - Math.round(x.cents / STEP))), ok = row === MID, col = ok ? '#b9f43a' : '#ff4a2e', a = x.fresh ? 1 : .55;
+      if (!x.live) return; const row = Math.max(0, Math.min(ROWS - 1, MID - Math.round(x.cents / STEP))), ok = row === MID, col = ok ? '#b9f43a' : '#ff4a2e', a = Math.max(.22, Math.min(1, 1 - (performance.now() - x.seen) / 1500 * .78)) * (ok ? 1 : .7 + .3 * (1 - Math.min(1, Math.abs(x.cents) / 50)));
       dot(1 + i * 3, row, col, a); dot(2 + i * 3, row, col, a);
     });
   };
@@ -1223,31 +1223,41 @@ async function viewTuner() {
   // Waagrecht, wie das um 90° gedrehte Display des Polytune Clip: links die Skala mit Zielmarke ▼ oben, rechts die Note.
   // Die senkrechte Punktreihe wandert nach rechts (zu hoch) oder links (zu tief).
   const SC = 23, SR = 11, CC = 6, SSTEP = 10; // Spalten, Zeilen, Mittelspalte (Skala Spalten 1 bis 11), Cent pro Spalte
-  let sNote = null, sCents = 0, sSeen = 0;
+  // Zustand für die Anzeige: Werte werden weich nachgeführt, die LEDs dimmen mit dem Pegel und glühen nach, wenn der Ton ausklingt
+  let sNote = null, sCents = 0, sSeen = 0, sRms = 0, sDisp = 0, sLvl = 0, sAmp = 0, sAnim = 0, sT0 = 0;
   const drawSingle = () => {
     const cv = $('#pcs'); if (!cv) return; const w = cv.clientWidth || 340, pitch = w / SC, h = pitch * SR, d = Math.min(2, window.devicePixelRatio || 1);
     cv.style.height = h + 'px'; if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
-    const dot = (c, r, col, a = 1) => { g.beginPath(); g.arc((c + .5) * pitch, (r + .5) * pitch, pitch * .3, 0, 7); if (col) { g.shadowColor = col; g.shadowBlur = pitch * .7; g.fillStyle = col; g.globalAlpha = a; } else { g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.1)'; g.globalAlpha = 1; } g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; };
+    const dot = (c, r, col, a = 1) => { g.beginPath(); g.arc((c + .5) * pitch, (r + .5) * pitch, pitch * (.22 + .08 * Math.min(1, a)), 0, 7); if (col && a > .02) { g.shadowColor = col; g.shadowBlur = pitch * (.15 + .7 * a); g.fillStyle = col; g.globalAlpha = Math.min(1, a); } else { g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.1)'; g.globalAlpha = 1; } g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; };
     for (let r = 0; r < SR; r++) for (let c = 0; c < SC; c++) dot(c, r, null);
-    const live = sNote != null && performance.now() - sSeen < 1500, ok = live && Math.abs(sCents) < SSTEP / 2, col = ok ? '#4be36a' : '#ff4a2e';
-    const cc = live ? Math.max(CC - 5, Math.min(CC + 5, CC + Math.round(sCents / SSTEP))) : CC;
-    for (let r = 3; r <= 9; r++) dot(CC, r, '#4be36a', ok ? 1 : .3); // Mittellinie
-    [[CC - 1, 1], [CC, 1], [CC + 1, 1], [CC, 2]].forEach(([c, r]) => dot(c, r, '#4be36a', live ? .9 : .35)); // Zielmarke ▼
-    if (live) {
-      for (let r = 3; r <= 9; r++) dot(CC + 1, r, '#ff7a2e', .55); // schwach orange Begleitspur rechts der Mittellinie, wie beim Clip
-      // Zeiger: die waagrechte Linie dreht sich um die Mitte. Rot gefüllt ist der überstrichene Keil (wie beim Clip), grün der Zeiger selbst.
-      const tilt = Math.max(-50, Math.min(50, sCents)) / 50 * 0.6, rowAt = c => 6 - Math.round((c - CC) * tilt);
-      for (let c = 1; c <= 11; c++) { const rr = rowAt(c); for (let r = Math.min(rr, 6); r <= Math.max(rr, 6); r++) if (r !== rr) dot(c, r, '#ff4a2e', .55); }
-      for (let c = 1; c <= 11; c++) dot(c, rowAt(c), '#4be36a', 1);
-      const nm = M.noteName(sNote % 12, { german: S.german, flat: false }), acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '';
-      GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(14 + k, 3 + r, '#ff4a2e', 1)));
-      if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(19 + k, 3 + r, '#ff4a2e', 1)));
-    }
+    const L = sLvl, cl = 1 - Math.min(1, Math.abs(sDisp) / 50), live = L > .03 && sNote != null; // cl: 1 = genau gestimmt, 0 = 50 Cent daneben
+    const G = '#4be36a', R = '#ff4a2e', O = '#ff7a2e';
+    for (let r = 3; r <= 9; r++) dot(CC, r, G, live ? L * (.18 + .82 * cl * cl * cl) : .3); // Mittellinie glüht auf, je näher am Ton
+    [[CC - 1, 1], [CC, 1], [CC + 1, 1], [CC, 2]].forEach(([c, r]) => dot(c, r, G, live ? .3 + .7 * L * cl * cl : .3)); // Zielmarke ▼
+    if (!live) return;
+    for (let r = 3; r <= 9; r++) dot(CC + 1, r, O, .5 * L); // orange Begleitspur
+    const tilt = Math.max(-50, Math.min(50, sDisp)) / 50 * 0.6, rowAt = c => 6 - Math.round((c - CC) * tilt), dev = 1 - cl;
+    for (let c = 1; c <= 11; c++) { const rr = rowAt(c), far = .5 + .5 * Math.abs(c - CC) / 5; for (let r = Math.min(rr, 6); r <= Math.max(rr, 6); r++) if (r !== rr) dot(c, r, R, L * (.2 + .6 * dev) * far); } // Keil: stärker bei größerer Abweichung
+    for (let c = 1; c <= 11; c++) dot(c, rowAt(c), G, L * (.5 + .5 * cl)); // Zeiger: heller, je näher am Ton
+    const nm = M.noteName(sNote % 12, { german: S.german, flat: false }), acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '', la = L * (.55 + .45 * Math.min(1, sAmp)); // Note: heller bei lautem Anschlag
+    GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(14 + k, 3 + r, R, la)));
+    if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(19 + k, 3 + r, R, la)));
+  };
+  const animSingle = t => {
+    sAnim = requestAnimationFrame(animSingle);
+    const dt = Math.min(.1, (t - (sT0 || t)) / 1000); sT0 = t;
+    if ($('#tn') && $('#tn').dataset.mode !== 'single') return;
+    const present = sNote != null && performance.now() - sSeen < 450;
+    sDisp += (sCents - sDisp) * Math.min(1, dt * 14);
+    sLvl += ((present ? 1 : 0) - sLvl) * Math.min(1, dt * (present ? 25 : 2.2)); // schnell an, langsam aus
+    sAmp += ((present ? Math.min(1, sRms * 14) : 0) - sAmp) * Math.min(1, dt * 8);
+    if (sLvl < .02 && !present) sNote = null;
+    drawSingle();
   };
   const onPitch = (midi, rms) => {
-    if (midi == null) { if (performance.now() - sSeen > 1500) { sNote = null; drawSingle(); } return; }
-    sSeen = performance.now();
+    if (midi == null) return;
+    sSeen = performance.now(); sRms = rms || 0;
     const m = midi + off; // auf A4=440 normiert
     const notes = TUNINGS[$('#tu').value][1].map(nameToMidi);
     let goal = target;
@@ -1255,18 +1265,18 @@ async function viewTuner() {
     if (Math.abs(goal - m) > 3) goal = Math.round(m); // weit weg: nächster Halbton
     const cents = Math.max(-50, Math.min(50, (m - goal) * 100));
     const hzv = S.a4 * Math.pow(2, (m - 69) / 12);
-    sNote = goal; sCents = cents; drawSingle();
+    if (sNote == null) sDisp = cents; sNote = goal; sCents = cents;
     hz.textContent = `${hzv.toFixed(1)} Hz · ${cents > 0 ? '+' : ''}${Math.round(cents)} Cent`;
     $$('#ss button').forEach(b => b.classList.toggle('on', +b.dataset.m === goal && Math.abs(cents) <= 5));
   };
   addEventListener('resize', drawSingle);
-  setTimeout(drawSingle, 0);
+  sAnim = requestAnimationFrame(animSingle);
   $('#go').onclick = async () => {
     if (tuner) { tuner.stop(); tuner = null; $('#go').textContent = 'Mikrofon starten'; keepAwake(false); return; }
     try { await startTuner(); }
     catch (e) { tuner = null; $('#pst').textContent = hz.textContent = 'Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Browsers erlauben.'; }
   };
-  cleanup = () => { if (tuner) tuner.stop(); keepAwake(false); };
+  cleanup = () => { if (tuner) tuner.stop(); cancelAnimationFrame(sAnim); keepAwake(false); };
 }
 
 // ---------- Metronom ----------
