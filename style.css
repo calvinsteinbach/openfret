@@ -312,3 +312,38 @@ img{-webkit-user-drag:none}
 .tuner[data-mode=single] .hz.single{margin-top:6px}
 .pt.single{max-width:420px;padding:10px 12px}
 .tuner[data-mode=poly] .seg.single{display:none}
+
+/* ---------- Feinschliff: einheitlicher, ruhiger, hochwertiger ---------- */
+/* Übergänge zwischen den Bildschirmen und Rückmeldung beim Antippen */
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+main>*{animation:rise .26s cubic-bezier(.2,.8,.2,1) both}
+@media(prefers-reduced-motion:reduce){main>*{animation:none}}
+.btn,.chip,.item,.seg button,.tg button{transition:background-color .15s,opacity .15s,transform .12s}
+.btn:active,.chip:active{transform:scale(.97)}
+/* Karten: feine Kante und weicher Schatten statt flacher Fläche */
+.card{box-shadow:0 1px 2px light-dark(rgba(0,0,0,.05),rgba(0,0,0,.3)),0 0 0 .5px light-dark(rgba(0,0,0,.04),rgba(255,255,255,.05))}
+/* Inhalt läuft sanft unter der Tab-Leiste aus */
+body::after{content:'';position:fixed;left:0;right:0;bottom:0;height:calc(var(--tabs-h) + 56px + env(safe-area-inset-bottom));background:linear-gradient(to bottom,transparent,var(--bg) 62%);pointer-events:none;z-index:18}
+/* Songliste: Symbolkachel je Art */
+.item .kt{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;flex:none;background:var(--tint);color:var(--acc)}
+.item .kt svg{width:22px;height:22px}
+.item .kt.k-pdf{background:light-dark(rgba(255,69,58,.12),rgba(255,69,58,.22));color:light-dark(#d70015,#ff6961)}
+.item .kt.k-img{background:light-dark(rgba(52,199,89,.14),rgba(48,209,88,.22));color:var(--ok)}
+.item .kt.k-track{background:light-dark(rgba(255,149,0,.14),rgba(255,159,10,.22));color:var(--warn)}
+/* Werkzeugleiste im Song: die drei Hauptgruppen passen nebeneinander, der Rest lässt sich schieben (Rand blendet aus) */
+.tg button{min-width:30px}.tg .v{min-width:42px}
+.tools{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);padding-right:28px}
+/* Metronom: Anzeige, Regler, gruppierte Einstellungen, große Aktionen */
+.beats span{background:var(--fill);width:40px;height:40px;border-radius:12px}
+.beats span.lit{box-shadow:0 0 0 4px var(--tint)}
+.mslide{display:grid;grid-template-columns:auto auto 1fr auto auto;gap:8px;align-items:center;margin:4px 0 18px}
+.mslide input{width:100%}
+.mset{text-align:left;margin-top:4px}
+.mset .set{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 16px;min-height:52px}
+.mset .inp{width:auto;min-width:120px;text-align:right;background-color:transparent;border:0;font-weight:500;color:var(--acc)}
+.mact{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:18px}
+.mact .btn.big{min-height:56px;font-size:19px;border-radius:18px}
+.sw{position:relative;width:51px;height:31px;border:0;border-radius:16px;background:var(--fill);cursor:pointer;transition:background .2s;flex:none}
+.sw i{position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:transform .2s}
+.sw.on{background:var(--ok)}.sw.on i{transform:translateX(20px)}
+.tg button{min-width:28px}.tg .v{min-width:38px}.tools{gap:6px}
