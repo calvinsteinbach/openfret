@@ -31,18 +31,15 @@ wieder ein.
 
 ## Funktionen
 
-- Songbuch mit Akkorden über dem Text, als ChordPro (`[Am]Text`) oder klassisch mit Akkordzeilen. Transponieren, Capo, Auto-Scroll, Schriftgröße, Griffbilder aller Akkorde im Song, Akkord antippen zum Anhören
-- Tabs werden im Text automatisch erkannt und sauber dargestellt, für Gitarre (6 Saiten) und Ukulele (4 Saiten)
-- Eigene Sammlung importieren: Text, ChordPro, PDF, Bilder und Audio, auch ganze Ordner. Gleich benannte Dateien werden ein Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`)
-- PDFs mit allen Seiten untereinander, auch auf dem iPhone
-- ZIP-Dateien lassen sich direkt importieren (werden in der App entpackt)
-- Backing-Track-Player mit Looper-Deck wie in DJ-Software (Wiedergabe über den dekodierten Track im Speicher: Loops starten, ändern und verlassen sofort und samplegenau; IN/OUT/Auto-Loop rasten am Beat-Grid ein): gezoomte Wellenform zum Spulen, Übersicht, IN/OUT/Reloop, ÷2 und ×2, Auto-Loop, vier Cue-Marken, Tempo-Regler 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, Beat-Grid, das beim ersten Öffnen automatisch erkannt wird (klassisch oder optional mit dem neuronalen Netz Beat This!), von Hand anpassbar: BPM, ÷2 und ×2, Versatz, Grid in der Wellenform ziehen, Eins setzen, benannte Loops pro Song
-- Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, zum Anhören
-- Stimmgerät über das Mikrofon, nach dem Vorbild von TC Electronic PolyTune und UniTune Clip: Polytune (alle Saiten gleichzeitig) und Einzeln mit Nadel- oder Strobe-Anzeige: Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
-- Metronom nach professionellem Muster: Taktarten von 2/4 bis 12/8 (auch 5/8, 7/8, 11/8 mit Gruppierung), Schlageinheit mit ♩, ♪ und ♩., italienische Tempobezeichnungen mit Bereich, Betonung je Schlag, Unterteilung (Achtel, Triole, Sechzehntel, Swing), fünf Klänge, Lautstärke, Vorzähler, Tempo-Trainer, stumme Takte und Tippen
+- **Songbuch** mit Akkorden über dem Text, als ChordPro (`[Am]Text`) oder klassisch mit Akkordzeilen. Transponieren, Capo, Auto-Scroll, Schriftgröße, Griffbilder aller Akkorde im Song, Akkord antippen zum Anhören. Tabs werden automatisch erkannt, für Gitarre (6 Saiten) und Ukulele (4 Saiten)
+- **Eigene Sammlung importieren:** Text, ChordPro, PDF (alle Seiten untereinander), Bilder, Audio und ZIP-Dateien, auch ganze Ordner. Gleich benannte Dateien werden ein Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`). Sortieren, „Zuletzt geöffnet“, Wischen für Favorit und Löschen, Rückgängig statt Bestätigungsfenster
+- **Looper für Backing Tracks:** Wellenform zum Spulen, IN, OUT, Auto-Loop und Reloop, die Loops starten, ändern und verlassen sofort und samplegenau (der Track liegt dekodiert im Speicher). Vier Cues, Tempo 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, benannte Loops pro Song
+- **Beat-Grid** für jeden Track: wird beim ersten Öffnen automatisch erkannt (klassisch oder optional mit dem neuronalen Netz Beat This!) und ist von Hand anpassbar: BPM, ÷2 und ×2, Versatz, Ziehen in der Wellenform, Eins setzen. IN, OUT und Auto-Loop rasten am Grid ein
+- **Stimmgerät** über das Mikrofon, nach dem Vorbild des TC Electronic PolyTune und UniTune Clip: Polytune (alle Saiten gleichzeitig) und Einzeln mit Nadel- oder Strobe-Anzeige als Punktmatrix. Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass und chromatisch. Referenzton zum Anhören
+- **Metronom** mit Taktarten von 2/4 bis 12/8 (auch 5/8, 7/8, 11/8 mit Gruppierung), Schlageinheit, italienischen Tempobezeichnungen, Betonung je Schlag, Unterteilung (Achtel, Triole, Sechzehntel, Swing), fünf Klängen, Vorzähler, Tempo-Trainer und stummen Takten
+- **Akkord-Bibliothek** mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, mit echten Gitarrenaufnahmen zum Anhören
 - 28 gemeinfreie Startsongs und Übungen mit selbst geschriebenen Akkorden und Tabs
-- Deutsche (H/B) oder internationale Akkordnamen, Linkshänder-Griffbilder
-- Fünf Akzentfarben, hell und dunkel, iOS-Look
+- Deutsche (H/B) oder internationale Akkordnamen, Linkshänder-Griffbilder, sechs aufeinander abgestimmte Akzentfarben, hell und dunkel, iOS-Look
 
 ## Eigene Tabs und Backing Tracks
 
@@ -54,15 +51,16 @@ stattdessen in der App (Songs → Import-Symbol). Sie liegen dann nur auf deinem
 
 OpenFret is a guitar and ukulele app without ads, subscriptions or accounts. It runs as a web app (PWA) on iPhone,
 Android and desktop: open the link above and add it to your home screen. It has a songbook with chords and tabs,
-import for your own collection (text, ChordPro, PDF, images, backing tracks), a chord library, a tuner and a
-metronome. Everything stays on your device, there are no network requests for your data. The app is in German for
-now. Free for personal and noncommercial use, see [License](#lizenz).
+import for your own collection (text, ChordPro, PDF, images, ZIP, backing tracks), a looper for backing tracks with an
+automatic beat grid (optionally using the Beat This! neural network), a chord library with real guitar recordings,
+a polyphonic and a single-string tuner, and a professional metronome. Everything stays on your device, there are no
+network requests for your data. The app is in German for now. Free for personal and noncommercial use, see [License](#lizenz).
 
 ## Aufbau des Repositorys
 
 | Ordner | Inhalt |
 |---|---|
-| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `pitch.js` (Tonerkennung für das Einzel-Stimmgerät), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
+| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Gitarrenklang, Stimmgerät, Metronom), `pitch.js` (Tonerkennung für das Einzel-Stimmgerät), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
 | `public/samples/guitar/` | 37 Gitarrentöne (D2 bis D5) für den Klang der Akkorde und des Stimmgeräts: Aufnahmen der University of Iowa Electronic Music Studios (Musical Instrument Samples, frei nutzbar ohne Einschränkung), bereitgestellt über [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments). `samples.json` enthält die nachgemessene Stimmung jedes Tons |
 | `data/chords-db/` | Akkorddaten von chords-db (MIT) |
 | `public/pdf.min.js`, `pdf.worker.min.js` | pdf.js von Mozilla (Apache 2.0), zeigt PDFs mit allen Seiten an. Wird erst beim ersten PDF geladen |
@@ -80,6 +78,9 @@ im Browser `http://localhost:8000` öffnen. Ohne Framework, ohne npm.
 
 - Akkordgriffe: [chords-db](https://github.com/tombatossals/chords-db) von David Rubert, MIT-Lizenz (`data/chords-db/LICENSE`).
 - Startsongs: gemeinfreie Texte und Melodien. Akkorde, Tabs und Übungen sind für OpenFret geschrieben.
+- Gitarrentöne: Aufnahmen einer Akustikgitarre der [University of Iowa Electronic Music Studios](https://theremin.music.uiowa.edu/) (Musical Instrument Samples, frei nutzbar ohne Einschränkung), bereitgestellt über [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments). Die Stimmung jedes Tons wurde nachgemessen (`public/samples/guitar/samples.json`).
+- Neuronales Netz zur Takt-Erkennung (optional, wird von dir geladen): **Beat This!** von Francesco Foscarin, Jan Schlüter und Gerhard Widmer (JKU Linz, ISMIR 2024, MIT-Lizenz), ONNX-Export von [OpenMIRLab](https://huggingface.co/openmirlab/beat-this-onnx). Ausführung mit [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) (MIT).
+- PDF-Anzeige: [pdf.js](https://github.com/mozilla/pdf.js) von Mozilla (Apache 2.0).
 
 ## Lizenz
 
