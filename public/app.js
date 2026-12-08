@@ -54,7 +54,7 @@ function applyTheme() {
   if (S.theme === 'system') delete d.theme; else d.theme = S.theme;
   if (!S.accent || S.accent === 'indigo') delete d.accent; else d.accent = S.accent;
 }
-const ACCENTS = [['indigo', '#5856d6', 'Indigo'], ['violett', '#9446d8', 'Violett'], ['pink', '#d93a72', 'Pink'], ['salbei', '#2f8a5d', 'Salbei'], ['ozean', '#1a6fe0', 'Ozean']];
+const ACCENTS = [['indigo', '#5c5ad8', 'Indigo'], ['violett', '#a74acf', 'Violett'], ['pink', '#d5346f', 'Rose'], ['salbei', '#2a845a', 'Salbei'], ['ozean', '#1b73de', 'Ozean'], ['bernstein', '#b65d0f', 'Bernstein']];
 function save(patch) { S = settings.set(patch); }
 const INST = { guitar: 'Gitarre', ukulele: 'Ukulele' };
 const fmtTime = s => !isFinite(s) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -708,7 +708,16 @@ async function decodeTrack(blob) {
   return { peaks, mono, sr: buf.sampleRate / 4 };
 }
 const RATES = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25];
-const CUE_COL = ['#ff453a', '#30d158', '#0a84ff', '#ffd60a'];
+// Deck-Farben kommen aus der gewählten Akzentfarbe (CSS-Variablen --dkc, --dkw, --dk1 bis --dk4), so bleibt die Palette stimmig
+let palKey = null, palV = null;
+const pal = () => {
+  const k = document.documentElement.dataset.accent || 'indigo';
+  if (k !== palKey || !palV) {
+    const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim(), c = g('--dkc') || '#ff9f0a', n = parseInt(c.slice(1), 16);
+    palV = { c, w: g('--dkw') || '#5ac8fa', cues: [g('--dk1'), g('--dk2'), g('--dk3'), g('--dk4')].map((x, i) => x || ['#ff453a', '#30d158', '#0a84ff', '#ffd60a'][i]), rgb: `${n >> 16 & 255},${n >> 8 & 255},${n & 255}` }; palKey = k;
+  }
+  return palV;
+};
 let playerKey = null, playerSongId = null, playerPause = null, playerPending = null;
 function pausePlayer() { if (playerPause) playerPause(); }
 async function showPlayer(s) {
@@ -917,7 +926,7 @@ async function showPlayer(s) {
   const paintAll = () => { if (!deck) return; paintZoom(); paintOverview(); };
   const paintZoom = () => {
     const cv = $('#wz', deck); if (!cv) return; const [g, w, h] = canvasSize(cv), t0 = cur(), pps = w / zoom, left = t0 - zoom / 2, X = t => (t - left) * pps;
-    if (A != null) { const xa = X(A), xb = B != null ? X(B) : w + 5; g.fillStyle = 'rgba(255,159,10,.22)'; g.fillRect(xa, 0, xb - xa, h); }
+    if (A != null) { const xa = X(A), xb = B != null ? X(B) : w + 5; g.fillStyle = `rgba(${pal().rgb},.22)`; g.fillRect(xa, 0, xb - xa, h); }
     for (const { t, bar } of gridLines(left, left + zoom)) { const x = Math.round(X(t)) + .5; g.strokeStyle = bar ? 'rgba(255,255,255,.4)' : 'rgba(255,255,255,.16)'; g.lineWidth = bar ? 1.5 : 1; g.beginPath(); g.moveTo(x, bar ? 0 : h * .3); g.lineTo(x, bar ? h : h * .7); g.stroke(); }
     if (peaks) {
       // Ein geschlossener Umriss aus den Spitzenwerten: jeder Wert wirkt anteilig, so wandert das Bild ruhig und ohne Flackern
@@ -926,27 +935,27 @@ async function showPlayer(s) {
         const step = Math.max(1, Math.floor((i1 - i0) / (w * 1.2))), pts = [];
         for (let q = i0; q <= i1; q += step) { let m = peaks[q]; for (let r = 1; r < step && q + r <= i1; r++) if (peaks[q + r] > m) m = peaks[q + r]; pts.push([X((q + step / 2) / 100), Math.max(.6, m * amp)]); }
         g.beginPath(); pts.forEach(([x, a], k) => k ? g.lineTo(x, mid - a) : g.moveTo(x, mid - a)); for (let k = pts.length - 1; k >= 0; k--) g.lineTo(pts[k][0], mid + pts[k][1]); g.closePath();
-        g.fillStyle = '#5ac8fa'; g.fill();
+        g.fillStyle = pal().w; g.fill();
       }
     }
     g.font = '700 11px system-ui';
-    md().cues.forEach((c, i) => { if (c == null) return; const x = X(c); if (x < -4 || x > w + 4) return; g.fillStyle = CUE_COL[i]; g.fillRect(x - 1, 0, 2, h); g.fillRect(x, 0, 14, 14); g.fillStyle = '#000'; g.fillText(i + 1, x + 4, 11); });
-    for (const [t, lab] of [[A, 'IN'], [B, 'OUT']]) if (t != null) { const x = X(t); g.fillStyle = '#ff9f0a'; g.fillRect(x - 1.5, 0, 3, h); g.fillText(lab, clamp(x + (lab === 'IN' ? 5 : -24), 2, w - 26), h - 5); }
+    md().cues.forEach((c, i) => { if (c == null) return; const x = X(c); if (x < -4 || x > w + 4) return; g.fillStyle = pal().cues[i]; g.fillRect(x - 1, 0, 2, h); g.fillRect(x, 0, 14, 14); g.fillStyle = '#000'; g.fillText(i + 1, x + 4, 11); });
+    for (const [t, lab] of [[A, 'IN'], [B, 'OUT']]) if (t != null) { const x = X(t); g.fillStyle = pal().c; g.fillRect(x - 1.5, 0, 3, h); g.fillText(lab, clamp(x + (lab === 'IN' ? 5 : -24), 2, w - 26), h - 5); }
     g.fillStyle = '#fff'; g.fillRect(w / 2 - 1, 0, 2, h);
   };
   const paintOverview = () => {
     const cv = $('#wo', deck); if (!cv) return; const [g, w, h] = canvasSize(cv), D = dur() || 1, X = t => clamp(t / D, 0, 1) * w;
     if (peaks && (!ovCache || ovCache.w !== w || ovCache.h !== h || ovCache.pk !== peaks)) {
       const oc = document.createElement('canvas'); oc.width = cv.width; oc.height = cv.height; const og = oc.getContext('2d'), d = cv.width / w;
-      og.setTransform(d, 0, 0, d, 0, 0); og.fillStyle = '#5ac8fa'; og.globalAlpha = .8;
+      og.setTransform(d, 0, 0, d, 0, 0); og.fillStyle = pal().w; og.globalAlpha = .8;
       const per = peaks.length / w; og.beginPath(); const top = [], bot = [];
       for (let x = 0; x < w; x++) { let m = 0; for (let j = Math.floor(x * per); j < Math.min(peaks.length, Math.floor((x + 1) * per) + 1); j++) if (peaks[j] > m) m = peaks[j]; const a = Math.max(.5, m * (h - 4) / 2); top.push([x + .5, h / 2 - a]); bot.push([x + .5, h / 2 + a]); }
       top.forEach(([x, y], k) => k ? og.lineTo(x, y) : og.moveTo(x, y)); for (let k = bot.length - 1; k >= 0; k--) og.lineTo(bot[k][0], bot[k][1]); og.closePath(); og.fill();
       ovCache = { c: oc, w, h, pk: peaks };
     }
-    if (A != null) { g.fillStyle = 'rgba(255,159,10,.3)'; g.fillRect(X(A), 0, (B != null ? X(B) : w) - X(A), h); }
+    if (A != null) { g.fillStyle = `rgba(${pal().rgb},.3)`; g.fillRect(X(A), 0, (B != null ? X(B) : w) - X(A), h); }
     if (ovCache) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(ovCache.c, 0, 0); g.restore(); }
-    md().cues.forEach((c, i) => { if (c != null) { g.fillStyle = CUE_COL[i]; g.fillRect(X(c) - 1, 0, 2, h); } });
+    md().cues.forEach((c, i) => { if (c != null) { g.fillStyle = pal().cues[i]; g.fillRect(X(c) - 1, 0, 2, h); } });
     g.fillStyle = '#fff'; g.fillRect(X(cur()) - 1, 0, 2, h);
   };
 
@@ -1022,7 +1031,7 @@ async function showPlayer(s) {
         <button class="dk-b" id="hf" aria-label="Loop halbieren">÷2</button><button class="dk-b" id="dbl" aria-label="Loop verdoppeln">×2</button>
       </div>
       <div class="dk-r c5"><i>Auto<small>${unit}</small></i>${pads.map(n => `<button class="dk-b" data-al="${n}">${n}</button>`).join('')}</div>
-      <div class="dk-r c4"><i>Cues<small>halten: weg</small></i>${m.cues.map((c, i) => `<button class="dk-b cue" data-cue="${i}" style="--c:${CUE_COL[i]}"${c != null ? ' data-set="1"' : ''}>${i + 1}${c != null ? `<small>${ft(c)}</small>` : ''}</button>`).join('')}</div>
+      <div class="dk-r c4"><i>Cues<small>halten: weg</small></i>${m.cues.map((c, i) => `<button class="dk-b cue" data-cue="${i}" style="--c:${pal().cues[i]}"${c != null ? ' data-set="1"' : ''}>${i + 1}${c != null ? `<small>${ft(c)}</small>` : ''}</button>`).join('')}</div>
       <div class="dk-r tp"><i>Tempo</i><input type="range" id="rg" min="0.5" max="1.25" step="0.01" value="${rate}"><button class="dk-b" id="r1">${(rate * 100).toFixed(0)} %</button>
         <button class="dk-b ${train ? 'lit' : ''}" id="tr" title="Alle zwei Runden 5 % schneller">Training</button>
         <select class="inp" id="gp" aria-label="Pause zwischen den Runden">${[0, 1, 2, 3, 5].map(g => `<option value="${g}"${g === gap ? ' selected' : ''}>${g ? 'Pause ' + g + ' s' : 'Pause aus'}</option>`).join('')}</select></div>
