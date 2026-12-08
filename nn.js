@@ -63,7 +63,7 @@ export function nnDetect(blob, id, onProgress) {
     return new Promise((ok, no) => {
       rejectAll = no;
       if (dead) return no(new Error('abgebrochen'));
-      worker = new Worker(new URL('./beatnn-worker.js?v=66', import.meta.url));
+      worker = new Worker(new URL('./beatnn-worker.js?v=67', import.meta.url));
       worker.onmessage = e => { const d = e.data; if (d.type === 'progress') onProgress && onProgress(d.p, d.stage); else { worker.terminate(); d.type === 'done' ? ok(d) : no(new Error(d.error)); } };
       worker.onerror = e => { worker.terminate(); no(new Error(e.message || 'Worker-Fehler')); };
       worker.postMessage({ pcm, model, base: new URL('./', import.meta.url).href }, [pcm.buffer, model]);

@@ -455,3 +455,14 @@ html{scrollbar-width:none}
 
 .lic li{padding:12px 16px;display:flex;flex-direction:column;gap:2px}
 .lic b{font-size:15px}.lic span{font-size:13px;line-height:18px;color:var(--mut)}.lic a{color:var(--acc)}
+
+/* ---------- Neutrale graue Flächen wie bei iOS, dazu eine bunte Zweitpalette ---------- */
+:root{--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#fff,#2c2c2e);--mut:light-dark(#6c6c70,#98989f);--sep:light-dark(#e5e5ea,#38383a);--fill:light-dark(rgba(118,118,128,.12),rgba(118,118,128,.24));--glass:light-dark(rgba(255,255,255,.72),rgba(44,44,46,.72));
+--cb:light-dark(#0a7aff,#409cff);--cg:light-dark(#1fa34a,#32d74b);--co:light-dark(#f08a00,#ff9f0a);--cr:light-dark(#e5304e,#ff453a);--ct:light-dark(#0f9fc4,#64d2ff);--cp:light-dark(#8e44d6,#bf5af2)}
+.kt,.item .kt,.recent .rc .kt{background:color-mix(in srgb,var(--k,var(--acc)) 15%,transparent);color:var(--k,var(--acc))}
+.kt.k-song{--k:var(--acc)}.kt.k-pdf{--k:var(--cr)}.kt.k-img{--k:var(--cg)}.kt.k-track{--k:var(--co)}
+.tabs a[data-t=songs].on{color:var(--cb)}.tabs a[data-t=chords].on{color:var(--co)}.tabs a[data-t=tuner].on{color:var(--cg)}.tabs a[data-t=metronome].on{color:var(--cr)}.tabs a[data-t=more].on{color:var(--cp)}
+.h2{color:var(--mut)}
+.badge.a{background:color-mix(in srgb,var(--cb) 14%,transparent);color:var(--cb)}
+.kt.hc0{--k:var(--cb)}.kt.hc1{--k:var(--cp)}.kt.hc2{--k:var(--ct)}.kt.hc3{--k:var(--cg)}.kt.hc4{--k:var(--co)}
+.badge.b-r{background:color-mix(in srgb,var(--cr) 14%,transparent);color:var(--cr)}.badge.b-g{background:color-mix(in srgb,var(--cg) 15%,transparent);color:var(--cg)}.badge.b-o{background:color-mix(in srgb,var(--co) 16%,transparent);color:var(--co)}.badge.b-t{background:color-mix(in srgb,var(--ct) 15%,transparent);color:var(--ct)}.badge.b-p{background:color-mix(in srgb,var(--cp) 14%,transparent);color:var(--cp)}
