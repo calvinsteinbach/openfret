@@ -993,8 +993,8 @@ async function viewTuner() {
       <div class="meter single" id="mt"><div class="zone"></div>${[-50, -25, 0, 25, 50].map(c => `<div class="tick" style="left:${50 + c}%"></div>`).join('')}<div class="needle" id="nd"></div></div>
       <div class="scale single"><span>−50</span><span>tief</span><span>0</span><span>hoch</span><span>+50 Cent</span></div>
       <div class="strings single" id="ss"></div>
-      <button class="btn pri big" id="go" style="margin-top:18px">Mikrofon starten</button>
-      <p class="help" style="margin-top:10px">Polytune: alle Saiten auf einmal anschlagen, jede Saite zeigt ihre Abweichung. Einzeln: eine Saite nach der anderen. Saite antippen spielt den Zielton. Das Mikrofon wird nur hier benutzt, nichts wird aufgenommen oder gesendet. Kammerton ${S.a4} Hz, änderbar unter Mehr.</p>
+      <button class="btn pri big" id="go" style="margin-top:12px">Mikrofon starten</button>
+      <p class="help" style="margin-top:8px">Saite antippen spielt den Zielton. Das Mikrofon wird nur hier benutzt.</p>
     </div>`;
   const off = 12 * Math.log2(440 / S.a4);
   let target = null;
@@ -1015,7 +1015,7 @@ async function viewTuner() {
   const ROWS = 9, MID = 4, STEP = 6.5; // eine Punktzeile = 6,5 Cent, die Mitte gilt bis ±3 Cent als gestimmt
   let lastSt = [], focus = -1;
   const drawMatrix = st => {
-    const cv = $('#pcv'); if (!cv) return; const n = Math.max(1, notesNow().length), cols = n * 3 + 3, rows = 20, w = cv.clientWidth || 320, pitch = w / cols, h = pitch * rows, d = Math.min(2, window.devicePixelRatio || 1);
+    const cv = $('#pcv'); if (!cv) return; const n = Math.max(1, notesNow().length), cols = n * 3 + 3, rows = 17, w = cv.clientWidth || 320, pitch = w / cols, h = pitch * rows, d = Math.min(2, window.devicePixelRatio || 1);
     cv.style.height = h + 'px'; if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
     const dot = (c, r, col, a = 1) => { const x = (c + .5) * pitch, y = (r + .5) * pitch; g.beginPath(); g.arc(x, y, pitch * .27, 0, 7); if (col) { g.shadowColor = col; g.shadowBlur = pitch * .6; g.fillStyle = col; g.globalAlpha = a; } else { g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.1)'; g.globalAlpha = 1; } g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; };
@@ -1028,7 +1028,7 @@ async function viewTuner() {
     });
     if (focus >= 0 && st[focus] && st[focus].live) {
       const nt = notesNow()[focus], nm = M.noteName(nameToMidi(nt) % 12, { german: S.german, flat: false }), lit = [];
-      const put = (key, c0) => GLYPH[key].split(' ').forEach((row, r) => [...row].forEach((v, k) => v === '1' && lit.push([c0 + k, 11 + r])));
+      const put = (key, c0) => GLYPH[key].split(' ').forEach((row, r) => [...row].forEach((v, k) => v === '1' && lit.push([c0 + k, 10 + r])));
       const acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '', cw = acc ? 11 : 5, c0 = Math.floor((cols - cw) / 2);
       put(nm[0], c0); if (acc) put(acc, c0 + 6);
       const ok = Math.abs(st[focus].cents) < STEP / 2; lit.forEach(([c, r]) => dot(c, r, ok ? '#b9f43a' : '#e8ecf2', .95));
