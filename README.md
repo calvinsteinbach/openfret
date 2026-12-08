@@ -21,7 +21,7 @@ Danach OpenFret vom Startbildschirm öffnen. Die Startsongs sind schon da, eigen
 keine Werbung. Auch der Entwickler sieht nichts. Das Mikrofon wird nur im Stimmgerät benutzt, nichts wird aufgenommen
 oder gesendet.
 
-**Optionaler Download:** Wer die neuronale Takt-Erkennung nutzen will (Mehr → Takt-Erkennung oder im Looper unter Raster), lädt
+**Optionaler Download:** Wer die neuronale Takt-Erkennung nutzen will (Mehr → Takt-Erkennung oder im Looper unter Grid), lädt
 einmalig eine Modelldatei von huggingface.co (Beat This!, MIT-Lizenz, Foscarin, Schlüter, Widmer, ISMIR 2024, ONNX-Export von OpenMIRLab).
 Dabei werden nur die Datei abgerufen und keine Daten von dir gesendet. Die Erkennung läuft danach auf dem Gerät.
 
@@ -36,7 +36,7 @@ wieder ein.
 - Eigene Sammlung importieren: Text, ChordPro, PDF, Bilder und Audio, auch ganze Ordner. Gleich benannte Dateien werden ein Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`)
 - PDFs mit allen Seiten untereinander, auch auf dem iPhone
 - ZIP-Dateien lassen sich direkt importieren (werden in der App entpackt)
-- Backing-Track-Player mit Looper-Deck wie in DJ-Software (nahtlose Schleife bei 100 % Tempo, IN/OUT/Auto-Loop rasten am Beat-Raster ein): gezoomte Wellenform zum Spulen, Übersicht, IN/OUT/Reloop, ÷2 und ×2, Auto-Loop, vier Cue-Marken, Tempo-Regler 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, Beat-Raster, das beim ersten Öffnen automatisch erkannt wird (klassisch oder optional mit dem neuronalen Netz Beat This!), von Hand anpassbar: BPM, ÷2 und ×2, Versatz, Raster in der Wellenform ziehen, Eins setzen, benannte Loops pro Song
+- Backing-Track-Player mit Looper-Deck wie in DJ-Software (nahtlose Schleife bei 100 % Tempo, IN/OUT/Auto-Loop rasten am Beat-Grid ein): gezoomte Wellenform zum Spulen, Übersicht, IN/OUT/Reloop, ÷2 und ×2, Auto-Loop, vier Cue-Marken, Tempo-Regler 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, Beat-Grid, das beim ersten Öffnen automatisch erkannt wird (klassisch oder optional mit dem neuronalen Netz Beat This!), von Hand anpassbar: BPM, ÷2 und ×2, Versatz, Grid in der Wellenform ziehen, Eins setzen, benannte Loops pro Song
 - Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, zum Anhören
 - Stimmgerät über das Mikrofon, nach dem Vorbild von TC Electronic PolyTune und UniTune Clip: Polytune (alle Saiten gleichzeitig) und Einzeln mit Nadel- oder Strobe-Anzeige: Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
 - Metronom nach professionellem Muster: Taktarten von 2/4 bis 12/8 (auch 5/8, 7/8, 11/8 mit Gruppierung), Schlageinheit mit ♩, ♪ und ♩., italienische Tempobezeichnungen mit Bereich, Betonung je Schlag, Unterteilung (Achtel, Triole, Sechzehntel, Swing), fünf Klänge, Lautstärke, Vorzähler, Tempo-Trainer, stumme Takte und Tippen

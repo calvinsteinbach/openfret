@@ -1,9 +1,9 @@
-// Beat-Erkennung: Tempo und Raster eines Tracks automatisch bestimmen.
+// Beat-Erkennung: Tempo und Grid eines Tracks automatisch bestimmen.
 // Verfahren wie in der Musikforschung üblich (Ellis 2007, "Beat Tracking by Dynamic Programming", mit Tempo-Vorwissen nach Davies/Plumbley):
 //  1. Spektrum (36 Mel-artige Bänder, logarithmisch), Onset-Stärke = positiver Spektralfluss
 //  2. Tempo aus der Autokorrelation der Onset-Stärke, mit Oktav-Gewichtung und Vorliebe für 120 BPM
 //  3. Beat-Folge per dynamischer Programmierung (Taktgefühl gegen Onset-Stärke)
-//  4. Ausgleichsgerade durch alle Beats: genaues BPM und Startpunkt, ein starres Raster ohne Wackeln
+//  4. Ausgleichsgerade durch alle Beats: genaues BPM und Startpunkt, ein starres Grid ohne Wackeln
 //  5. Taktanfang (die "Eins") aus dem Bass-Fluss: welche der vier Phasen hat am meisten Kick
 // Läuft in einem Web Worker, damit die Oberfläche nicht ruckelt.
 const WORKER_SRC = `

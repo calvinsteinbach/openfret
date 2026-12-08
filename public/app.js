@@ -371,7 +371,7 @@ async function viewSongs() {
   const oldestOwn = Math.min(...all.filter(s => !s.builtin).map(s => s.createdAt || now), now);
   const needBackup = own > 0 && now - Math.max(S.lastBackup || 0, oldestOwn) > 30 * DAY && now > (S.backupSnooze || 0);
   main.innerHTML = `
-    ${!S.intro && !own ? `<div class="card intro"><b>Willkommen bei OpenFret</b><ul><li>Songs mit Akkorden und Tabs, transponieren und Auto-Scroll</li><li>Stimmgerät (auch alle Saiten auf einmal), Metronom und Akkord-Bibliothek</li><li>Backing Tracks mit Looper, Tempo-Training und automatischem Beat-Raster</li></ul><p class="help">Alles bleibt auf deinem Gerät, ohne Konto und ohne Werbung.</p><div class="row"><button class="btn pri" id="in1">Los geht's</button><button class="btn" id="in2">Dateien importieren</button></div></div>` : ''}
+    ${!S.intro && !own ? `<div class="card intro"><b>Willkommen bei OpenFret</b><ul><li>Songs mit Akkorden und Tabs, transponieren und Auto-Scroll</li><li>Stimmgerät (auch alle Saiten auf einmal), Metronom und Akkord-Bibliothek</li><li>Backing Tracks mit Looper, Tempo-Training und automatischem Beat-Grid</li></ul><p class="help">Alles bleibt auf deinem Gerät, ohne Konto und ohne Werbung.</p><div class="row"><button class="btn pri" id="in1">Los geht's</button><button class="btn" id="in2">Dateien importieren</button></div></div>` : ''}
     ${needBackup ? `<div class="card intro"><b>Zeit für eine Sicherung</b><p class="help" style="margin:6px 0 10px">Deine Songs liegen nur auf diesem Gerät. Eine Sicherung schützt sie, falls Safari Daten löscht oder du das Handy wechselst.</p><div class="row"><button class="btn pri" id="bk1">Jetzt sichern</button><button class="btn" id="bk2">Später</button></div></div>` : ''}
     <div class="search row" style="flex-wrap:nowrap;gap:8px"><input class="inp grow" id="q" type="search" placeholder="Suchen: Titel, Interpret, Text" value="${esc(listState.q)}" autocomplete="off"><button class="btn icon" id="srt" aria-label="Sortieren" title="Sortieren">${KI.sort}</button></div>
     <div class="chips" id="flt">
@@ -754,7 +754,7 @@ async function showPlayer(s) {
   const saveDeck = async () => { const cur = await getSong(s.id); if (!cur) return; cur.loops = loops; cur.deck = meta; await saveSong(cur); persist(); };
   const canLoop = () => A != null && B != null && B - A > .1;
   const quantOn = () => settings.get().quant !== false;
-  // ---------- Raster ----------
+  // ---------- Grid ----------
   // Fest: bpm und off (Zeit der "Eins"). Dynamisch (vom neuronalen Netz): beats = alle Beat-Zeiten, downs = Zeiten der Taktanfänge.
   const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
   const lowerBound = (arr, t) => { let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] < t) lo = mid + 1; else hi = mid; } return lo; };
@@ -769,7 +769,7 @@ async function showPlayer(s) {
     const b = beat(); return b ? Math.max(0, md().off + Math.round((t - md().off) / b) * b) : t;
   };
   const nearIdx = t => { const bs = md().beats, i = lowerBound(bs, t); return i <= 0 ? 0 : i >= bs.length ? bs.length - 1 : (Math.abs(bs[i] - t) < Math.abs(bs[i - 1] - t) ? i : i - 1); };
-  // Zeit, die n Beats nach einer Rasterzeit liegt (n darf gebrochen sein), folgt auch einem schwankenden Tempo
+  // Zeit, die n Beats nach einer Grid-Zeit liegt (n darf gebrochen sein), folgt auch einem schwankenden Tempo
   const beatsFrom = (t0, n) => {
     if (!dyn()) return t0 + n * 60 / md().bpm;
     const bs = md().beats, i0 = nearIdx(t0), f = Math.floor(n), fr = n - f, j = clamp(i0 + f, 0, bs.length - 2), lo = bs[j], hi = bs[j + 1] ?? lo;
@@ -783,7 +783,7 @@ async function showPlayer(s) {
     else if (m.bpm > 0) { const b = 60 / m.bpm; for (let k = Math.ceil((t0 - m.off) / b); k <= Math.floor((t1 - m.off) / b); k++) out.push({ t: m.off + k * b, bar: ((k % 4) + 4) % 4 === 0 }); }
     return out;
   };
-  // dynamisches Raster in ein festes umwandeln (Ausgleichsgerade durch alle Beats)
+  // dynamisches Grid in ein festes umwandeln (Ausgleichsgerade durch alle Beats)
   const fitConst = () => {
     const m = md(); if (!dyn()) return; const bs = m.beats, n = bs.length; let sx = 0, sy = 0, sxx = 0, sxy = 0;
     for (let i = 0; i < n; i++) { sx += i; sy += bs[i]; sxx += i * i; sxy += i * bs[i]; }
@@ -795,13 +795,13 @@ async function showPlayer(s) {
     const m = md(); if (dyn()) { m.beats = m.beats.map(t => r3(t + dt)); m.downs = (m.downs || []).map(t => r3(t + dt)); }
     else { const bar = 240 / m.bpm; m.off = (((m.off + dt) % bar) + bar) % bar; }
   };
-  const setBpmKeep = nb => { // Tempo ändern, die Rasterlinie am Abspielkopf bleibt stehen
+  const setBpmKeep = nb => { // Tempo ändern, die Grid-Linie am Abspielkopf bleibt stehen
     const m = md(), t = cur(); fitConst();
     if (!(m.bpm > 0)) { m.bpm = r2(nb); m.off = t; }
     else { const p = 60 / m.bpm, k = Math.round((t - m.off) / p), tl = m.off + k * p; m.bpm = r2(clamp(nb, 20, 300)); const np = 60 / m.bpm, bar = 4 * np; m.off = (((tl - k * np) % bar) + bar) % bar; }
     m.auto = false;
   };
-  const gridEdit = fn => { if (!hasGrid() && fn !== 'bpm') { toast('Erst ein Raster setzen (TAP oder Erkennung)'); return false; } return true; };
+  const gridEdit = fn => { if (!hasGrid() && fn !== 'bpm') { toast('Erst ein Grid setzen (TAP oder Erkennung)'); return false; } return true; };
   const saveGrid = () => { saveDeck(); renderDeck(); };
   const load = () => {
     if (wl) { try { wl.src.stop(); } catch {} wl = null; } fullBuf = null; bufP = null;
@@ -871,7 +871,7 @@ async function showPlayer(s) {
   const loopOut = () => { if (A == null) return toast('Erst IN setzen'); if (cur() <= A + .1) return toast('OUT muss nach IN liegen'); B = qnt(cur()); if (B <= A + .1 && hasGrid()) B = beatsFrom(A, 1); loopOn = true; rounds = 0; seek(A); if (!playing()) play(); renderDeck(); };
   const reloop = () => { if (!canLoop()) return toast('Erst IN und OUT setzen'); loopOn = !loopOn; rounds = 0; if (loopOn && (cur() < A || cur() >= B)) seek(A); renderDeck(); };
   const autoLoop = n => {
-    // am Raster: Start auf dem nächsten Beat, Ende n Beats später (folgt dem Raster, auch bei Tempowechseln)
+    // am Grid: Start auf dem nächsten Beat, Ende n Beats später (folgt dem Grid, auch bei Tempowechseln)
     const g = hasGrid(), st = g ? snap(cur()) : cur(), en = g ? beatsFrom(st, n) : st + n;
     A = clamp(st, 0, Math.max(0, dur() - .2)); B = Math.min(dur(), en); loopOn = true; rounds = 0;
     if (cur() < A || cur() >= B) seek(A); if (!playing()) play(); renderDeck();
@@ -998,11 +998,11 @@ async function showPlayer(s) {
     const m = md(), sel = settings.get().nnModel || 'final0', have = !!nnHave[sel], busy = nnBusy;
     const stat = busy ? `${busy.stage} ${Math.round(busy.p * 100)} %` : have ? 'Bereit, die Erkennung läuft auf dem Gerät' : 'Dieses neuronale Netz ist noch nicht geladen';
     return `<div class="dk-sheet">
-      <div class="sh-h"><b>Raster</b><span class="mut">${hasGrid() ? (dyn() ? 'dynamisch, ' + m.beats.length + ' Beats' : 'fest') : 'noch keins'}</span><button class="dk-b s" id="gx" aria-label="Schließen">${I.x}</button></div>
+      <div class="sh-h"><b>Grid</b><span class="mut">${hasGrid() ? (dyn() ? 'dynamisch, ' + m.beats.length + ' Beats' : 'fest') : 'noch keins'}</span><button class="dk-b s" id="gx" aria-label="Schließen">${I.x}</button></div>
       <div class="sh-r s5"><button class="dk-b" data-bpm="-1">−1</button><button class="dk-b" data-bpm="-0.1">−0,1</button><span class="sh-v num">${hasGrid() ? m.bpm.toFixed(2) : '–'}<small>BPM</small></span><button class="dk-b" data-bpm="0.1">+0,1</button><button class="dk-b" data-bpm="1">+1</button></div>
-      <div class="sh-r s5"><button class="dk-b" id="gh">÷2</button><button class="dk-b" id="gd">×2</button><button class="dk-b" id="tap2">TAP</button><button class="dk-b" id="gb" title="Nächste Rasterlinie auf die aktuelle Stelle ziehen">Beat hier</button><button class="dk-b" id="g1" title="Nächsten Beat zur Eins machen">Eins hier</button></div>
-      <div class="sh-r s5"><button class="dk-b" data-sh="-50">−50 ms</button><button class="dk-b" data-sh="-10">−10</button><button class="dk-b ${gridDrag ? 'lit' : ''}" id="gdrag" title="In der Wellenform ziehen verschiebt das Raster">Ziehen</button><button class="dk-b" data-sh="10">+10</button><button class="dk-b" data-sh="50">+50 ms</button></div>
-      <div class="sh-r s3"><button class="dk-b" id="gcl">Klassisch erkennen</button><button class="dk-b" id="gdel">Raster löschen</button><button class="dk-b ${quantOn() ? 'lit' : ''}" id="gq" title="IN, OUT, Auto-Loop und Marken rasten am Raster ein">Einrasten</button></div>
+      <div class="sh-r s5"><button class="dk-b" id="gh">÷2</button><button class="dk-b" id="gd">×2</button><button class="dk-b" id="tap2">TAP</button><button class="dk-b" id="gb" title="Nächste Grid-Linie auf die aktuelle Stelle ziehen">Beat hier</button><button class="dk-b" id="g1" title="Nächsten Beat zur Eins machen">Eins hier</button></div>
+      <div class="sh-r s5"><button class="dk-b" data-sh="-50">−50 ms</button><button class="dk-b" data-sh="-10">−10</button><button class="dk-b ${gridDrag ? 'lit' : ''}" id="gdrag" title="In der Wellenform ziehen verschiebt das Grid">Ziehen</button><button class="dk-b" data-sh="10">+10</button><button class="dk-b" data-sh="50">+50 ms</button></div>
+      <div class="sh-r s3"><button class="dk-b" id="gcl">Klassisch erkennen</button><button class="dk-b" id="gdel">Grid löschen</button><button class="dk-b ${quantOn() ? 'lit' : ''}" id="gq" title="IN, OUT, Auto-Loop und Marken rasten am Grid ein">Einrasten</button></div>
       <div class="sh-t">Neuronales Netz „Beat This!“ <small>optional, genauer, auch bei Tempowechseln</small></div>
       <div class="sh-seg" id="nnm" role="radiogroup" aria-label="Neuronales Netz wählen">${Object.entries(MODELS).map(([k, v]) => `<button role="radio" aria-checked="${k === sel}" data-nm="${k}" class="${k === sel ? 'on' : ''}" ${busy ? 'disabled' : ''}><b>${v.label}</b><span>${mb(v.bytes)} · ${nnHave[k] ? 'geladen' : 'nicht geladen'}</span></button>`).join('')}</div>
       <div class="sh-r s2">
@@ -1018,7 +1018,7 @@ async function showPlayer(s) {
     deck.innerHTML = `<div class="dk">
       <div class="dk-h"><div class="dk-t">${tracks.length > 1 ? `<select class="inp" id="dsel">${tracks.map((t, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : esc(tracks[0].name)}</div>
         <span class="dk-zm"><button class="dk-b s" id="zo" aria-label="Verkleinern">−</button><span>Zoom</span><button class="dk-b s" id="zi" aria-label="Vergrößern">+</button></span><button class="dk-b s" id="dx" aria-label="Schließen">${I.x}</button></div>
-      ${!settings.get().deckHint ? '<div class="dk-hint"><b>So funktioniert das Deck</b><ul><li><b>IN</b> und <b>OUT</b> setzen die Schleife, <b>Auto-Loop</b> startet sie am Beat-Raster</li><li>Wellenform ziehen spult, die orangen Marken ziehen verschiebt den Loop</li><li><b>Cues</b>: tippen setzt oder springt, halten löscht</li><li><b>Raster ▸</b> stellt Tempo, Versatz und das neuronale Netz zur Takt-Erkennung ein</li></ul><button class="dk-b" id="hx">Verstanden</button></div>' : ''}
+      ${!settings.get().deckHint ? '<div class="dk-hint"><b>So funktioniert das Deck</b><ul><li><b>IN</b> und <b>OUT</b> setzen die Schleife, <b>Auto-Loop</b> startet sie am Beat-Grid</li><li>Wellenform ziehen spult, die orangen Marken ziehen verschiebt den Loop</li><li><b>Cues</b>: tippen setzt oder springt, halten löscht</li><li><b>Grid ▸</b> stellt Tempo, Versatz und das neuronale Netz zur Takt-Erkennung ein</li></ul><button class="dk-b" id="hx">Verstanden</button></div>' : ''}
       <canvas id="wz" class="wz" aria-label="Wellenform, ziehen zum Spulen, Loop-Marken ziehen zum Verschieben"></canvas>
       <canvas id="wo" class="wo" aria-label="Übersicht, tippen zum Springen"></canvas>
       <div class="dk-tm"><span class="num" id="dt">${ft(cur())}</span><span class="num dk-li${loopOn ? ' hot' : ''}">${loopInfo()}</span><span class="num" id="dr">−${ft(dur() - cur())}</span></div>
@@ -1038,7 +1038,7 @@ async function showPlayer(s) {
         <button class="dk-b ${train ? 'lit' : ''}" id="tr" title="Alle zwei Runden 5 % schneller">Training</button>
         <select class="inp" id="gp" aria-label="Pause zwischen den Runden">${[0, 1, 2, 3, 5].map(g => `<option value="${g}"${g === gap ? ' selected' : ''}>${g ? 'Pause ' + g + ' s' : 'Pause aus'}</option>`).join('')}</select></div>
       <div class="dk-r rs"><i>${hasGrid() ? m.bpm.toFixed(1) : '–'}<small>${nnBusy && nnBusy.kind === 'run' ? 'erkenne …' : m.auto ? 'BPM ' + (m.auto === true ? 'auto' : String(m.auto).replace(/^Netz/, 'neuronal').replace(', bearbeitet', '')) : 'BPM'}</small></i>
-        <button class="dk-b" id="tap">TAP</button><button class="dk-b" id="grid" title="Taktanfang an die aktuelle Stelle setzen">Eins hier</button><button class="dk-b ${gridOpen ? 'lit' : ''}" id="gedit">Raster ▸</button></div>
+        <button class="dk-b" id="tap">TAP</button><button class="dk-b" id="grid" title="Taktanfang an die aktuelle Stelle setzen">Eins hier</button><button class="dk-b ${gridOpen ? 'lit' : ''}" id="gedit">Grid ▸</button></div>
       <div class="dk-r sv"><button class="dk-b s3" id="sv">+ Loop</button><div class="dk-chips">${ml.length ? ml.map(l => `<span class="dk-chip"><button data-l="${l.id}">${esc(l.name)} <small>${ft(l.a)}</small></button><button data-x="${l.id}" aria-label="Löschen">×</button></span>`).join('') : '<span class="mut small">Gespeicherte Loops erscheinen hier</span>'}</div></div>
       ${gridOpen ? gridSheet() : ''}
     </div>`;
@@ -1053,7 +1053,7 @@ async function showPlayer(s) {
     q('#rg').oninput = e => { train = false; setRate(+e.target.value); }; q('#r1').onclick = () => { train = false; setRate(1); };
     q('#tr').onclick = () => { train = !train; if (train && rate >= 1) { setRate(.7); toast('Training startet bei 70 %'); } renderDeck(); };
     q('#gp').onchange = e => { gap = +e.target.value; };
-    // Raster
+    // Grid
     let taps = [];
     const tapBpm = () => {
       const n = performance.now(); if (taps.length && n - taps[taps.length - 1] > 2000) taps = []; taps.push(n);
@@ -1078,7 +1078,7 @@ async function showPlayer(s) {
       q('#tap2').onclick = tapBpm;
       q('#gb').onclick = () => { if (!gridEdit()) return; shiftGrid(cur() - snap(cur())); saveGrid(); };
       q('#g1').onclick = () => { if (!gridEdit()) return; gridOne(); };
-      q('#gdrag').onclick = () => { gridDrag = !gridDrag; renderDeck(); if (gridDrag) toast('In der Wellenform ziehen verschiebt das Raster'); };
+      q('#gdrag').onclick = () => { gridDrag = !gridDrag; renderDeck(); if (gridDrag) toast('In der Wellenform ziehen verschiebt das Grid'); };
       q('#gcl').onclick = async () => { if (nnBusy) return; const m = md(); delete m.beats; delete m.downs; m.bpm = 0; m.off = 0; m.auto = false; try { const d = await decodeTrack(tracks[idx].blob); await analyse(d.mono, d.sr, idx); } catch { beatMsg = 'Takt nicht erkannt'; renderDeck(); } };
       q('#gdel').onclick = () => { const m = md(); delete m.beats; delete m.downs; m.bpm = 0; m.off = 0; m.auto = false; beatMsg = ''; saveGrid(); };
       q('#gq').onclick = () => { settings.set({ quant: !quantOn() }); S = settings.get(); renderDeck(); };
@@ -1568,7 +1568,7 @@ async function viewMore() {
 
     <div class="h2">Takt-Erkennung mit neuronalem Netz</div>
     <div class="card"><ul class="list">${Object.entries(MODELS).map(([k, v]) => `<li class="set"><div class="l">Neuronales Netz „Beat This!“: ${v.label}<small id="nns-${k}">${mb(v.bytes)} · ${v.note}. ${nnHaveMore[k] ? 'Geladen.' : 'Nicht geladen.'}</small></div><button class="btn sm" data-nn="${k}">${nnHaveMore[k] ? 'Löschen' : 'Laden'}</button></li>`).join('')}
-      <li class="set"><div class="l">Neuronales Netz automatisch nutzen<small>Nimmt das geladene neuronale Netz, wenn ein Track noch kein Raster hat. Sonst die klassische Erkennung.</small></div><div class="seg" id="nnauto"><button data-v="" class="${S.nnModel ? '' : 'on'}">Aus</button>${Object.entries(MODELS).filter(([k]) => nnHaveMore[k]).map(([k, v]) => `<button data-v="${k}" class="${S.nnModel === k ? 'on' : ''}">${v.label}</button>`).join('')}</div></li></ul>
+      <li class="set"><div class="l">Neuronales Netz automatisch nutzen<small>Nimmt das geladene neuronale Netz, wenn ein Track noch kein Grid hat. Sonst die klassische Erkennung.</small></div><div class="seg" id="nnauto"><button data-v="" class="${S.nnModel ? '' : 'on'}">Aus</button>${Object.entries(MODELS).filter(([k]) => nnHaveMore[k]).map(([k, v]) => `<button data-v="${k}" class="${S.nnModel === k ? 'on' : ''}">${v.label}</button>`).join('')}</div></li></ul>
       <p class="help" id="nnp" style="padding:0 16px 4px"></p>
       <p class="help" style="padding:0 16px 12px">Optionaler Download einer Modelldatei von huggingface.co (MIT-Lizenz, Foscarin, Schlüter, Widmer 2024). Die Erkennung läuft danach auf dem Gerät, es werden keine Daten von dir gesendet. Gespeichert wird die Datei im Speicher der App.</p></div>
     <div class="h2">Sammlung</div>
