@@ -1,15 +1,15 @@
 // OpenFret: Songbuch, Tabs, Akkorde, Stimmgerät und Metronom. Alles bleibt auf dem Gerät.
 'use strict';
-import * as M from './music.js?v=61';
-import { chordSvg, chordMidis } from './diagram.js?v=61';
-import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=61';
-import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=61';
-import { PD_SONGS } from './songs.js?v=61';
-import { detectBeats } from './beats.js?v=61';
-import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=61';
+import * as M from './music.js?v=62';
+import { chordSvg, chordMidis } from './diagram.js?v=62';
+import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=62';
+import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=62';
+import { PD_SONGS } from './songs.js?v=62';
+import { detectBeats } from './beats.js?v=62';
+import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=62';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.61';
+const APP_VERSION = '1.0.62';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1663,5 +1663,7 @@ function hideSplash() {
 }
 setTimeout(hideSplash, 6000);
 route().finally(hideSplash);
+setTimeout(() => warm(), 2500); // Gitarrenaufnahmen im Hintergrund laden, damit der erste Anschlag sofort kommt
 // Neue Version: nicht mehr mitten im Start neu laden, sondern anbieten
+window.addEventListener('of-audio-blocked', () => toast('Der Ton ist gerade gesperrt. Bitte noch einmal tippen, oder Klingelschalter und Lautstärke prüfen.', 4000));
 window.addEventListener('of-update', () => toast('Neue Version bereit', 12000, { label: 'Neu laden', fn: () => location.reload() }));
