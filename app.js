@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.37';
+const APP_VERSION = '1.0.38';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -369,7 +369,7 @@ async function viewSongs() {
   const oldestOwn = Math.min(...all.filter(s => !s.builtin).map(s => s.createdAt || now), now);
   const needBackup = own > 0 && now - Math.max(S.lastBackup || 0, oldestOwn) > 30 * DAY && now > (S.backupSnooze || 0);
   main.innerHTML = `
-    ${!S.intro && !own ? `<div class="card intro"><b>Willkommen bei OpenFret</b><ul><li>Songs mit Akkorden und Tabs, transponieren und Auto-Scroll</li><li>Stimmgerät (auch alle Saiten auf einmal), Metronom und Akkord-Bibliothek</li><li>Backing Tracks mit Looper wie in DJ-Software</li></ul><p class="help">Alles bleibt auf deinem Gerät, ohne Konto und ohne Werbung.</p><div class="row"><button class="btn pri" id="in1">Los geht's</button><button class="btn" id="in2">Dateien importieren</button></div></div>` : ''}
+    ${!S.intro && !own ? `<div class="card intro"><b>Willkommen bei OpenFret</b><ul><li>Songs mit Akkorden und Tabs, transponieren und Auto-Scroll</li><li>Stimmgerät (auch alle Saiten auf einmal), Metronom und Akkord-Bibliothek</li><li>Backing Tracks mit Looper, Tempo-Training und automatischem Beat-Raster</li></ul><p class="help">Alles bleibt auf deinem Gerät, ohne Konto und ohne Werbung.</p><div class="row"><button class="btn pri" id="in1">Los geht's</button><button class="btn" id="in2">Dateien importieren</button></div></div>` : ''}
     ${needBackup ? `<div class="card intro"><b>Zeit für eine Sicherung</b><p class="help" style="margin:6px 0 10px">Deine Songs liegen nur auf diesem Gerät. Eine Sicherung schützt sie, falls Safari Daten löscht oder du das Handy wechselst.</p><div class="row"><button class="btn pri" id="bk1">Jetzt sichern</button><button class="btn" id="bk2">Später</button></div></div>` : ''}
     <div class="search row" style="flex-wrap:nowrap;gap:8px"><input class="inp grow" id="q" type="search" placeholder="Suchen: Titel, Interpret, Text" value="${esc(listState.q)}" autocomplete="off"><button class="btn icon" id="srt" aria-label="Sortieren" title="Sortieren">${KI.sort}</button></div>
     <div class="chips" id="flt">
