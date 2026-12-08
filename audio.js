@@ -1,6 +1,7 @@
 // Klang: Akkorde anspielen (gezupfte Saite, Karplus-Strong), Referenztöne, Metronom, Stimmgerät.
 'use strict';
 import { midiToFreq, freqToMidi } from './music.js';
+import { analyzePitch } from './pitch.js';
 
 let ctx = null;
 // iOS: Audio-Sitzung passend setzen. "playback" hört man auch bei stummem Klingelschalter, erlaubt aber kein Mikrofon;
@@ -91,48 +92,29 @@ export class Metronome {
 
 // ---------- Stimmgerät ----------
 // Tonhöhe per Autokorrelation (verbessertes ACF mit Parabel-Interpolation).
-export function detectPitch(buf, sr) {
-  let n = buf.length, rms = 0;
-  for (let i = 0; i < n; i++) rms += buf[i] * buf[i];
-  rms = Math.sqrt(rms / n);
-  if (rms < 0.01) return { f: 0, rms };
-  // Ränder unter Schwelle abschneiden
-  let a = 0, b = n - 1; const th = 0.2;
-  for (let i = 0; i < n / 2; i++) if (Math.abs(buf[i]) < th) { a = i; break; }
-  for (let i = 1; i < n / 2; i++) if (Math.abs(buf[n - i]) < th) { b = n - i; break; }
-  const x = buf.slice(a, b); n = x.length;
-  const minLag = Math.floor(sr / 1400), maxLag = Math.min(n - 1, Math.floor(sr / 55));
-  const c = new Float32Array(maxLag + 1);
-  for (let lag = 0; lag <= maxLag; lag++) { let s = 0; for (let i = 0; i < n - lag; i++) s += x[i] * x[i + lag]; c[lag] = s; }
-  let d = minLag; while (d < maxLag && c[d] > c[d + 1]) d++;
-  let best = -1, pos = -1;
-  for (let i = d; i <= maxLag; i++) if (c[i] > best) { best = c[i]; pos = i; }
-  if (pos <= 0 || best < c[0] * 0.3) return { f: 0, rms };
-  const y1 = c[pos - 1] || 0, y2 = c[pos], y3 = c[pos + 1] || 0;
-  const A = (y1 + y3 - 2 * y2) / 2, B = (y3 - y1) / 2;
-  const T = A ? pos - B / (2 * A) : pos;
-  return { f: sr / T, rms };
-}
-
 export class Tuner {
-  constructor(onPitch) { this.onPitch = onPitch; this.stream = null; this.raf = 0; this.hist = []; }
+  // Einzel-Stimmgerät: MPM + Oberton-Verfeinerung (pitch.js), Fenster 8192 Werte, ca. 20 Messungen pro Sekunde
+  constructor(onPitch) { this.onPitch = onPitch; this.stream = null; this.raf = 0; this.hist = []; this.last = 0; }
   async start() {
     const c = ac(); audioMode('play-and-record');
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const src = c.createMediaStreamSource(this.stream);
-    this.an = c.createAnalyser(); this.an.fftSize = 4096;
+    this.an = c.createAnalyser(); this.an.fftSize = 8192; this.an.smoothingTimeConstant = 0;
     src.connect(this.an);
     this.buf = new Float32Array(this.an.fftSize);
-    const loop = () => {
-      this.an.getFloatTimeDomainData(this.buf);
-      const { f, rms } = detectPitch(this.buf, c.sampleRate);
-      if (f > 0) { this.hist.push(freqToMidi(f)); if (this.hist.length > 5) this.hist.shift(); }
-      else this.hist = [];
-      const sorted = [...this.hist].sort((a, b) => a - b), med = sorted.length >= 3 ? sorted[sorted.length >> 1] : null;
-      this.onPitch(med, rms);
+    const loop = t => {
       this.raf = requestAnimationFrame(loop);
+      if (t - this.last < 45) return; this.last = t;
+      this.an.getFloatTimeDomainData(this.buf);
+      const r = analyzePitch(this.buf, c.sampleRate, { minF: 30, maxF: 1400, minRms: 0.0015 });
+      if (r.f > 0) {
+        const m = freqToMidi(r.f); this.hist.push(m); if (this.hist.length > 7) this.hist.shift();
+        // Ausreißer (Oktav- oder Sprungfehler) verwerfen: nur Werte nahe am Median zählen
+        const sorted = [...this.hist].sort((x, y) => x - y), med = sorted[sorted.length >> 1], good = this.hist.filter(v => Math.abs(v - med) < 0.4);
+        this.onPitch(good.length >= 3 ? good.reduce((s, v) => s + v, 0) / good.length : null, r.rms, r.clarity);
+      } else { this.hist = []; this.onPitch(null, r.rms, 0); }
     };
-    loop();
+    this.raf = requestAnimationFrame(loop);
   }
   stop() {
     cancelAnimationFrame(this.raf);
@@ -186,7 +168,7 @@ export class PolyTuner {
     });
     this.state = res.map((r, i) => {
       const s = this.state[i] || { cents: 0, seen: 0, live: false };
-      if (r.active) { s.cents = s.live ? s.cents * 0.55 + r.cents * 0.45 : r.cents; s.seen = now; s.live = true; }
+      if (r.active) { const dlt = Math.abs(r.cents - s.cents); s.cents = s.live ? s.cents * (dlt > 10 ? .4 : .72) + r.cents * (dlt > 10 ? .6 : .28) : r.cents; s.seen = now; s.live = true; } // ruhig bei kleinen Schwankungen, schnell bei großen Sprüngen
       else if (now - s.seen > 1500) s.live = false;
       return { cents: s.cents, seen: s.seen, live: s.live, fresh: r.active };
     });

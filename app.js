@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.32';
+const APP_VERSION = '1.0.33';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1144,6 +1144,7 @@ async function viewTuner() {
       <div class="pt poly" id="ptw"><canvas id="pcv" aria-label="Polytune-Anzeige: eine Spalte pro Saite, Punkte oben bedeuten zu hoch, unten zu tief"></canvas></div>
       <div class="poly" id="py"></div>
       <div class="hz num poly" id="pst" style="margin-top:10px">Alle Saiten zusammen anschlagen</div>
+      <div class="seg single" id="tv" style="margin:10px auto 0;max-width:260px"><button data-v="needle">Nadel</button><button data-v="strobe">Strobe</button></div>
       <div class="pt single" id="pts"><canvas id="pcs" aria-label="Stimmgerät: Notenname oben, darunter eine Punktreihe, die bei zu hohem Ton nach oben und bei zu tiefem nach unten wandert"></canvas></div>
       <div class="hz num single" id="hz">Mikrofon starten und eine Saite anschlagen</div>
       <div class="strings single" id="ss"></div>
@@ -1167,7 +1168,7 @@ async function viewTuner() {
     E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000', G: '01110 10001 10000 10111 10001 10001 01110', H: '10001 10001 10001 11111 10001 10001 10001',
     '#': '01010 01010 11111 01010 11111 01010 01010', b: '10000 10000 10110 11001 10001 11001 10110' };
   const ROWS = 15, MID = 7, STEP = 6.5; // eine Punktzeile = 6,5 Cent, die Mitte gilt bis ±3 Cent als gestimmt
-  let lastSt = [], focus = -1;
+  let lastSt = [], focus = -1; const polyOk = [];
   const drawMatrix = st => {
     const cv = $('#pcv'); if (!cv) return; const n = Math.max(1, notesNow().length), cols = n * 3 + 1, rows = ROWS, w = cv.clientWidth || 320, pitch = w / cols, h = pitch * rows, d = Math.min(2, window.devicePixelRatio || 1);
     const py = $('#py'); if (py) { py.style.maxWidth = '420px'; py.style.margin = '0 auto'; py.style.padding = `0 ${10 + pitch / 2}px`; py.style.gap = '0'; }
@@ -1181,7 +1182,9 @@ async function viewTuner() {
     let best = -1; st.forEach((x, i) => { if (x.live && (best < 0 || x.seen > st[best].seen)) best = i; });
     if (best >= 0) focus = best;
     st.forEach((x, i) => {
-      if (!x.live) return; const row = Math.max(0, Math.min(ROWS - 1, MID - Math.round(x.cents / STEP))), ok = row === MID, col = ok ? '#b9f43a' : '#ff4a2e', a = Math.max(.22, Math.min(1, 1 - (performance.now() - x.seen) / 1500 * .78)) * (ok ? 1 : .7 + .3 * (1 - Math.min(1, Math.abs(x.cents) / 50)));
+      if (!x.live) return; const was = polyOk[i] === true, ok = Math.abs(x.cents) < (was ? 5.5 : 3.2); polyOk[i] = ok; // Haltezone: einmal grün, bleibt grün bis 5,5 Cent
+      let row = Math.max(0, Math.min(ROWS - 1, MID - Math.round(x.cents / STEP))); if (ok) row = MID; else if (row === MID) row = MID - Math.sign(x.cents || 1);
+      const col = ok ? '#b9f43a' : '#ff4a2e', a = Math.max(.22, Math.min(1, 1 - (performance.now() - x.seen) / 1500 * .78)) * (ok ? 1 : .7 + .3 * (1 - Math.min(1, Math.abs(x.cents) / 50)));
       dot(1 + i * 3, row, col, a); dot(2 + i * 3, row, col, a);
     });
   };
@@ -1198,7 +1201,7 @@ async function viewTuner() {
     lastSt = st; drawMatrix(st);
     const cols = $$('#py .pcol'); let all = st.length > 0;
     st.forEach((x, i) => {
-      const c = cols[i]; if (!c) return; const ok = Math.abs(x.cents) < STEP / 2;
+      const c = cols[i]; if (!c) return; const ok = polyOk[i] === true;
       c.className = 'pcol' + (x.live ? (ok ? ' ok' : Math.abs(x.cents) <= 15 ? ' near' : ' far') : '');
       c.querySelector('.pc').textContent = x.live ? (x.cents > 0 ? '+' : '') + Math.round(x.cents) : '–';
       if (!(x.live && ok)) all = false;
@@ -1221,29 +1224,42 @@ async function viewTuner() {
   const GL = { A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110', C: '01110 10001 10000 10000 10000 10001 01110', D: '11110 10001 10001 10001 10001 10001 11110',
     E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000', G: '01110 10001 10000 10111 10001 10001 01110', H: '10001 10001 10001 11111 10001 10001 10001' };
   const SM = { '#': '101 111 101 111 101', b: '100 100 110 101 110' };
-  // Waagrecht, wie das um 90° gedrehte Display des Polytune Clip: links die Skala mit Zielmarke ▼ oben, rechts die Note.
-  // Die senkrechte Punktreihe wandert nach rechts (zu hoch) oder links (zu tief).
-  const SC = 23, SR = 11, CC = 6, SSTEP = 10; // Spalten, Zeilen, Mittelspalte (Skala Spalten 1 bis 11), Cent pro Spalte
-  // Zustand für die Anzeige: Werte werden weich nachgeführt, die LEDs dimmen mit dem Pegel und glühen nach, wenn der Ton ausklingt
-  let sNote = null, sCents = 0, sSeen = 0, sRms = 0, sDisp = 0, sLvl = 0, sAmp = 0, sAnim = 0, sT0 = 0;
+  // Einzel-Stimmgerät nach dem Vorbild des TC Electronic PolyTune/UniTune Clip (Handbuch 2015):
+  //  Hauptanzeige 17 Spalten breit, Zielspalte in der Mitte. Zu tief: LEDs links der Mitte, zu hoch: rechts davon.
+  //  Nadel: eine Spalte aus LEDs wandert, bei Treffer leuchten Mittelspalte und Mittelzeile grün.
+  //  Strobe: rote LEDs füllen von der Mitte zur Seite, dazu laufen diagonale Segmente, je näher am Ton, desto langsamer.
+  //  Nebenanzeige rechts: Notenname (rot). Pfeile oben und unten zeigen die Ausrichtung.
+  const SC = 29, SR = 11, CC = 9, SMID = 5, SSTEP = 6.25; // Spalten, Zeilen (Hauptzeilen 2 bis 8), Mittelspalte, Mittelzeile, Cent pro Spalte
+  let sNote = null, sCents = 0, sSeen = 0, sRms = 0, sDisp = 0, sLvl = 0, sAmp = 0, sAnim = 0, sT0 = 0, sPhase = 0, sOk = false;
   const drawSingle = () => {
-    const cv = $('#pcs'); if (!cv) return; const w = cv.clientWidth || 340, pitch = w / SC, h = pitch * SR, d = Math.min(2, window.devicePixelRatio || 1);
+    const cv = $('#pcs'); if (!cv) return; const w = cv.clientWidth || 340, px = w / SC, py = px * 1.25, h = py * SR, d = Math.min(2, window.devicePixelRatio || 1);
     cv.style.height = h + 'px'; if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
-    const dot = (c, r, col, a = 1) => { g.beginPath(); g.arc((c + .5) * pitch, (r + .5) * pitch, pitch * (.22 + .08 * Math.min(1, a)), 0, 7); if (col && a > .02) { g.shadowColor = col; g.shadowBlur = pitch * (.15 + .7 * a); g.fillStyle = col; g.globalAlpha = Math.min(1, a); } else { g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.1)'; g.globalAlpha = 1; } g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; };
+    const dot = (c, r, col, a = 1) => { g.beginPath(); g.arc((c + .5) * px, (r + .5) * py, px * (.22 + .08 * Math.min(1, a)), 0, 7); if (col && a > .02) { g.shadowColor = col; g.shadowBlur = px * (.15 + .7 * a); g.fillStyle = col; g.globalAlpha = Math.min(1, a); } else { g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.1)'; g.globalAlpha = 1; } g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; };
     for (let r = 0; r < SR; r++) for (let c = 0; c < SC; c++) dot(c, r, null);
-    const L = sLvl, cl = 1 - Math.min(1, Math.abs(sDisp) / 50), live = L > .03 && sNote != null; // cl: 1 = genau gestimmt, 0 = 50 Cent daneben
-    const G = '#4be36a', R = '#ff4a2e', O = '#ff7a2e';
-    for (let r = 3; r <= 9; r++) dot(CC, r, G, live ? L * (.18 + .82 * cl * cl * cl) : .3); // Mittellinie glüht auf, je näher am Ton
-    [[CC - 1, 1], [CC, 1], [CC + 1, 1], [CC, 2]].forEach(([c, r]) => dot(c, r, G, live ? .3 + .7 * L * cl * cl : .3)); // Zielmarke ▼
+    const G = '#4be36a', R = '#ff4a2e', L = sLvl, live = L > .03 && sNote != null, strobe = S.tunerView === 'strobe';
+    const dev = Math.max(-8, Math.min(8, sDisp / SSTEP)), nc = CC + Math.round(dev), cl = 1 - Math.min(1, Math.abs(sDisp) / 50);
+    // Ausrichtungspfeile (oben ▼ leuchtet, unten ▲ schwach)
+    [[CC - 1, 0], [CC, 0], [CC + 1, 0], [CC, 1]].forEach(([c, r]) => dot(c, r, G, live ? .9 : .4));
+    [[CC, 9], [CC - 1, 10], [CC, 10], [CC + 1, 10]].forEach(([c, r]) => dot(c, r, G, .12));
     if (!live) return;
-    for (let r = 3; r <= 9; r++) dot(CC + 1, r, O, .5 * L); // orange Begleitspur
-    const tilt = Math.max(-50, Math.min(50, sDisp)) / 50 * 0.6, rowAt = c => 6 - Math.round((c - CC) * tilt), dev = 1 - cl;
-    for (let c = 1; c <= 11; c++) { const rr = rowAt(c), far = .5 + .5 * Math.abs(c - CC) / 5; for (let r = Math.min(rr, 6); r <= Math.max(rr, 6); r++) if (r !== rr) dot(c, r, R, L * (.2 + .6 * dev) * far); } // Keil: stärker bei größerer Abweichung
-    for (let c = 1; c <= 11; c++) dot(c, rowAt(c), G, L * (.5 + .5 * cl)); // Zeiger: heller, je näher am Ton
-    const nm = M.noteName(sNote % 12, { german: S.german, flat: false }), acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '', la = L * (.55 + .45 * Math.min(1, sAmp)); // Note: heller bei lautem Anschlag
-    GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(14 + k, 3 + r, R, la)));
-    if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(19 + k, 3 + r, R, la)));
+    const ok = sOk;
+    if (!strobe) {
+      // Nadel: Spalte aus 7 LEDs am Ort der Abweichung; bei Treffer Mittelspalte und Mittelzeile grün
+      if (ok) { for (let c = 1; c <= 17; c++) dot(c, SMID, G, L * (.25 + .45 * (1 - Math.abs(c - CC) / 8))); for (let r = 2; r <= 8; r++) dot(CC, r, G, L); }
+      else for (let r = 2; r <= 8; r++) dot(nc, r, R, L * (.55 + .45 * cl));
+    } else {
+      // Strobe: rote LEDs von der Mitte bis zur Abweichung, darin laufende Diagonalen; bei Treffer steht alles still, nur die Mittelspalte leuchtet
+      for (let r = 2; r <= 8; r++) dot(CC, r, G, L * (ok ? 1 : .7));
+      if (!ok) {
+        const a = Math.min(CC, nc), b = Math.max(CC, nc);
+        for (let c = a; c <= b; c++) { if (c === CC) continue; for (let r = 2; r <= 8; r++) { const sv = Math.sin(sPhase + c * 1.1 + r * .75); dot(c, r, R, L * (sv > .1 ? .35 + .55 * Math.min(1, Math.abs(dev) / 4) : .08)); } }
+        for (let c = 1; c <= 17; c++) { if (c >= a && c <= b) continue; for (let r = 2; r <= 8; r++) if (Math.sin(sPhase + c * 1.1 + r * .75) > .55) dot(c, r, G, L * .14); } // schwache Segmente außerhalb
+      } else for (let c = 1; c <= 17; c++) if (c !== CC) dot(c, SMID, G, L * .35);
+    }
+    const nm = M.noteName(sNote % 12, { german: S.german, flat: false }), acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '', la = L * (.55 + .45 * Math.min(1, sAmp));
+    GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(20 + k, 2 + r, R, la)));
+    if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(26 + k, 2 + r, R, la)));
   };
   const animSingle = t => {
     sAnim = requestAnimationFrame(animSingle);
@@ -1253,6 +1269,8 @@ async function viewTuner() {
     sDisp += (sCents - sDisp) * Math.min(1, dt * 14);
     sLvl += ((present ? 1 : 0) - sLvl) * Math.min(1, dt * (present ? 25 : 2.2)); // schnell an, langsam aus
     sAmp += ((present ? Math.min(1, sRms * 14) : 0) - sAmp) * Math.min(1, dt * 8);
+    sOk = Math.abs(sCents) < (sOk ? 5.5 : 3.2); // Haltezone: einmal grün, bleibt grün bis 5,5 Cent
+    sPhase += sCents * 0.5 * dt; // Strobe: Drehgeschwindigkeit folgt der Abweichung
     if (sLvl < .02 && !present) sNote = null;
     drawSingle();
   };
@@ -1263,13 +1281,16 @@ async function viewTuner() {
     const notes = TUNINGS[$('#tu').value][1].map(nameToMidi);
     let goal = target;
     if (goal == null) goal = notes.length ? notes.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a)) : Math.round(m);
-    if (Math.abs(goal - m) > 3) goal = Math.round(m); // weit weg: nächster Halbton
+    if (Math.abs(goal - m) > 1.5) goal = Math.round(m); // weit weg: nächster Halbton
     const cents = Math.max(-50, Math.min(50, (m - goal) * 100));
     const hzv = S.a4 * Math.pow(2, (m - 69) / 12);
     if (sNote == null) sDisp = cents; sNote = goal; sCents = cents;
     hz.textContent = `${hzv.toFixed(1)} Hz · ${cents > 0 ? '+' : ''}${Math.round(cents)} Cent`;
     $$('#ss button').forEach(b => b.classList.toggle('on', +b.dataset.m === goal && Math.abs(cents) <= 5));
   };
+  const drawTv = () => $$('#tv button').forEach(b => b.classList.toggle('on', b.dataset.v === (S.tunerView || 'needle')));
+  $('#tv').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; save({ tunerView: b.dataset.v }); drawTv(); };
+  drawTv();
   addEventListener('resize', drawSingle);
   sAnim = requestAnimationFrame(animSingle);
   $('#go').onclick = async () => {
