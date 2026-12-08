@@ -1,7 +1,7 @@
 // Klang: Akkorde anspielen (gezupfte Saite, Karplus-Strong), Referenztöne, Metronom, Stimmgerät.
 'use strict';
-import { midiToFreq, freqToMidi } from './music.js?v=63';
-import { analyzePitch } from './pitch.js?v=63';
+import { midiToFreq, freqToMidi } from './music.js?v=64';
+import { analyzePitch } from './pitch.js?v=64';
 
 let ctx = null;
 // iOS: Audio-Sitzung passend setzen. "playback" hört man auch bei stummem Klingelschalter, erlaubt aber kein Mikrofon;
@@ -208,13 +208,23 @@ export class Metronome {
 
 // ---------- Stimmgerät ----------
 // Tonhöhe per Autokorrelation (verbessertes ACF mit Parabel-Interpolation).
+// Mikrofon verlassen: Quelle trennen, Audiomodus zurück auf Wiedergabe und den Kontext wecken (sonst bleibt iOS stumm)
+function leaveMic(o) {
+  o.stopped = true; cancelAnimationFrame(o.raf);
+  try { if (o.src) o.src.disconnect(); } catch {} o.src = null;
+  if (o.stream) o.stream.getTracks().forEach(t => t.stop());
+  o.stream = null; audioMode('playback');
+  try { const c = ac(); c.resume().catch(() => {}); setTimeout(() => { audioMode('playback'); if (c.state !== 'running') c.resume().catch(() => {}); }, 150); } catch {}
+}
 export class Tuner {
   // Einzel-Stimmgerät: MPM + Oberton-Verfeinerung (pitch.js), Fenster 8192 Werte, ca. 20 Messungen pro Sekunde
   constructor(onPitch) { this.onPitch = onPitch; this.stream = null; this.raf = 0; this.hist = []; this.last = 0; }
   async start() {
     const c = ac(); audioMode('auto'); // iOS wählt für das Mikrofon selbst, ohne Zwang zum Telefon-Modus
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    const src = c.createMediaStreamSource(this.stream);
+    this.stopped = false;
+    const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (this.stopped) { st.getTracks().forEach(t => t.stop()); return; } // Ansicht schon verlassen
+    this.stream = st; const src = this.src = c.createMediaStreamSource(st);
     this.an = c.createAnalyser(); this.an.fftSize = 8192; this.an.smoothingTimeConstant = 0;
     src.connect(this.an);
     this.buf = new Float32Array(this.an.fftSize);
@@ -232,11 +242,7 @@ export class Tuner {
     };
     this.raf = requestAnimationFrame(loop);
   }
-  stop() {
-    cancelAnimationFrame(this.raf);
-    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
-    this.stream = null; this.hist = []; audioMode('playback');
-  }
+  stop() { this.hist = []; leaveMic(this); }
 }
 
 // ---------- Polytune: alle Saiten gleichzeitig stimmen ----------
@@ -246,8 +252,10 @@ export class PolyTuner {
   constructor(getFreqs, onFrame) { this.getFreqs = getFreqs; this.onFrame = onFrame; this.stream = null; this.raf = 0; this.state = []; }
   async start() {
     const c = ac(); audioMode('auto'); // iOS wählt für das Mikrofon selbst, ohne Zwang zum Telefon-Modus
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    const src = c.createMediaStreamSource(this.stream);
+    this.stopped = false;
+    const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (this.stopped) { st.getTracks().forEach(t => t.stop()); return; } // Ansicht schon verlassen
+    this.stream = st; const src = this.src = c.createMediaStreamSource(st);
     const an = this.an = c.createAnalyser(); an.fftSize = 32768; an.smoothingTimeConstant = 0.35; an.minDecibels = -120; an.maxDecibels = -10;
     src.connect(an); this.db = new Float32Array(an.frequencyBinCount); this.sr = c.sampleRate;
     const loop = () => { this.frame(); this.raf = requestAnimationFrame(loop); };
@@ -290,5 +298,5 @@ export class PolyTuner {
     });
     this.onFrame(this.state);
   }
-  stop() { cancelAnimationFrame(this.raf); if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.state = []; audioMode('playback'); }
+  stop() { this.state = []; leaveMic(this); }
 }
