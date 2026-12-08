@@ -38,7 +38,7 @@ wieder ein.
 - ZIP-Dateien lassen sich direkt importieren (werden in der App entpackt)
 - Backing-Track-Player mit Looper-Deck wie in DJ-Software (nahtlose Schleife bei 100 % Tempo, IN/OUT/Auto-Loop rasten am Beat-Raster ein): gezoomte Wellenform zum Spulen, Übersicht, IN/OUT/Reloop, ÷2 und ×2, Auto-Loop, vier Cue-Marken, Tempo-Regler 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, Beat-Raster, das beim ersten Öffnen automatisch erkannt wird (klassisch oder optional mit dem neuronalen Netz Beat This!), von Hand anpassbar: BPM, ÷2 und ×2, Versatz, Raster in der Wellenform ziehen, Eins setzen, benannte Loops pro Song
 - Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, zum Anhören
-- Stimmgerät über das Mikrofon, auch als Polytune (alle Saiten gleichzeitig): Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
+- Stimmgerät über das Mikrofon, nach dem Vorbild von TC Electronic PolyTune und UniTune Clip: Polytune (alle Saiten gleichzeitig) und Einzeln mit Nadel- oder Strobe-Anzeige: Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
 - Metronom von 30 bis 260 BPM mit Takt, Unterteilung, Betonung und Tippen
 - 28 gemeinfreie Startsongs und Übungen mit selbst geschriebenen Akkorden und Tabs
 - Deutsche (H/B) oder internationale Akkordnamen, Linkshänder-Griffbilder
@@ -62,7 +62,7 @@ now. Free for personal and noncommercial use, see [License](#lizenz).
 
 | Ordner | Inhalt |
 |---|---|
-| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
+| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `pitch.js` (Tonerkennung für das Einzel-Stimmgerät), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
 | `data/chords-db/` | Akkorddaten von chords-db (MIT) |
 | `public/pdf.min.js`, `pdf.worker.min.js` | pdf.js von Mozilla (Apache 2.0), zeigt PDFs mit allen Seiten an. Wird erst beim ersten PDF geladen |
 | `public/ort/` | ONNX Runtime Web 1.23.2 (MIT, Microsoft), führt das Beat-Netz im Browser aus. Wird erst geladen, wenn du das Netz benutzt |

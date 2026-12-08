@@ -311,3 +311,4 @@ img{-webkit-user-drag:none}
 .pt.single{max-width:230px;padding:12px 14px;margin:14px auto 8px}
 .tuner[data-mode=single] .hz.single{margin-top:6px}
 .pt.single{max-width:420px;padding:10px 12px}
+.tuner[data-mode=poly] .seg.single{display:none}
