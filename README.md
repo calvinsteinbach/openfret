@@ -32,7 +32,7 @@ wieder ein.
 - Eigene Sammlung importieren: Text, ChordPro, PDF, Bilder und Audio, auch ganze Ordner. Gleich benannte Dateien werden ein Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`)
 - PDFs mit allen Seiten untereinander, auch auf dem iPhone
 - ZIP-Dateien lassen sich direkt importieren (werden in der App entpackt)
-- Backing-Track-Player mit Loop A bis B und Tempo 50 bis 125 Prozent ohne Tonhöhenänderung
+- Backing-Track-Player mit Looper: Wellenform, Marken A und B zum Ziehen und Feinjustieren, Schleife an/aus, Pause zwischen den Runden, Tempo-Training (alle zwei Runden 5 % schneller), benannte Loops pro Song speichern, Tempo 50 bis 125 Prozent ohne Tonhöhenänderung
 - Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, zum Anhören
 - Stimmgerät über das Mikrofon: Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
 - Metronom von 30 bis 260 BPM mit Takt, Unterteilung, Betonung und Tippen
