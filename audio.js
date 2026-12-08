@@ -1,7 +1,7 @@
 // Klang: Akkorde anspielen (gezupfte Saite, Karplus-Strong), Referenztöne, Metronom, Stimmgerät.
 'use strict';
-import { midiToFreq, freqToMidi } from './music.js?v=62';
-import { analyzePitch } from './pitch.js?v=62';
+import { midiToFreq, freqToMidi } from './music.js?v=63';
+import { analyzePitch } from './pitch.js?v=63';
 
 let ctx = null;
 // iOS: Audio-Sitzung passend setzen. "playback" hört man auch bei stummem Klingelschalter, erlaubt aber kein Mikrofon;
@@ -61,7 +61,10 @@ async function ensureNote(midi) { gNeed++; try { await getMeta(); const k = near
 export function warm() {
   if (gAllP) return gAllP;
   gAllP = (async () => {
-    await getMeta(); const names = [...gByMidi.values()]; let k = 0;
+    await getMeta();
+    // Reihenfolge: zuerst die Leersaiten und die Mitte des Tonumfangs, dann der Rest
+    const open = [40, 45, 50, 55, 59, 64], rank = n => { const m = gMeta[n].m, o = Math.min(...open.map(x => Math.abs(x - m))); return o * 10 + Math.abs(m - 55); };
+    const names = [...gByMidi.values()].sort((x, y) => rank(x) - rank(y)); let k = 0;
     await Promise.all([0, 1, 2].map(async () => { while (k < names.length) { while (gNeed > 0) await new Promise(r => setTimeout(r, 40)); try { await loadNote(names[k++]); } catch {} } }));
   })().catch(() => { gAllP = null; });
   return gAllP;
