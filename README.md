@@ -30,6 +30,7 @@ wieder ein.
 - Songbuch mit Akkorden über dem Text, als ChordPro (`[Am]Text`) oder klassisch mit Akkordzeilen. Transponieren, Capo, Auto-Scroll, Schriftgröße, Griffbilder aller Akkorde im Song, Akkord antippen zum Anhören
 - Tabs werden im Text automatisch erkannt und sauber dargestellt, für Gitarre (6 Saiten) und Ukulele (4 Saiten)
 - Eigene Sammlung importieren: Text, ChordPro, PDF, Bilder und Audio, auch ganze Ordner. Gleich benannte Dateien werden ein Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`)
+- PDFs mit allen Seiten untereinander, auch auf dem iPhone
 - Backing-Track-Player mit Loop A bis B und Tempo 50 bis 125 Prozent ohne Tonhöhenänderung
 - Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, zum Anhören
 - Stimmgerät über das Mikrofon: Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
@@ -58,6 +59,7 @@ now. Free for personal and noncommercial use, see [License](#lizenz).
 |---|---|
 | `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
 | `data/chords-db/` | Akkorddaten von chords-db (MIT) |
+| `public/pdf.min.js`, `pdf.worker.min.js` | pdf.js von Mozilla (Apache 2.0), zeigt PDFs mit allen Seiten an. Wird erst beim ersten PDF geladen |
 | `tools/build_chords.py` | Baut `public/chords.json` aus `data/chords-db` |
 | `tools/build_pwa.py` | Baut die PWA mit Service Worker nach `dist/pwa`, die Versionsnummer ergibt sich aus der Anzahl der Commits |
 | `tools/make_icons.py` | Zeichnet die App-Symbole |

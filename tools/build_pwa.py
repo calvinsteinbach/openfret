@@ -19,7 +19,7 @@ def main():
     open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8').write(html)
     open(os.path.join(OUT, 'pwa.js'), 'w', encoding='utf-8').write(PWA_JS)
     files = ['./', './index.html', f'./style.css?v={ver}', f'./app.js?v={ver}', './pwa.js', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png']
-    files += ['./' + f for f in sorted(os.listdir(PUB)) if f.endswith(('.js', '.json')) and f != 'app.js']
+    files += ['./' + f for f in sorted(os.listdir(PUB)) if f.endswith(('.js', '.json')) and f != 'app.js' and not f.startswith('pdf')]  # pdf.js (1,4 MB) wird erst beim ersten PDF geladen und dann zwischengespeichert
     open(os.path.join(OUT, 'sw.js'), 'w', encoding='utf-8').write(SW_JS.replace('__V__', ver).replace('__FILES__', json.dumps(files)))
     open(os.path.join(OUT, '.nojekyll'), 'w').write('')
     print('PWA fertig:', OUT, 'Version', ver)
