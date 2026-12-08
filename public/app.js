@@ -812,8 +812,8 @@ async function showPlayer(s) {
     decP.then(async d => {
       if (gone || my !== idx) return; peaks = d.peaks; ovCache = null; paintAll();
       if (d.buf && d.buf.length * d.buf.numberOfChannels * 4 <= 210e6) { fullBuf = d.buf; if (!a.paused && rate === 1 && gap === 0) toEngine(); } // Puffer bereit: ab jetzt Wiedergabe über die Engine
+      nnHave = { final0: await nnHas('final0'), small0: await nnHas('small0') }; renderDeck(); // vorhandene Netze immer erkennen, auch wenn das Grid schon steht
       if (hasGrid()) return; // schon erkannt oder von Hand gesetzt
-      nnHave = { final0: await nnHas('final0'), small0: await nnHas('small0') };
       const want = settings.get().nnModel; // freiwillig geladenes neuronales Netz, falls vorhanden
       if (want && nnHave[want]) await runNn(want, my); else await analyse(d.mono, d.sr, my);
     }).catch(() => { beatMsg = 'Takt nicht erkannt'; renderDeck(); });
