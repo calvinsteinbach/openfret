@@ -435,3 +435,4 @@ html{scrollbar-width:none}
 .sh-seg button.on b{color:var(--dkc)}.sh-seg button[disabled]{opacity:.5}
 .sh-r.s2 .dk-b{white-space:normal;line-height:1.15;font-size:13px;padding:0 8px;text-align:center}
 .set.stk{flex-direction:column;align-items:stretch;gap:8px;padding-top:10px;padding-bottom:12px}.set.stk .l{flex:none}.set.stk .seg{display:grid;width:100%}
+.item .s{margin-top:5px}.item .s .badge{margin-top:1px}
