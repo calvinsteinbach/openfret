@@ -1143,10 +1143,8 @@ async function viewTuner() {
       <div class="pt poly" id="ptw"><canvas id="pcv" aria-label="Polytune-Anzeige: eine Spalte pro Saite, Punkte oben bedeuten zu hoch, unten zu tief"></canvas></div>
       <div class="poly" id="py"></div>
       <div class="hz num poly" id="pst" style="margin-top:10px">Alle Saiten zusammen anschlagen</div>
-      <div class="note num single" id="nn"><span style="color:var(--ter);font-weight:300">–</span></div>
+      <div class="pt single" id="pts"><canvas id="pcs" aria-label="Stimmgerät: Notenname oben, darunter eine Punktreihe, die bei zu hohem Ton nach oben und bei zu tiefem nach unten wandert"></canvas></div>
       <div class="hz num single" id="hz">Mikrofon starten und eine Saite anschlagen</div>
-      <div class="meter single" id="mt"><div class="zone"></div>${[-50, -25, 0, 25, 50].map(c => `<div class="tick" style="left:${50 + c}%"></div>`).join('')}<div class="needle" id="nd"></div></div>
-      <div class="scale single"><span>−50</span><span>tief</span><span>0</span><span>hoch</span><span>+50 Cent</span></div>
       <div class="strings single" id="ss"></div>
       <button class="btn pri big" id="go" style="margin-top:12px">Mikrofon starten</button>
       <p class="help" style="margin-top:8px">Saite antippen spielt den Zielton. Das Mikrofon wird nur hier benutzt.</p>
@@ -1193,7 +1191,7 @@ async function viewTuner() {
   };
   const applyMode = () => {
     const md = modeNow(); $('#tn').dataset.mode = md; $$('#tm button').forEach(b => b.classList.toggle('on', b.dataset.m === md));
-    $('#tm').style.display = notesNow().length >= 2 ? '' : 'none'; if (md === 'poly') drawPoly();
+    $('#tm').style.display = notesNow().length >= 2 ? '' : 'none'; if (md === 'poly') drawPoly(); else requestAnimationFrame(() => typeof drawSingle === 'function' && drawSingle());
   };
   const onPoly = st => {
     lastSt = st; drawMatrix(st);
@@ -1217,10 +1215,35 @@ async function viewTuner() {
   $('#py').onclick = e => { const b = e.target.closest('.pn'); if (b) refTone(+b.dataset.m - off); };
   applyMode();
   $('#ss').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; target = +b.dataset.m; $$('#ss button').forEach(x => x.classList.toggle('hit', x === b)); refTone(target - off); };
-  const nd = $('#nd'), nn = $('#nn'), hz = $('#hz');
+  const hz = $('#hz');
+  // Einzel-Stimmgerät im Stil des Polytune Clip: Note oben als Punktschrift, darunter eine Punktreihe mit Zielmarke
+  const GL = { A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110', C: '01110 10001 10000 10000 10000 10001 01110', D: '11110 10001 10001 10001 10001 10001 11110',
+    E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000', G: '01110 10001 10000 10111 10001 10001 01110', H: '10001 10001 10001 11111 10001 10001 10001' };
+  const SM = { '#': '101 111 101 111 101', b: '100 100 110 101 110' };
+  const SC = 11, SR = 20, SMID = 14, SSTEP = 10; // Spalten, Zeilen, Mittelzeile, Cent pro Zeile
+  let sNote = null, sCents = 0, sSeen = 0;
+  const drawSingle = () => {
+    const cv = $('#pcs'); if (!cv) return; const w = cv.clientWidth || 220, pitch = w / SC, h = pitch * SR, d = Math.min(2, window.devicePixelRatio || 1);
+    cv.style.height = h + 'px'; if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    const dot = (c, r, col, a = 1) => { g.beginPath(); g.arc((c + .5) * pitch, (r + .5) * pitch, pitch * .3, 0, 7); if (col) { g.shadowColor = col; g.shadowBlur = pitch * .7; g.fillStyle = col; g.globalAlpha = a; } else { g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.1)'; g.globalAlpha = 1; } g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; };
+    for (let r = 0; r < SR; r++) for (let c = 0; c < SC; c++) dot(c, r, null);
+    const live = sNote != null && performance.now() - sSeen < 1500, ok = live && Math.abs(sCents) < SSTEP / 2, col = ok ? '#4be36a' : '#ff4a2e';
+    const row = live ? Math.max(9, Math.min(SR - 1, SMID - Math.round(sCents / SSTEP))) : SMID; // Matrix: Zeilen 9 bis 19, Mitte 14
+    // Zielmarke links an der Mittelzeile
+    [[0, SMID - 1], [0, SMID], [0, SMID + 1], [1, SMID]].forEach(([c, r]) => dot(c, r, '#4be36a', live ? .9 : .35));
+    for (let c = 3; c <= 7; c++) dot(c, SMID, '#4be36a', ok ? 1 : .3);
+    if (live) {
+      for (let c = 3; c <= 7; c++) dot(c, row, col, 1); // die Reihe wandert: oben zu hoch, unten zu tief
+      const a = Math.min(row, SMID), b = Math.max(row, SMID); for (let r = a; r <= b; r++) dot(5, r, col, .55); // Spur zur Mitte
+      const nm = M.noteName(sNote % 12, { german: S.german, flat: false }), acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '';
+      GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(3 + k, 1 + r, col, 1)));
+      if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(8 + k, 1 + r, col, 1)));
+    }
+  };
   const onPitch = (midi, rms) => {
-    if (midi == null) { if (performance.now() - lastSeen > 1200) { nd.className = 'needle'; } return; }
-    lastSeen = performance.now();
+    if (midi == null) { if (performance.now() - sSeen > 1500) { sNote = null; drawSingle(); } return; }
+    sSeen = performance.now();
     const m = midi + off; // auf A4=440 normiert
     const notes = TUNINGS[$('#tu').value][1].map(nameToMidi);
     let goal = target;
@@ -1228,12 +1251,12 @@ async function viewTuner() {
     if (Math.abs(goal - m) > 3) goal = Math.round(m); // weit weg: nächster Halbton
     const cents = Math.max(-50, Math.min(50, (m - goal) * 100));
     const hzv = S.a4 * Math.pow(2, (m - 69) / 12);
-    nn.innerHTML = `${esc(M.noteName(goal % 12, { german: S.german }))}<sub>${Math.floor(goal / 12) - 1}</sub>`;
+    sNote = goal; sCents = cents; drawSingle();
     hz.textContent = `${hzv.toFixed(1)} Hz · ${cents > 0 ? '+' : ''}${Math.round(cents)} Cent`;
-    nd.style.left = 50 + cents + '%';
-    nd.className = 'needle ' + (Math.abs(cents) <= 5 ? 'ok' : Math.abs(cents) <= 15 ? 'near' : 'far');
     $$('#ss button').forEach(b => b.classList.toggle('on', +b.dataset.m === goal && Math.abs(cents) <= 5));
   };
+  addEventListener('resize', drawSingle);
+  setTimeout(drawSingle, 0);
   $('#go').onclick = async () => {
     if (tuner) { tuner.stop(); tuner = null; $('#go').textContent = 'Mikrofon starten'; keepAwake(false); return; }
     try { await startTuner(); }
