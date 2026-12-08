@@ -424,3 +424,5 @@ html{scrollbar-width:none}
 .mset .seg button{padding:0 9px;font-size:14px}
 .mset .stk{flex-direction:column;align-items:stretch;gap:8px;padding-top:10px;padding-bottom:12px}.mset .stk .l{flex:none}.mset .stk .seg{display:grid;width:100%}
 .sigs+.card .set{flex-wrap:wrap}.sigs+.card .l{flex:1 0 100%}
+.metro.again{animation:none}
+.mp,.mset .seg button,.stp button,.sw,.sw i{-webkit-tap-highlight-color:transparent}
