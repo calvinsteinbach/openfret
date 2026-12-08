@@ -21,6 +21,10 @@ Danach OpenFret vom Startbildschirm öffnen. Die Startsongs sind schon da, eigen
 keine Werbung. Auch der Entwickler sieht nichts. Das Mikrofon wird nur im Stimmgerät benutzt, nichts wird aufgenommen
 oder gesendet.
 
+**Optionaler Download:** Wer die neuronale Takt-Erkennung nutzen will (Mehr → Takt-Erkennung oder im Looper unter Raster), lädt
+einmalig eine Modelldatei von huggingface.co (Beat This!, MIT-Lizenz, Foscarin, Schlüter, Widmer, ISMIR 2024, ONNX-Export von OpenMIRLab).
+Dabei werden nur die Datei abgerufen und keine Daten von dir gesendet. Die Erkennung läuft danach auf dem Gerät.
+
 **Sicherung:** Mehr → Sicherung, mit oder ohne Dateien (PDFs, Bilder, Backing Tracks). Wer OpenFret vom
 Home-Bildschirm löscht oder das Handy wechselt, spielt die Sicherung im neuen OpenFret über **Sicherung einspielen**
 wieder ein.
@@ -32,7 +36,7 @@ wieder ein.
 - Eigene Sammlung importieren: Text, ChordPro, PDF, Bilder und Audio, auch ganze Ordner. Gleich benannte Dateien werden ein Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`)
 - PDFs mit allen Seiten untereinander, auch auf dem iPhone
 - ZIP-Dateien lassen sich direkt importieren (werden in der App entpackt)
-- Backing-Track-Player mit Looper-Deck wie in DJ-Software: gezoomte Wellenform zum Spulen, Übersicht, IN/OUT/Reloop, ÷2 und ×2, Auto-Loop, vier Cue-Marken, Tempo-Regler 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, BPM-Raster, das beim ersten Öffnen automatisch erkannt wird (oder per Tippen), benannte Loops pro Song
+- Backing-Track-Player mit Looper-Deck wie in DJ-Software: gezoomte Wellenform zum Spulen, Übersicht, IN/OUT/Reloop, ÷2 und ×2, Auto-Loop, vier Cue-Marken, Tempo-Regler 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, Beat-Raster, das beim ersten Öffnen automatisch erkannt wird (klassisch oder optional mit dem neuronalen Netz Beat This!), von Hand anpassbar: BPM, ÷2 und ×2, Versatz, Raster in der Wellenform ziehen, Eins setzen, benannte Loops pro Song
 - Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, zum Anhören
 - Stimmgerät über das Mikrofon, auch als Polytune (alle Saiten gleichzeitig): Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
 - Metronom von 30 bis 260 BPM mit Takt, Unterteilung, Betonung und Tippen
@@ -61,6 +65,8 @@ now. Free for personal and noncommercial use, see [License](#lizenz).
 | `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
 | `data/chords-db/` | Akkorddaten von chords-db (MIT) |
 | `public/pdf.min.js`, `pdf.worker.min.js` | pdf.js von Mozilla (Apache 2.0), zeigt PDFs mit allen Seiten an. Wird erst beim ersten PDF geladen |
+| `public/ort/` | ONNX Runtime Web 1.23.2 (MIT, Microsoft), führt das Beat-Netz im Browser aus. Wird erst geladen, wenn du das Netz benutzt |
+| `public/nn.js`, `public/beatnn-worker.js` | Download und Ausführung des optionalen Beat-Netzes (Vorverarbeitung, Netz, Nachbearbeitung) im Web Worker |
 | `tools/build_chords.py` | Baut `public/chords.json` aus `data/chords-db` |
 | `tools/build_pwa.py` | Baut die PWA mit Service Worker nach `dist/pwa`, die Versionsnummer ergibt sich aus der Anzahl der Commits |
 | `tools/make_icons.py` | Zeichnet die App-Symbole |

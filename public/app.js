@@ -6,6 +6,7 @@ import { strum, refTone, Metronome, Tuner, PolyTuner, ac } from './audio.js';
 import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js';
 import { PD_SONGS } from './songs.js';
 import { detectBeats } from './beats.js';
+import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
 const APP_VERSION = '1.0.0';
@@ -655,7 +656,7 @@ async function showPlayer(s) {
   if (!tracks.length) return;
   hidePlayer(); playerKey = key; playerSongId = s.id;
   const p = $('#player'); p.hidden = false; document.body.classList.add('has-player');
-  let idx = 0, A = null, B = null, rate = 1, loopOn = false, gap = 0, train = false, rounds = 0, peaks = null, inGap = null, gone = false, raf = 0, zoom = 8, deck = null;
+  let idx = 0, A = null, B = null, rate = 1, loopOn = false, gap = 0, train = false, rounds = 0, peaks = null, inGap = null, gone = false, raf = 0, zoom = 8, deck = null, gridOpen = false, gridDrag = false, nnBusy = null, nnHave = {};
   let loops = [...(s.loops || [])], meta = JSON.parse(JSON.stringify(s.deck || {}));
   const a = audioEl = new Audio(); a.preload = 'metadata';
   if ('preservesPitch' in a) a.preservesPitch = true; else if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = true;
@@ -666,16 +667,56 @@ async function showPlayer(s) {
   const myLoops = () => loops.filter(l => l.file === tracks[idx].id);
   const saveDeck = async () => { const cur = await getSong(s.id); if (!cur) return; cur.loops = loops; cur.deck = meta; await saveSong(cur); persist(); };
   const canLoop = () => A != null && B != null && B - A > .1;
-  const beat = () => md().bpm > 0 ? 60 / md().bpm : 0;
-  const snap = t => { const b = beat(); return b ? Math.max(0, md().off + Math.round((t - md().off) / b) * b) : t; };
+  // ---------- Raster ----------
+  // Fest: bpm und off (Zeit der "Eins"). Dynamisch (vom neuronalen Netz): beats = alle Beat-Zeiten, downs = Zeiten der Taktanfänge.
+  const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
+  const lowerBound = (arr, t) => { let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] < t) lo = mid + 1; else hi = mid; } return lo; };
+  const dyn = () => !!(md().beats && md().beats.length > 8);
+  const hasGrid = () => dyn() || md().bpm > 0;
+  const beat = () => {
+    if (dyn()) { const bs = md().beats, i = clamp(lowerBound(bs, a.currentTime), 1, bs.length - 1); return bs[i] - bs[i - 1]; }
+    return md().bpm > 0 ? 60 / md().bpm : 0;
+  };
+  const snap = t => {
+    if (dyn()) { const bs = md().beats, i = lowerBound(bs, t), c = [bs[i - 1], bs[i]].filter(x => x != null); return c.length ? c.reduce((p, q) => Math.abs(q - t) < Math.abs(p - t) ? q : p) : t; }
+    const b = beat(); return b ? Math.max(0, md().off + Math.round((t - md().off) / b) * b) : t;
+  };
+  const gridLines = (t0, t1) => {
+    const m = md(), out = [];
+    if (dyn()) { const ds = new Set((m.downs || []).map(x => Math.round(x * 1000))); for (let i = lowerBound(m.beats, t0); i < m.beats.length && m.beats[i] <= t1; i++) out.push({ t: m.beats[i], bar: ds.has(Math.round(m.beats[i] * 1000)) }); }
+    else if (m.bpm > 0) { const b = 60 / m.bpm; for (let k = Math.ceil((t0 - m.off) / b); k <= Math.floor((t1 - m.off) / b); k++) out.push({ t: m.off + k * b, bar: ((k % 4) + 4) % 4 === 0 }); }
+    return out;
+  };
+  // dynamisches Raster in ein festes umwandeln (Ausgleichsgerade durch alle Beats)
+  const fitConst = () => {
+    const m = md(); if (!dyn()) return; const bs = m.beats, n = bs.length; let sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (let i = 0; i < n; i++) { sx += i; sy += bs[i]; sxx += i * i; sxy += i * bs[i]; }
+    const c1 = (n * sxy - sx * sy) / (n * sxx - sx * sx), c0 = (sy - c1 * sx) / n;
+    const id = (m.downs && m.downs.length) ? Math.max(0, bs.findIndex(t => Math.abs(t - m.downs[0]) < .002)) : 0, bar = 4 * c1;
+    m.bpm = r2(60 / c1); m.off = (((c0 + c1 * id) % bar) + bar) % bar; delete m.beats; delete m.downs;
+  };
+  const shiftGrid = dt => {
+    const m = md(); if (dyn()) { m.beats = m.beats.map(t => r3(t + dt)); m.downs = (m.downs || []).map(t => r3(t + dt)); }
+    else { const bar = 240 / m.bpm; m.off = (((m.off + dt) % bar) + bar) % bar; }
+  };
+  const setBpmKeep = nb => { // Tempo ändern, die Rasterlinie am Abspielkopf bleibt stehen
+    const m = md(), t = a.currentTime; fitConst();
+    if (!(m.bpm > 0)) { m.bpm = r2(nb); m.off = t; }
+    else { const p = 60 / m.bpm, k = Math.round((t - m.off) / p), tl = m.off + k * p; m.bpm = r2(clamp(nb, 20, 300)); const np = 60 / m.bpm, bar = 4 * np; m.off = (((tl - k * np) % bar) + bar) % bar; }
+    m.auto = false;
+  };
+  const gridEdit = fn => { if (!hasGrid() && fn !== 'bpm') { toast('Erst ein Raster setzen (TAP oder Erkennung)'); return false; } return true; };
+  const saveGrid = () => { saveDeck(); renderDeck(); };
   const load = () => {
     if (playerUrl) URL.revokeObjectURL(playerUrl); playerUrl = URL.createObjectURL(tracks[idx].blob); a.src = playerUrl; a.playbackRate = rate;
     A = B = null; loopOn = false; peaks = null; rounds = 0; draw();
     const my = idx;
     decodeTrack(tracks[idx].blob).then(async d => {
       if (gone || my !== idx) return; peaks = d.peaks; ovCache = null; paintAll();
-      if (md().bpm) return; // schon erkannt oder von Hand gesetzt
-      await analyse(d.mono, d.sr, my);
+      if (hasGrid()) return; // schon erkannt oder von Hand gesetzt
+      nnHave = { final0: await nnHas('final0'), small0: await nnHas('small0') };
+      const want = settings.get().nnModel; // freiwillig geladenes Netz, falls vorhanden
+      if (want && nnHave[want]) await runNn(want, my); else await analyse(d.mono, d.sr, my);
     }).catch(() => { beatMsg = 'Takt nicht erkannt'; renderDeck(); });
   };
   const setRate = r => { rate = clamp(Math.round(r * 100) / 100, .25, 2); a.playbackRate = rate; syncDeck(); const rt = $('#rt'); if (rt) { if (![...rt.options].some(o => +o.value === rate)) draw(); else rt.value = rate; } };
@@ -702,9 +743,30 @@ async function showPlayer(s) {
     beatMsg = 'Takt wird erkannt …'; renderDeck();
     try {
       const r = await detectBeats(mono, sr); if (gone || my !== idx) return;
-      const m = md(); m.bpm = Math.round(r.bpm * 100) / 100; m.off = r.off; m.auto = true; saveDeck();
+      const m = md(); delete m.beats; delete m.downs; m.bpm = Math.round(r.bpm * 100) / 100; m.off = r.off; m.auto = 'klassisch'; saveDeck();
       beatMsg = 'Automatisch erkannt'; renderDeck();
     } catch (e) { beatMsg = 'Takt nicht erkannt, bitte mit TAP setzen'; renderDeck(); }
+  };
+  // Neuronales Netz (Beat This!)
+  const updateNn = () => {
+    if (!deck || !nnBusy) return; const bar = $('#nnp', deck), tx = $('#nnt', deck);
+    if (bar) bar.style.width = Math.round(nnBusy.p * 100) + '%'; if (tx) tx.textContent = `${nnBusy.stage} ${Math.round(nnBusy.p * 100)} %`;
+  };
+  const runNn = async (id, my = idx) => {
+    if (nnBusy) return; const job = nnDetect(tracks[my].blob, id, (p, stage) => { if (nnBusy) { nnBusy.p = p; nnBusy.stage = stage; updateNn(); } });
+    nnBusy = { kind: 'run', p: 0, stage: 'Starte', cancel: () => job.cancel() }; beatMsg = 'Netz erkennt den Takt …'; renderDeck();
+    try {
+      const r = await job.promise; if (gone || my !== idx) { nnBusy = null; return; }
+      if (r.beats.length < 8) throw new Error('zu wenige Beats gefunden');
+      const m = md(), iv = r.beats.slice(1).map((b, i) => b - r.beats[i]).sort((x, y) => x - y), med = iv[iv.length >> 1];
+      m.beats = r.beats.map(r3); m.downs = r.downs.map(r3); m.bpm = r2(60 / med); m.off = r.downs.length ? r.downs[0] : r.beats[0]; m.auto = 'Netz';
+      nnBusy = null; beatMsg = 'Mit Netz erkannt'; saveDeck(); renderDeck();
+    } catch (e) { nnBusy = null; beatMsg = e.message === 'abgebrochen' ? '' : 'Netz-Erkennung fehlgeschlagen: ' + e.message; renderDeck(); }
+  };
+  const dlNn = async id => {
+    if (nnBusy) return; const ctl = new AbortController(); nnBusy = { kind: 'dl', p: 0, stage: 'Lade', cancel: () => ctl.abort() }; renderDeck();
+    try { await nnDownload(id, p => { nnBusy.p = p; updateNn(); }, ctl.signal); nnHave[id] = true; settings.set({ nnModel: id }); S = settings.get(); nnBusy = null; renderDeck(); toast('Netz geladen'); }
+    catch (e) { nnBusy = null; renderDeck(); if (e.name !== 'AbortError') toast('Download fehlgeschlagen: ' + e.message, 4500); }
   };
   const tick = () => {
     if (gone) return;
@@ -722,8 +784,7 @@ async function showPlayer(s) {
   const paintZoom = () => {
     const cv = $('#wz', deck); if (!cv) return; const [g, w, h] = canvasSize(cv), t0 = a.currentTime, pps = w / zoom, left = t0 - zoom / 2, X = t => (t - left) * pps;
     if (A != null) { const xa = X(A), xb = B != null ? X(B) : w + 5; g.fillStyle = 'rgba(255,159,10,.22)'; g.fillRect(xa, 0, xb - xa, h); }
-    const b = beat();
-    if (b) { g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; const k0 = Math.ceil((left - md().off) / b), k1 = Math.floor((left + zoom - md().off) / b); for (let k = k0; k <= k1; k++) { const x = Math.round(X(md().off + k * b)) + .5; g.beginPath(); g.moveTo(x, k % 4 === 0 ? 0 : h * .35); g.lineTo(x, k % 4 === 0 ? h : h * .65); g.stroke(); } }
+    for (const { t, bar } of gridLines(left, left + zoom)) { const x = Math.round(X(t)) + .5; g.strokeStyle = bar ? 'rgba(255,255,255,.4)' : 'rgba(255,255,255,.16)'; g.lineWidth = bar ? 1.5 : 1; g.beginPath(); g.moveTo(x, bar ? 0 : h * .3); g.lineTo(x, bar ? h : h * .7); g.stroke(); }
     if (peaks) {
       // Ein geschlossener Umriss aus den Spitzenwerten: jeder Wert wirkt anteilig, so wandert das Bild ruhig und ohne Flackern
       const i0 = Math.max(0, Math.floor(left * 100) - 1), i1 = Math.min(peaks.length - 1, Math.ceil((left + zoom) * 100) + 1), mid = h / 2, amp = (h - 10) / 2;
@@ -787,6 +848,23 @@ async function showPlayer(s) {
     set('#r1', e => e.textContent = (rate * 100).toFixed(0) + ' %'); set('#rg', e => e.value = rate);
     set('.dk-li', e => { e.textContent = loopInfo(); e.classList.toggle('hot', loopOn); }); set('#pl', e => e.innerHTML = a.paused ? I.play : I.pause);
   };
+  const gridSheet = () => {
+    const m = md(), sel = settings.get().nnModel || 'final0', have = !!nnHave[sel], busy = nnBusy;
+    const stat = busy ? `${busy.stage} ${Math.round(busy.p * 100)} %` : have ? 'Bereit, Erkennung läuft auf dem Gerät' : 'Nicht geladen';
+    return `<div class="dk-sheet">
+      <div class="sh-h"><b>Raster</b><span class="mut">${hasGrid() ? (dyn() ? 'dynamisch, ' + m.beats.length + ' Beats' : 'fest') : 'noch keins'}</span><button class="dk-b s" id="gx" aria-label="Schließen">✕</button></div>
+      <div class="sh-r s5"><button class="dk-b" data-bpm="-1">−1</button><button class="dk-b" data-bpm="-0.1">−0,1</button><span class="sh-v num">${hasGrid() ? m.bpm.toFixed(2) : '–'}<small>BPM</small></span><button class="dk-b" data-bpm="0.1">+0,1</button><button class="dk-b" data-bpm="1">+1</button></div>
+      <div class="sh-r s5"><button class="dk-b" id="gh">÷2</button><button class="dk-b" id="gd">×2</button><button class="dk-b" id="tap2">TAP</button><button class="dk-b" id="gb" title="Nächste Rasterlinie auf die aktuelle Stelle ziehen">Beat hier</button><button class="dk-b" id="g1" title="Nächsten Beat zur Eins machen">Eins hier</button></div>
+      <div class="sh-r s5"><button class="dk-b" data-sh="-50">−50 ms</button><button class="dk-b" data-sh="-10">−10</button><button class="dk-b ${gridDrag ? 'lit' : ''}" id="gdrag" title="In der Wellenform ziehen verschiebt das Raster">Ziehen</button><button class="dk-b" data-sh="10">+10</button><button class="dk-b" data-sh="50">+50 ms</button></div>
+      <div class="sh-r s2"><button class="dk-b" id="gcl">Klassisch erkennen</button><button class="dk-b" id="gdel">Raster löschen</button></div>
+      <div class="sh-t">Neuronales Netz „Beat This!“ <small>optional, genauer, auch bei Tempowechseln</small></div>
+      <div class="sh-r nn"><select class="inp" id="nnm" ${busy ? 'disabled' : ''}>${Object.entries(MODELS).map(([k, v]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${v.label} · ${mb(v.bytes)}</option>`).join('')}</select>
+        ${busy ? '<button class="dk-b" id="nnc">Abbrechen</button>' : have ? '<button class="dk-b lit" id="nnr">Erkennen</button><button class="dk-b" id="nnd">Löschen</button>' : `<button class="dk-b lit" id="nnl">Laden</button>`}</div>
+      <div class="sh-bar"><i id="nnp" style="width:${busy ? Math.round(busy.p * 100) : 0}%"></i></div>
+      <small class="sh-n" id="nnt">${esc(stat)}</small>
+      <small class="sh-n mut">${MODELS[sel].note}. Der Download kommt einmalig von huggingface.co (nur die Modelldatei, es werden keine Daten von dir gesendet).</small>
+    </div>`;
+  };
   const renderDeck = () => {
     if (!deck) return;
     const m = md(), b = beat(), ml = myLoops(), unit = b ? 'Beats' : 'Sek.', pads = [1, 2, 4, 8, 16];
@@ -811,10 +889,10 @@ async function showPlayer(s) {
       <div class="dk-r tp"><i>Tempo</i><input type="range" id="rg" min="0.5" max="1.25" step="0.01" value="${rate}"><button class="dk-b" id="r1">${(rate * 100).toFixed(0)} %</button>
         <button class="dk-b ${train ? 'lit' : ''}" id="tr" title="Alle zwei Runden 5 % schneller">Training</button>
         <select class="inp" id="gp" aria-label="Pause zwischen den Runden">${[0, 1, 2, 3, 5].map(g => `<option value="${g}"${g === gap ? ' selected' : ''}>${g ? 'Pause ' + g + ' s' : 'Pause aus'}</option>`).join('')}</select></div>
-      <div class="dk-r rs"><i>${b ? m.bpm.toFixed(1) : '–'}<small>${beatMsg === 'Takt wird erkannt …' ? 'erkenne …' : m.auto ? 'BPM auto' : 'BPM'}</small></i>
-        <button class="dk-b" id="tap">TAP</button><button class="dk-b" id="bm" aria-label="BPM −0,1">−</button><button class="dk-b" id="bp" aria-label="BPM +0,1">+</button>
-        <button class="dk-b" id="grid" title="Taktanfang an die aktuelle Stelle setzen">Eins hier</button><button class="dk-b" id="auto" title="Takt automatisch erkennen">Auto</button><button class="dk-b" id="nogrid" aria-label="Raster aus">✕</button></div>
+      <div class="dk-r rs"><i>${hasGrid() ? m.bpm.toFixed(1) : '–'}<small>${nnBusy && nnBusy.kind === 'run' ? 'erkenne …' : m.auto ? 'BPM ' + (m.auto === true ? 'auto' : m.auto) : 'BPM'}</small></i>
+        <button class="dk-b" id="tap">TAP</button><button class="dk-b" id="grid" title="Taktanfang an die aktuelle Stelle setzen">Eins hier</button><button class="dk-b ${gridOpen ? 'lit' : ''}" id="gedit">Raster ▸</button></div>
       <div class="dk-r sv"><button class="dk-b s3" id="sv">+ Loop</button><div class="dk-chips">${ml.length ? ml.map(l => `<span class="dk-chip"><button data-l="${l.id}">${esc(l.name)} <small>${ft(l.a)}</small></button><button data-x="${l.id}" aria-label="Löschen">×</button></span>`).join('') : '<span class="mut small">Gespeicherte Loops erscheinen hier</span>'}</div></div>
+      ${gridOpen ? gridSheet() : ''}
     </div>`;
     const q = sel => $(sel, deck);
     q('#dx').onclick = closeDeck; if (q('#dsel')) q('#dsel').onchange = e => { idx = +e.target.value; load(); renderDeck(); };
@@ -828,11 +906,38 @@ async function showPlayer(s) {
     q('#gp').onchange = e => { gap = +e.target.value; };
     // Raster
     let taps = [];
-    q('#tap').onclick = () => { const n = performance.now(); if (taps.length && n - taps[taps.length - 1] > 2000) taps = []; taps.push(n); if (taps.length > 1) { const iv = (taps[taps.length - 1] - taps[0]) / (taps.length - 1); md().bpm = Math.round(60000 / iv * 10) / 10; md().auto = false; if (taps.length === 2 || taps.length % 4 === 0) { md().off = md().off || a.currentTime; } saveDeck(); renderDeck(); } else toast('Weiter im Takt tippen'); };
-    q('#auto').onclick = async () => { if (beatMsg === 'Takt wird erkannt …') return; md().bpm = 0; md().off = 0; md().auto = false; try { const d = await decodeTrack(tracks[idx].blob); await analyse(d.mono, d.sr, idx); } catch { beatMsg = 'Takt nicht erkannt'; renderDeck(); } };
-    q('#bm').onclick = () => { if (md().bpm) { md().bpm = Math.round((md().bpm - .1) * 10) / 10; saveDeck(); renderDeck(); } }; q('#bp').onclick = () => { md().bpm = Math.round(((md().bpm || 119.9) + .1) * 10) / 10; saveDeck(); renderDeck(); };
-    q('#grid').onclick = () => { if (!md().bpm) return toast('Erst BPM tippen (TAP)'); md().off = a.currentTime; saveDeck(); toast('Raster beginnt hier'); };
-    q('#nogrid').onclick = () => { md().bpm = 0; md().off = 0; saveDeck(); renderDeck(); };
+    const tapBpm = () => {
+      const n = performance.now(); if (taps.length && n - taps[taps.length - 1] > 2000) taps = []; taps.push(n);
+      if (taps.length < 2) return toast('Weiter im Takt tippen');
+      const iv = (taps[taps.length - 1] - taps[0]) / (taps.length - 1), had = hasGrid(); fitConst(); const t = a.currentTime;
+      md().bpm = Math.round(60000 / iv * 10) / 10; md().auto = false; if (!had) md().off = t; saveGrid();
+    };
+    q('#tap').onclick = tapBpm;
+    q('#grid').onclick = () => { if (!hasGrid()) return toast('Erst BPM tippen (TAP) oder erkennen'); gridOne(); };
+    const gridOne = () => {
+      const t = a.currentTime, m = md(), sn = snap(t);
+      if (dyn()) { const bs = m.beats, i0 = bs.findIndex(x => x === sn); m.downs = bs.filter((_, i) => ((i - i0) % 4 + 4) % 4 === 0).map(r3); } else m.off = sn;
+      toast('Taktanfang gesetzt (4/4)'); saveGrid();
+    };
+    q('#gedit').onclick = () => { gridOpen = !gridOpen; renderDeck(); };
+    if (gridOpen) {
+      q('#gx').onclick = () => { gridOpen = false; gridDrag = false; renderDeck(); };
+      deck.querySelectorAll('[data-bpm]').forEach(x => x.onclick = () => { const m = md(); if (!hasGrid()) { m.bpm = 120; m.off = a.currentTime; } fitConst(); setBpmKeep(m.bpm + +x.dataset.bpm); saveGrid(); });
+      deck.querySelectorAll('[data-sh]').forEach(x => x.onclick = () => { if (!gridEdit()) return; shiftGrid(+x.dataset.sh / 1000); md().auto = md().auto === 'Netz' ? 'Netz, bearbeitet' : md().auto; saveGrid(); });
+      q('#gh').onclick = () => { if (!gridEdit()) return; fitConst(); setBpmKeep(md().bpm / 2); saveGrid(); };
+      q('#gd').onclick = () => { if (!gridEdit()) return; fitConst(); setBpmKeep(md().bpm * 2); saveGrid(); };
+      q('#tap2').onclick = tapBpm;
+      q('#gb').onclick = () => { if (!gridEdit()) return; shiftGrid(a.currentTime - snap(a.currentTime)); saveGrid(); };
+      q('#g1').onclick = () => { if (!gridEdit()) return; gridOne(); };
+      q('#gdrag').onclick = () => { gridDrag = !gridDrag; renderDeck(); if (gridDrag) toast('In der Wellenform ziehen verschiebt das Raster'); };
+      q('#gcl').onclick = async () => { if (nnBusy) return; const m = md(); delete m.beats; delete m.downs; m.bpm = 0; m.off = 0; m.auto = false; try { const d = await decodeTrack(tracks[idx].blob); await analyse(d.mono, d.sr, idx); } catch { beatMsg = 'Takt nicht erkannt'; renderDeck(); } };
+      q('#gdel').onclick = () => { const m = md(); delete m.beats; delete m.downs; m.bpm = 0; m.off = 0; m.auto = false; beatMsg = ''; saveGrid(); };
+      q('#nnm').onchange = e => { settings.set({ nnModel: e.target.value }); S = settings.get(); renderDeck(); };
+      if (q('#nnl')) q('#nnl').onclick = () => dlNn(q('#nnm').value);
+      if (q('#nnr')) q('#nnr').onclick = () => runNn(q('#nnm').value);
+      if (q('#nnd')) q('#nnd').onclick = async () => { const id = q('#nnm').value; if (!confirm(`${MODELS[id].label} vom Gerät löschen? Du kannst es später neu laden.`)) return; await nnRemove(id); nnHave[id] = false; renderDeck(); };
+      if (q('#nnc')) q('#nnc').onclick = () => nnBusy && nnBusy.cancel();
+    }
     // Cues: tippen = setzen/springen, halten = löschen
     deck.querySelectorAll('[data-cue]').forEach(x => {
       const i = +x.dataset.cue; let t = null, long = false;
@@ -850,17 +955,19 @@ async function showPlayer(s) {
     // Zoom-Wellenform: ziehen = spulen, Loop-Marken nahe am Finger = verschieben
     const wz = q('#wz'); let drag = null;
     const pps = () => wz.getBoundingClientRect().width / zoom, tAt = e => a.currentTime + (e.clientX - wz.getBoundingClientRect().left - wz.getBoundingClientRect().width / 2) / pps();
-    wz.style.touchAction = 'none';
+    wz.style.touchAction = 'none'; wz.classList.toggle('grid-drag', gridDrag);
     wz.onpointerdown = e => {
       wz.setPointerCapture(e.pointerId); const t = tAt(e), near = x => x != null && Math.abs(x - t) * pps() < 18;
+      if (gridDrag) { const m = md(); drag = { k: 'grid', x: e.clientX, snap: JSON.stringify({ off: m.off, beats: m.beats, downs: m.downs }) }; return; }
       drag = near(A) && (!near(B) || Math.abs(A - t) <= Math.abs(B - t)) ? { k: 'A' } : near(B) ? { k: 'B' } : { k: 'scrub', x: e.clientX, t0: a.currentTime, was: !a.paused };
     };
     wz.onpointermove = e => {
       if (!drag) return;
-      if (drag.k === 'scrub') seek(drag.t0 - (e.clientX - drag.x) / pps());
+      if (drag.k === 'grid') { const m = md(), o = JSON.parse(drag.snap); Object.assign(m, { off: o.off, beats: o.beats, downs: o.downs }); if (!o.beats) { delete m.beats; delete m.downs; } shiftGrid((e.clientX - drag.x) / pps()); }
+      else if (drag.k === 'scrub') seek(drag.t0 - (e.clientX - drag.x) / pps());
       else if (drag.k === 'A') A = clamp(Math.min(snap(tAt(e)), B != null ? B - .1 : 1e9), 0, dur()); else B = clamp(Math.max(snap(tAt(e)), A + .1), 0, dur());
     };
-    wz.onpointerup = wz.onpointercancel = () => { const k = drag && drag.k; drag = null; if (k === 'A' || k === 'B') renderDeck(); };
+    wz.onpointerup = wz.onpointercancel = () => { const k = drag && drag.k; drag = null; if (k === 'grid') { md().auto = md().auto === 'Netz' ? 'Netz, bearbeitet' : md().auto; saveDeck(); renderDeck(); } else if (k === 'A' || k === 'B') renderDeck(); };
     const wo = q('#wo'); const seekO = e => { const r = wo.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * dur()); }; let od = false;
     wo.style.touchAction = 'none'; wo.onpointerdown = e => { od = true; wo.setPointerCapture(e.pointerId); seekO(e); }; wo.onpointermove = e => { if (od) seekO(e); }; wo.onpointerup = wo.onpointercancel = () => { od = false; };
     paintAll();
@@ -1006,30 +1113,23 @@ async function viewTuner() {
   const GLYPH = { A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110', C: '01110 10001 10000 10000 10000 10001 01110', D: '11110 10001 10001 10001 10001 10001 11110',
     E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000', G: '01110 10001 10000 10111 10001 10001 01110', H: '10001 10001 10001 11111 10001 10001 10001',
     '#': '01010 01010 11111 01010 11111 01010 01010', b: '10000 10000 10110 11001 10001 11001 10110' };
-  const ROWS = 9, MID = 4, STEP = 6.5; // eine Punktzeile = 6,5 Cent, die Mitte gilt bis ±3 Cent als gestimmt
+  const ROWS = 15, MID = 7, STEP = 6.5; // eine Punktzeile = 6,5 Cent, die Mitte gilt bis ±3 Cent als gestimmt
   let lastSt = [], focus = -1;
   const drawMatrix = st => {
-    const cv = $('#pcv'); if (!cv) return; const n = Math.max(1, notesNow().length), cols = n * 3 + 3, rows = 17, w = cv.clientWidth || 320, pitch = w / cols, h = pitch * rows, d = Math.min(2, window.devicePixelRatio || 1);
+    const cv = $('#pcv'); if (!cv) return; const n = Math.max(1, notesNow().length), cols = n * 3 + 3, rows = ROWS, w = cv.clientWidth || 320, pitch = w / cols, h = pitch * rows, d = Math.min(2, window.devicePixelRatio || 1);
     cv.style.height = h + 'px'; if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
     const dot = (c, r, col, a = 1) => { const x = (c + .5) * pitch, y = (r + .5) * pitch; g.beginPath(); g.arc(x, y, pitch * .27, 0, 7); if (col) { g.shadowColor = col; g.shadowBlur = pitch * .6; g.fillStyle = col; g.globalAlpha = a; } else { g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.1)'; g.globalAlpha = 1; } g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; };
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) dot(c, r, null);
     // Mittelpunkt: die Soll-Zeile leuchtet schwach grün, Pfeile der Skala oben (zu hoch) und unten (zu tief)
-    for (let c = 0; c < cols; c++) dot(c, 1 + MID, '#b9f43a', c % 3 === 0 ? .1 : .3);
-    for (let i = 0; i < n; i++) { dot(1 + i * 3, 1 + MID, '#b9f43a', .45); dot(2 + i * 3, 1 + MID, '#b9f43a', .45); }
+    for (let c = 0; c < cols; c++) dot(c, MID, '#b9f43a', c % 3 === 0 ? .1 : .3);
+    for (let i = 0; i < n; i++) { dot(1 + i * 3, MID, '#b9f43a', .45); dot(2 + i * 3, MID, '#b9f43a', .45); }
     let best = -1; st.forEach((x, i) => { if (x.live && (best < 0 || x.seen > st[best].seen)) best = i; });
     if (best >= 0) focus = best;
     st.forEach((x, i) => {
       if (!x.live) return; const row = Math.max(0, Math.min(ROWS - 1, MID - Math.round(x.cents / STEP))), ok = row === MID, col = ok ? '#b9f43a' : '#ff4a2e', a = x.fresh ? 1 : .55;
-      dot(1 + i * 3, 1 + row, col, a); dot(2 + i * 3, 1 + row, col, a);
+      dot(1 + i * 3, row, col, a); dot(2 + i * 3, row, col, a);
     });
-    if (focus >= 0 && st[focus] && st[focus].live) {
-      const nt = notesNow()[focus], nm = M.noteName(nameToMidi(nt) % 12, { german: S.german, flat: false }), lit = [];
-      const put = (key, c0) => GLYPH[key].split(' ').forEach((row, r) => [...row].forEach((v, k) => v === '1' && lit.push([c0 + k, 10 + r])));
-      const acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '', cw = acc ? 11 : 5, c0 = Math.floor((cols - cw) / 2);
-      put(nm[0], c0); if (acc) put(acc, c0 + 6);
-      const ok = Math.abs(st[focus].cents) < STEP / 2; lit.forEach(([c, r]) => dot(c, r, ok ? '#b9f43a' : '#e8ecf2', .95));
-    }
   };
   const drawPoly = () => {
     const nt = notesNow(); $('#py').style.gridTemplateColumns = `repeat(${Math.max(1, nt.length)},1fr)`;
@@ -1127,6 +1227,7 @@ async function viewMetronome() {
 // ---------- Mehr ----------
 async function viewMore() {
   setTop(`<h1>Mehr</h1>`);
+  const nnHaveMore = { final0: await nnHas('final0'), small0: await nnHas('small0') };
   const u = await usage();
   const own = (await songDb.all()).filter(s => !s.deleted);
   const hidden = (await songDb.all()).filter(s => s.deleted).length;
@@ -1143,6 +1244,10 @@ async function viewMore() {
       <li class="set"><div class="l">Kammerton A</div><div class="row"><button class="btn sm" data-a4="-1">−</button><span class="num" id="a4">${S.a4} Hz</span><button class="btn sm" data-a4="1">+</button></div></li>
     </ul></div>
 
+    <div class="h2">Takt-Erkennung</div>
+    <div class="card"><ul class="list">${Object.entries(MODELS).map(([k, v]) => `<li class="set"><div class="l">Beat This! ${v.label}<small id="nns-${k}">${mb(v.bytes)} · ${v.note}. ${nnHaveMore[k] ? 'Geladen.' : 'Nicht geladen.'}</small></div><button class="btn sm" data-nn="${k}">${nnHaveMore[k] ? 'Löschen' : 'Laden'}</button></li>`).join('')}
+      <li class="set"><div class="l">Netz automatisch nutzen<small>Nimmt das geladene Netz, wenn ein Track noch kein Raster hat. Sonst die klassische Erkennung.</small></div><div class="seg" id="nnauto"><button data-v="" class="${S.nnModel ? '' : 'on'}">Aus</button>${Object.entries(MODELS).filter(([k]) => nnHaveMore[k]).map(([k, v]) => `<button data-v="${k}" class="${S.nnModel === k ? 'on' : ''}">${v.label}</button>`).join('')}</div></li></ul>
+      <p class="help" style="padding:0 16px 12px">Optionaler Download einer Modelldatei von huggingface.co (MIT-Lizenz, Foscarin, Schlüter, Widmer 2024). Die Erkennung läuft danach auf dem Gerät, es werden keine Daten von dir gesendet. Gespeichert wird die Datei im Speicher der App.</p></div>
     <div class="h2">Sammlung</div>
     <div class="card"><ul class="list">
       <li class="set"><div class="l">Eigene Songs<small>${own.length} ${own.length === 1 ? 'Song' : 'Songs'}, ${fl.length} ${fl.length === 1 ? 'Datei' : 'Dateien'}${u ? `, belegt ${mb(u.usage || 0)}` : ''}</small></div><button class="btn sm" id="imp">Importieren</button></li>
@@ -1173,6 +1278,14 @@ async function viewMore() {
   segSet('#lf', v => save({ lefty: v === '1' }));
   main.onclick = e => { const b = e.target.closest('[data-a4]'); if (!b) return; save({ a4: Math.max(415, Math.min(466, S.a4 + +b.dataset.a4)) }); $('#a4').textContent = S.a4 + ' Hz'; };
   $('#imp').onclick = () => importSheet();
+  $$('[data-nn]').forEach(btn => btn.onclick = async () => {
+    const id = btn.dataset.nn, st = $('#nns-' + id);
+    if (nnHaveMore[id]) { if (!confirm(`Beat This! ${MODELS[id].label} vom Gerät löschen?`)) return; await nnRemove(id); if (S.nnModel === id) save({ nnModel: '' }); return route(); }
+    btn.disabled = true;
+    try { await nnDownload(id, p => { st.textContent = `Lade … ${Math.round(p * 100)} %`; }); save({ nnModel: S.nnModel || id }); toast('Netz geladen'); route(); }
+    catch (e) { btn.disabled = false; st.textContent = 'Download fehlgeschlagen: ' + e.message; }
+  });
+  if ($('#nnauto')) $('#nnauto').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; save({ nnModel: b.dataset.v }); $$('#nnauto button').forEach(x => x.classList.toggle('on', x === b)); };
   if ($('#unh')) $('#unh').onclick = async () => { for (const s of await songDb.all()) if (s.deleted) await songDb.del(s.id); route(); };
   const stamp = () => new Date().toISOString().slice(0, 10);
   $('#ex1').onclick = async () => download(await exportBackup(false), `OpenFret-Sicherung-${stamp()}.json`);
