@@ -307,3 +307,6 @@ img{-webkit-user-drag:none}
 .pcol.ok .pn{color:var(--ok)}.pcol.near .pn{color:var(--warn)}.pcol.far .pn{color:var(--bad)}
 .sh-r.s3{grid-template-columns:1.4fr 1.2fr 1fr}
 .pcol{padding:0 3px}
+
+.pt.single{max-width:230px;padding:12px 14px;margin:14px auto 8px}
+.tuner[data-mode=single] .hz.single{margin-top:6px}
