@@ -1,6 +1,6 @@
 // Service Worker: App-Dateien offline, Updates beim nächsten Start (erst Netz, dann Zwischenspeicher).
-const CACHE = 'openfret-v13';
-const FILES = ["./", "./index.html", "./style.css?v=13", "./app.js?v=13", "./pwa.js", "./manifest.webmanifest", "./icon.svg", "./icon-180.png", "./icon-192.png", "./audio.js", "./chords.json", "./diagram.js", "./music.js", "./songs.js", "./store.js"];
+const CACHE = 'openfret-v14';
+const FILES = ["./", "./index.html", "./style.css?v=14", "./app.js?v=14", "./pwa.js", "./manifest.webmanifest", "./icon.svg", "./icon-180.png", "./icon-192.png", "./audio.js", "./chords.json", "./diagram.js", "./music.js", "./songs.js", "./store.js"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

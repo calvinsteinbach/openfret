@@ -240,3 +240,10 @@ input[type=range]{accent-color:var(--btn);height:28px}
 @media print{.top,.tabs,.tools,.player,.strip{display:none!important}body{padding:0;background:#fff;color:#000}.song{padding:0}}
 
 .pdfpages{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}.pdfpg{width:100%;height:auto;background:#fff;border-radius:var(--r-ctl);display:block}
+
+.player.open{max-height:calc(100dvh - var(--tb-b) - 100px);overflow:auto}
+.player .lp{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.player .wv{width:100%;height:64px;display:block;border-radius:var(--r-sm);background:var(--fill)}
+.player .lprow{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.player .lprow .tm{min-width:52px}
+.player .chip{display:inline-flex;gap:2px}

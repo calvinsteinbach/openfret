@@ -7,7 +7,7 @@ import { songs as songDb, files as fileDb, settings, uid, persist, usage, export
 import { PD_SONGS } from './songs.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.13';
+const APP_VERSION = '1.0.14';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -619,50 +619,147 @@ function songMenu(s) {
   });
 }
 
-// ---------- Backing-Track-Player ----------
-let audioEl = null, playerUrl = null;
+// ---------- Backing-Track-Player mit Looper ----------
+let audioEl = null, playerUrl = null, playerStop = null;
 function hidePlayer() {
+  if (playerStop) { playerStop(); playerStop = null; }
   if (audioEl) { audioEl.pause(); audioEl = null; }
   if (playerUrl) { URL.revokeObjectURL(playerUrl); playerUrl = null; }
-  $('#player').hidden = true; $('#player').innerHTML = ''; document.body.classList.remove('has-player');
+  $('#player').hidden = true; $('#player').classList.remove('open'); $('#player').innerHTML = ''; document.body.classList.remove('has-player');
 }
+// Wellenform: grobe Spitzenwerte (ca. 400 Balken) aus der Datei. Klappt das Dekodieren nicht, bleibt die Fläche leer.
+async function peaksOf(blob, n = 400) {
+  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext, c = new Ctx(1, 1, 44100), data = await blob.arrayBuffer();
+  const buf = await new Promise((ok, no) => { const r = c.decodeAudioData(data, ok, no); if (r && r.then) r.then(ok, no); });
+  const ch = buf.getChannelData(0), step = Math.max(1, Math.floor(ch.length / n)), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let m = 0; for (let j = i * step, e = Math.min(ch.length, j + step); j < e; j += 8) { const v = Math.abs(ch[j]); if (v > m) m = v; } out[i] = m; }
+  const mx = Math.max(...out) || 1; return out.map(v => v / mx);
+}
+const RATES = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25];
 async function showPlayer(s) {
   hidePlayer();
   const tracks = [];
   for (const id of s.tracks || []) { const f = await fileDb.get(id); if (f) tracks.push(f); }
   if (!tracks.length) return;
   const p = $('#player'); p.hidden = false; document.body.classList.add('has-player');
-  let idx = 0, loopA = null, loopB = null, rate = 1;
+  let idx = 0, A = null, B = null, rate = 1, loopOn = false, gap = 0, train = false, rounds = 0, open = false, peaks = null, inGap = null, gone = false, raf = 0;
+  let loops = [...(s.loops || [])];
   const a = audioEl = new Audio(); a.preload = 'metadata';
   if ('preservesPitch' in a) a.preservesPitch = true; else if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = true;
-  const load = () => { if (playerUrl) URL.revokeObjectURL(playerUrl); playerUrl = URL.createObjectURL(tracks[idx].blob); a.src = playerUrl; a.playbackRate = rate; draw(); };
+  const dur = () => isFinite(a.duration) ? a.duration : 0;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const ft = t => { t = Math.max(0, t || 0); return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
+  const myLoops = () => loops.filter(l => l.file === tracks[idx].id);
+  const saveLoops = async () => { const cur = await getSong(s.id); if (!cur) return; cur.loops = loops; await saveSong(cur); persist(); };
+  const load = () => {
+    if (playerUrl) URL.revokeObjectURL(playerUrl); playerUrl = URL.createObjectURL(tracks[idx].blob); a.src = playerUrl; a.playbackRate = rate;
+    A = B = null; loopOn = false; peaks = null; rounds = 0;
+    peaksOf(tracks[idx].blob).then(pk => { if (!gone) { peaks = pk; paintWave(); } }).catch(() => {});
+    draw();
+  };
+  const setRate = r => { rate = clamp(Math.round(r * 100) / 100, .25, 2); a.playbackRate = rate; const rt = $('#rt'); if (rt) { if (![...rt.options].some(o => +o.value === rate)) draw(); else rt.value = rate; } };
+  const gotoLoop = () => { if (A != null) a.currentTime = A; };
+  const canLoop = () => A != null && B != null && B - A > .2;
+
+  const paintWave = () => {
+    const cv = $('#wv'); if (!cv) return;
+    const w = cv.clientWidth || 300, h = cv.clientHeight || 64, d = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    const D = dur() || 1, st = getComputedStyle(cv), ink = st.getPropertyValue('--mut').trim() || st.color, acc = st.getPropertyValue('--btn').trim() || '#5856d6';
+    const x = t => clamp(t / D, 0, 1) * w;
+    if (A != null) { const xb = B != null ? x(B) : w; g.fillStyle = acc; g.globalAlpha = .18; g.fillRect(x(A), 0, xb - x(A), h); g.globalAlpha = 1; }
+    if (peaks) { g.fillStyle = ink; g.globalAlpha = .55; const bw = w / peaks.length; peaks.forEach((v, i) => { const bh = Math.max(1.5, v * (h - 8)); g.fillRect(i * bw + .5, (h - bh) / 2, Math.max(1, bw - 1), bh); }); g.globalAlpha = 1; }
+    else { g.fillStyle = ink; g.globalAlpha = .25; g.fillRect(0, h / 2 - 1, w, 2); g.globalAlpha = 1; }
+    g.fillStyle = acc;
+    for (const [t, lab] of [[A, 'A'], [B, 'B']]) if (t != null) { g.fillRect(x(t) - 1, 0, 2.5, h); g.font = '600 10px system-ui'; g.fillText(lab, clamp(x(t) + 4, 0, w - 10), 11); }
+    g.fillStyle = st.color || '#000'; g.fillRect(x(a.currentTime) - .75, 0, 1.5, h);
+  };
+  const tick = () => {
+    if (gone) return;
+    const t = a.currentTime;
+    if (loopOn && canLoop() && !a.paused && !inGap && t >= B - .015) wrap();
+    const cur = $('#cur'); if (cur) cur.textContent = fmtTime(t);
+    const sk = $('#sk'); if (sk && document.activeElement !== sk) sk.value = t;
+    if (open) paintWave();
+    raf = requestAnimationFrame(tick);
+  };
+  const wrap = () => {
+    rounds++;
+    if (train && rate < 1 && rounds % 2 === 0) setRate(Math.min(1, rate + .05));
+    const rd = $('#rd'); if (rd) rd.textContent = rounds + ' Runden';
+    if (gap > 0) { a.pause(); inGap = setTimeout(() => { inGap = null; if (!gone) { gotoLoop(); a.play(); } }, gap * 1000); a.currentTime = A; } else gotoLoop();
+  };
+  const cancelGap = () => { if (inGap) { clearTimeout(inGap); inGap = null; } };
+
   const draw = () => {
+    const nm = tracks.length > 1 ? `<select class="inp" id="tsel" style="min-height:34px;padding:4px 6px;flex:1;min-width:0">${tracks.map((t, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : `<div class="nm">${esc(tracks[0].name)}</div>`;
+    const rates = [...new Set([...RATES, rate])].sort((x, y) => x - y);
+    const ml = myLoops();
+    p.classList.toggle('open', open);
     p.innerHTML = `<div class="in">
       <div class="row" style="gap:6px;flex-wrap:nowrap">
-        <button class="btn icon pri" id="pp" aria-label="Abspielen">${a.paused ? I.play : I.pause}</button>
-        ${tracks.length > 1 ? `<select class="inp" id="tsel" style="min-height:34px;padding:4px 6px;flex:1">${tracks.map((t, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : `<div class="nm">${esc(tracks[0].name)}</div>`}
-        <button class="btn sm${loopA != null ? ' on' : ''}" id="la" title="Loop-Anfang">A</button>
-        <button class="btn sm${loopB != null ? ' on' : ''}" id="lb" title="Loop-Ende">B</button>
-        <select class="inp" id="rt" style="min-height:34px;width:76px;padding:4px" aria-label="Tempo">${[0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25].map(r => `<option value="${r}"${r === rate ? ' selected' : ''}>${Math.round(r * 100)} %</option>`).join('')}</select>
+        <button class="btn icon pri" id="pp" aria-label="Abspielen">${a.paused ? I.play : I.pause}</button>${nm}
+        <button class="btn sm${loopOn ? ' on' : ''}" id="lo" title="Looper öffnen">${I.loop}</button>
+        <select class="inp" id="rt" style="min-height:34px;width:76px;padding:4px" aria-label="Tempo">${rates.map(r => `<option value="${r}"${r === rate ? ' selected' : ''}>${Math.round(r * 100)} %</option>`).join('')}</select>
       </div>
-      <div class="row" style="gap:6px;flex-wrap:nowrap;margin-top:4px"><span class="tm num" id="cur">${fmtTime(a.currentTime)}</span><input type="range" id="sk" min="0" max="${a.duration || 0}" step="0.1" value="${a.currentTime}" class="grow"><span class="tm num" id="dur">${fmtTime(a.duration)}</span></div>
+      <div class="row" style="gap:6px;flex-wrap:nowrap;margin-top:4px"><span class="tm num" id="cur">${fmtTime(a.currentTime)}</span><input type="range" id="sk" min="0" max="${dur()}" step="0.1" value="${a.currentTime}" class="grow"><span class="tm num" id="dur">${fmtTime(dur())}</span></div>
+      ${open ? `<div class="lp">
+        <canvas id="wv" class="wv" aria-label="Wellenform. Tippen setzt die Position, die Marken A und B lassen sich ziehen"></canvas>
+        <div class="lprow"><button class="btn sm${A != null ? ' on' : ''}" id="sa">A setzen</button><button class="btn sm" id="am" aria-label="A 0,1 s früher">−</button><span class="tm num">${A == null ? '–' : ft(A)}</span><button class="btn sm" id="ap" aria-label="A 0,1 s später">+</button></div>
+        <div class="lprow"><button class="btn sm${B != null ? ' on' : ''}" id="sb">B setzen</button><button class="btn sm" id="bm" aria-label="B 0,1 s früher">−</button><span class="tm num">${B == null ? '–' : ft(B)}</span><button class="btn sm" id="bp" aria-label="B 0,1 s später">+</button></div>
+        <div class="lprow"><button class="btn sm${loopOn ? ' on' : ''}" id="lt">${I.loop} Schleife ${loopOn ? 'an' : 'aus'}</button><span class="tm num" id="rd" style="min-width:70px">${rounds} Runden</span><button class="btn sm" id="lx">Marken löschen</button></div>
+        <div class="lprow"><label class="mut small" style="display:flex;align-items:center;gap:6px">Pause<select class="inp" id="gp" style="min-height:30px;width:64px;padding:2px 6px">${[0, 1, 2, 3, 5].map(g => `<option value="${g}"${g === gap ? ' selected' : ''}>${g} s</option>`).join('')}</select></label><button class="btn sm${train ? ' on' : ''}" id="tr" title="Nach jeder zweiten Runde 5 % schneller, bis 100 %">Tempo-Training</button></div>
+        <div class="lprow" style="flex-wrap:wrap"><button class="btn sm" id="sv">Loop speichern</button>${ml.map(l => `<span class="chip"><button class="btn sm" data-l="${l.id}">${esc(l.name)}</button><button class="btn sm" data-x="${l.id}" aria-label="Löschen">×</button></span>`).join('')}</div>
+      </div>` : ''}
     </div>`;
-    $('#pp').onclick = () => { ac(); a.paused ? a.play() : a.pause(); };
-    if ($('#tsel')) $('#tsel').onchange = e => { idx = +e.target.value; loopA = loopB = null; load(); };
-    $('#la').onclick = () => { loopA = loopA == null ? a.currentTime : null; if (loopA == null) loopB = null; draw(); toast(loopA == null ? 'Loop aus' : 'Loop-Anfang gesetzt'); };
-    $('#lb').onclick = () => { if (loopA == null) return toast('Erst A setzen'); loopB = loopB == null && a.currentTime > loopA ? a.currentTime : null; draw(); if (loopB != null) { a.currentTime = loopA; toast('Loop läuft'); } };
-    $('#rt').onchange = e => { rate = +e.target.value; a.playbackRate = rate; };
+    $('#pp').onclick = () => { ac(); if (a.paused) { cancelGap(); if (loopOn && canLoop() && (a.currentTime < A || a.currentTime >= B)) gotoLoop(); a.play(); } else { cancelGap(); a.pause(); } };
+    if ($('#tsel')) $('#tsel').onchange = e => { idx = +e.target.value; load(); };
+    $('#lo').onclick = () => { open = !open; draw(); if (open) paintWave(); };
+    $('#rt').onchange = e => { train = false; setRate(+e.target.value); };
     $('#sk').oninput = e => { a.currentTime = +e.target.value; };
+    if (!open) return;
+    const setA = t => { A = clamp(t, 0, dur()); if (B != null && B <= A + .2) B = null; if (B == null) loopOn = false; draw(); paintWave(); };
+    const setB = t => { if (A == null) return toast('Erst A setzen'); if (t <= A + .2) return toast('B muss nach A liegen'); B = clamp(t, 0, dur()); draw(); paintWave(); };
+    $('#sa').onclick = () => setA(a.currentTime);
+    $('#sb').onclick = () => { if (A == null) return toast('Erst A setzen'); setB(a.currentTime); if (!loopOn) { loopOn = true; draw(); } gotoLoop(); if (a.paused) { ac(); a.play(); } };
+    $('#am').onclick = () => A != null && setA(A - .1); $('#ap').onclick = () => A != null && setA(A + .1);
+    $('#bm').onclick = () => B != null && setB(B - .1); $('#bp').onclick = () => B != null && setB(B + .1);
+    $('#lt').onclick = () => { if (!canLoop()) return toast('Erst A und B setzen'); loopOn = !loopOn; rounds = 0; if (loopOn && (a.currentTime < A || a.currentTime >= B)) gotoLoop(); draw(); };
+    $('#lx').onclick = () => { A = B = null; loopOn = false; rounds = 0; cancelGap(); draw(); };
+    $('#gp').onchange = e => { gap = +e.target.value; };
+    $('#tr').onclick = () => { train = !train; if (train && rate >= 1) { setRate(.7); toast('Training startet bei 70 %'); } draw(); };
+    $('#sv').onclick = async () => {
+      if (!canLoop()) return toast('Erst A und B setzen');
+      const name = (prompt('Name für diesen Loop', `Loop ${myLoops().length + 1}`) || '').trim(); if (!name) return;
+      loops.push({ id: uid(), name, a: A, b: B, file: tracks[idx].id }); await saveLoops(); draw(); paintWave(); toast('Loop gespeichert');
+    };
+    p.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const l = loops.find(x => x.id === b.dataset.l); if (!l) return; A = l.a; B = l.b; loopOn = true; rounds = 0; gotoLoop(); draw(); paintWave(); if (a.paused) { ac(); a.play(); } });
+    p.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => { const l = loops.find(x => x.id === b.dataset.x); if (!l || !confirm(`Loop „${l.name}“ löschen?`)) return; loops = loops.filter(x => x !== l); await saveLoops(); draw(); paintWave(); });
+    // Wellenform: tippen = springen, Marken A/B nahe am Finger werden gezogen
+    const cv = $('#wv'); let drag = null;
+    const tAt = e => { const r = cv.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * dur(); };
+    cv.onpointerdown = e => {
+      cv.setPointerCapture(e.pointerId); const t = tAt(e), px = dur() ? cv.getBoundingClientRect().width / dur() : 0;
+      const near = m => m != null && Math.abs(m - t) * px < 16;
+      drag = near(A) && (!near(B) || Math.abs(A - t) <= Math.abs(B - t)) ? 'A' : near(B) ? 'B' : 'seek';
+      if (drag === 'seek') a.currentTime = t;
+    };
+    cv.onpointermove = e => {
+      if (!drag) return; const t = tAt(e);
+      if (drag === 'seek') a.currentTime = t;
+      else if (drag === 'A') { A = clamp(Math.min(t, B != null ? B - .2 : t), 0, dur()); paintWave(); }
+      else { B = clamp(Math.max(t, A + .2), 0, dur()); paintWave(); }
+    };
+    cv.onpointerup = cv.onpointercancel = () => { if (drag === 'A' || drag === 'B') draw(); drag = null; };
+    cv.style.touchAction = 'none';
   };
-  a.addEventListener('timeupdate', () => {
-    if (loopA != null && loopB != null && a.currentTime >= loopB) a.currentTime = loopA;
-    const sk = $('#sk'), cur = $('#cur'); if (sk && document.activeElement !== sk) sk.value = a.currentTime; if (cur) cur.textContent = fmtTime(a.currentTime);
-  });
-  a.addEventListener('loadedmetadata', () => { const sk = $('#sk'); if (sk) sk.max = a.duration; $('#dur') && ($('#dur').textContent = fmtTime(a.duration)); });
+  a.addEventListener('loadedmetadata', () => { const sk = $('#sk'); if (sk) sk.max = dur(); $('#dur') && ($('#dur').textContent = fmtTime(dur())); paintWave(); });
   a.addEventListener('play', () => { $('#pp') && ($('#pp').innerHTML = I.pause); keepAwake(true); });
   a.addEventListener('pause', () => { $('#pp') && ($('#pp').innerHTML = I.play); });
-  a.addEventListener('ended', () => { if (loopA != null) { a.currentTime = loopA; a.play(); } });
-  load();
+  a.addEventListener('ended', () => { if (loopOn && canLoop()) { wrap(); if (!inGap) a.play(); } });
+  playerStop = () => { gone = true; cancelAnimationFrame(raf); cancelGap(); };
+  load(); raf = requestAnimationFrame(tick);
 }
 
 // ---------- Editor ----------
