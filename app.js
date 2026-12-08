@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.36';
+const APP_VERSION = '1.0.37';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -268,6 +268,7 @@ async function route() {
     console.error(e); main.innerHTML = `<div class="card" style="margin-top:18px;padding:16px"><b>Hier ist etwas schiefgegangen</b><p class="help" style="margin:8px 0 12px">${esc(String((e && e.message) || e))}</p><button class="btn pri" id="rl2">Neu laden</button></div>`; $('#rl2').onclick = () => location.reload();
   }
 }
+addEventListener('scroll', () => document.querySelector('header.top').classList.toggle('scrolled', scrollY > 14), { passive: true });
 function renderTabs() {
   const t = [['songs', 'Songs', I.songs], ['chords', 'Akkorde', I.chords], ['tuner', 'Stimmen', I.tuner], ['metronome', 'Metronom', I.metro], ['more', 'Mehr', I.more]];
   $('#tabs').innerHTML = '<span class="lens glass" aria-hidden="true"></span>' + t.map(([k, l, i]) => `<a href="#/${k}" data-t="${k}" draggable="false">${i}<span>${l}</span></a>`).join('');
@@ -332,8 +333,25 @@ function initLens() {
 }
 
 // ---------- Songs: Liste ----------
-let listState = { q: '', filter: 'all' };
+let listState = { q: '', filter: 'all', sort: 'az' };
+const getRecent = () => { try { return JSON.parse(localStorage.getItem('of:recent') || '{}'); } catch { return {}; } };
+const markOpened = id => { try { const r = getRecent(); r[id] = Date.now(); const keep = Object.entries(r).sort((a, b) => b[1] - a[1]).slice(0, 40); localStorage.setItem('of:recent', JSON.stringify(Object.fromEntries(keep))); } catch {} };
+let songView = null; // Zugriff des ⋯-Menüs auf die Anzeige der offenen Song-Ansicht
+// Song löschen (oder Startsong ausblenden), mit Rückgängig: die Dateien bleiben kurz im Speicher
+async function removeSong(s) {
+  if (playerSongId === s.id) hidePlayer();
+  const prev = await songDb.get(s.id), ids = [...(s.tracks || []), ...(s.fileId ? [s.fileId] : [])], files = [];
+  for (const id of ids) { const f = await fileDb.get(id); if (f) files.push(f); }
+  if (s.builtin) await songDb.put({ id: s.id, deleted: true });
+  else { for (const id of ids) await fileDb.del(id); await songDb.del(s.id); }
+  toast(s.builtin ? 'Startsong ausgeblendet' : 'Song gelöscht', 7000, { fn: async () => {
+    for (const f of files) await fileDb.put(f);
+    if (prev) await songDb.put(prev); else await songDb.del(s.id);
+    persist(); route(); toast('Wiederhergestellt');
+  } });
+}
 const KI = {
+  sort: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M4 12h7M4 17h4M17 5v14m0 0-3-3m3 3 3-3"/></svg>',
   song: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
   pdf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
   img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>',
@@ -345,19 +363,33 @@ async function viewSongs() {
     <button class="btn icon pri" id="new" aria-label="Neuer Song" title="Neuer Song">${I.plus}</button>`);
   $('#new').onclick = () => nav('#/edit/new');
   $('#imp').onclick = () => importSheet();
-  const all = (await library()).sort((a, b) => a.title.localeCompare(b.title, 'de'));
-  const own = all.filter(s => !s.builtin).length;
+  const rc = getRecent();
+  const all = (await library()).sort((a, b) => listState.sort === 'new' ? (b.createdAt || 0) - (a.createdAt || 0) || a.title.localeCompare(b.title, 'de') : listState.sort === 'recent' ? (rc[b.id] || 0) - (rc[a.id] || 0) || a.title.localeCompare(b.title, 'de') : a.title.localeCompare(b.title, 'de'));
+  const own = all.filter(s => !s.builtin).length, DAY = 864e5, now = Date.now();
+  const oldestOwn = Math.min(...all.filter(s => !s.builtin).map(s => s.createdAt || now), now);
+  const needBackup = own > 0 && now - Math.max(S.lastBackup || 0, oldestOwn) > 30 * DAY && now > (S.backupSnooze || 0);
   main.innerHTML = `
-    <div class="search"><input class="inp" id="q" type="search" placeholder="Suchen: Titel, Interpret, Text" value="${esc(listState.q)}" autocomplete="off"></div>
+    ${!S.intro && !own ? `<div class="card intro"><b>Willkommen bei OpenFret</b><ul><li>Songs mit Akkorden und Tabs, transponieren und Auto-Scroll</li><li>Stimmgerät (auch alle Saiten auf einmal), Metronom und Akkord-Bibliothek</li><li>Backing Tracks mit Looper wie in DJ-Software</li></ul><p class="help">Alles bleibt auf deinem Gerät, ohne Konto und ohne Werbung.</p><div class="row"><button class="btn pri" id="in1">Los geht's</button><button class="btn" id="in2">Dateien importieren</button></div></div>` : ''}
+    ${needBackup ? `<div class="card intro"><b>Zeit für eine Sicherung</b><p class="help" style="margin:6px 0 10px">Deine Songs liegen nur auf diesem Gerät. Eine Sicherung schützt sie, falls Safari Daten löscht oder du das Handy wechselst.</p><div class="row"><button class="btn pri" id="bk1">Jetzt sichern</button><button class="btn" id="bk2">Später</button></div></div>` : ''}
+    <div class="search row" style="flex-wrap:nowrap;gap:8px"><input class="inp grow" id="q" type="search" placeholder="Suchen: Titel, Interpret, Text" value="${esc(listState.q)}" autocomplete="off"><button class="btn icon" id="srt" aria-label="Sortieren" title="Sortieren">${KI.sort}</button></div>
     <div class="chips" id="flt">
       ${[['all', 'Alle'], ['fav', 'Favoriten'], ['own', 'Eigene'], ['pd', 'Startsongs'], ['tab', 'Tabs'], ['track', 'Mit Track'], ['ukulele', 'Ukulele']].map(([k, l]) => `<button class="chip${listState.filter === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}
     </div>
-    ${own ? '' : `<div class="card" style="margin-top:14px;padding:14px">
+    <div id="rc"></div>
+    ${own || !S.intro ? '' : `<div class="card" style="margin-top:14px;padding:14px">
       <b>Deine Sammlung importieren</b>
       <p class="help" style="margin:6px 0 12px">Text, ChordPro, PDF, Bilder, Backing Tracks oder eine ZIP-Datei. Alles bleibt auf diesem Gerät.</p>
       <button class="btn pri" id="imp2">${I.upload} Dateien importieren</button></div>`}
     <div class="card" style="margin-top:14px"><ul class="list" id="ls"></ul></div>`;
   if ($('#imp2')) $('#imp2').onclick = () => importSheet();
+  if ($('#in1')) $('#in1').onclick = () => { save({ intro: true }); route(); };
+  if ($('#in2')) $('#in2').onclick = () => { save({ intro: true }); importSheet(); };
+  if ($('#bk1')) $('#bk1').onclick = () => nav('#/more');
+  if ($('#bk2')) $('#bk2').onclick = () => { save({ backupSnooze: Date.now() + 14 * DAY }); route(); };
+  $('#srt').onclick = () => sheet(`<div class="row"><h3 class="grow" style="color:var(--ink);font-size:20px">Sortieren</h3><button class="btn ghost sm" data-close>Schließen</button></div>
+    <ul class="list card" style="margin-top:8px">${[['az', 'Alphabetisch'], ['new', 'Zuletzt hinzugefügt'], ['recent', 'Zuletzt geöffnet']].map(([k, l]) => `<li><a class="item" data-so="${k}">${l}${listState.sort === k ? '<span style="margin-left:auto;color:var(--acc)">✓</span>' : ''}</a></li>`).join('')}</ul>`, (el, close) => {
+    $$('[data-so]', el).forEach(a => a.onclick = () => { listState.sort = a.dataset.so; close(); route(); });
+  });
   const draw = () => {
     const q = listState.q.trim().toLowerCase(), f = listState.filter;
     const res = all.filter(s => {
@@ -371,13 +403,28 @@ async function viewSongs() {
       return (s.title + ' ' + (s.artist || '') + ' ' + (s.text || '') + ' ' + (s.tags || []).join(' ')).toLowerCase().includes(q);
     });
     const ico = s => s.kind === 'pdf' ? KI.pdf : s.kind === 'image' ? KI.img : !(s.text || '').trim() && (s.tracks || []).length ? KI.track : KI.song;
-    $('#ls').innerHTML = res.length ? res.map(s => `<li><a class="item" href="#/song/${encodeURIComponent(s.id)}">
+    const rcs = !q && f === 'all' ? Object.entries(rc).sort((a, b) => b[1] - a[1]).map(([id]) => all.find(x => x.id === id)).filter(Boolean).slice(0, 3) : [];
+    $('#rc').innerHTML = rcs.length ? `<div class="h2">Zuletzt geöffnet</div><div class="recent">${rcs.map(x => `<a class="rc" href="#/song/${encodeURIComponent(x.id)}"><span class="kt k-${x.kind === 'pdf' ? 'pdf' : x.kind === 'image' ? 'img' : 'song'}">${x.kind === 'pdf' ? KI.pdf : x.kind === 'image' ? KI.img : KI.song}</span><span class="t">${esc(x.title)}</span></a>`).join('')}</div>` : '';
+    $('#ls').innerHTML = res.length ? res.map(s => `<li class="sw-li" data-id="${esc(s.id)}"><div class="sw-act"><button data-sa="fav" class="sa-fav">${s.fav ? 'Favorit weg' : '★ Favorit'}</button><button data-sa="del" class="sa-del">${s.builtin ? 'Ausblenden' : 'Löschen'}</button></div><a class="item" href="#/song/${encodeURIComponent(s.id)}">
       <span class="kt k-${s.kind === 'pdf' ? 'pdf' : s.kind === 'image' ? 'img' : !(s.text || '').trim() && (s.tracks || []).length ? 'track' : 'song'}">${ico(s)}</span>
       <div class="txt"><div class="t">${s.fav ? '★ ' : ''}${esc(s.title)}</div><div class="s">${esc(s.artist || '')}
         ${s.kind === 'pdf' ? '<span class="badge">PDF</span>' : ''}${s.kind === 'image' ? '<span class="badge">Bild</span>' : ''}
         ${s.hasTab ? '<span class="badge">Tab</span>' : ''}${(s.tracks || []).length ? '<span class="badge a">Track</span>' : ''}
         ${s.instrument === 'ukulele' ? '<span class="badge">Ukulele</span>' : ''}${s.builtin ? '<span class="badge">Start</span>' : ''}</div></div>
       </a></li>`).join('') : `<li class="empty">${q ? 'Nichts gefunden.' : 'Hier ist noch nichts.'}</li>`;
+    // Wischen nach links zeigt Favorit und Löschen
+    $$('#ls .sw-li').forEach(li => {
+      const it = li.querySelector('.item'); let x0 = 0, y0 = 0, dx = 0, drag = false, moved = false;
+      it.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; drag = false; it.style.transition = 'none'; }, { passive: true });
+      it.addEventListener('touchmove', e => { const t = e.touches[0]; dx = t.clientX - x0; if (!drag && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(t.clientY - y0) * 1.5) drag = true; if (drag) { moved = true; it.style.transform = `translateX(${Math.max(-160, Math.min(0, (li.dataset.open ? -160 : 0) + dx))}px)`; } }, { passive: true });
+      it.addEventListener('touchend', () => { it.style.transition = ''; if (drag) { if ((li.dataset.open ? -160 : 0) + dx < -70) { li.dataset.open = '1'; it.style.transform = 'translateX(-160px)'; } else { delete li.dataset.open; it.style.transform = ''; } setTimeout(() => { moved = false; }, 60); } });
+      it.addEventListener('click', e => { if (moved || li.dataset.open) { e.preventDefault(); if (!moved) { delete li.dataset.open; it.style.transform = ''; } } });
+    });
+  };
+  $('#ls').onclick = async e => {
+    const b = e.target.closest('[data-sa]'); if (!b) return; const li = b.closest('li'), sg = all.find(x => x.id === li.dataset.id); if (!sg) return;
+    if (b.dataset.sa === 'fav') { sg.fav = !sg.fav; await saveSong({ ...sg }); draw(); }
+    else { await removeSong(sg); route(); }
   };
   draw();
   $('#q').oninput = e => { listState.q = e.target.value; draw(); };
@@ -431,7 +478,7 @@ function songKeyRoot(parsed, chords) {
 async function viewSong(id) {
   const s = await getSong(id);
   if (!s) { main.innerHTML = '<p class="empty">Song nicht gefunden.</p>'; return; }
-  await chordDbReady;
+  await chordDbReady; markOpened(id);
   const st = { transpose: s.transpose || 0, capo: s.capo ?? null, fs: S.fontSize, scroll: 0, speed: s.speed || 3, inst: s.instrument || S.instrument, chords: true };
   const parsed = s.kind === 'chordpro' || !s.kind ? M.parseSong(s.text || '') : null;
   if (st.capo == null) st.capo = parsed?.meta.capo || 0;
@@ -478,10 +525,7 @@ async function viewSong(id) {
     $('#tools').innerHTML = `
       <div class="tg${st.transpose ? ' on' : ''}"><button data-a="t-" aria-label="Tiefer">−</button><div class="v">Ton<b>${st.transpose > 0 ? '+' : ''}${st.transpose}</b></div><button data-a="t+" aria-label="Höher">+</button></div>
       <div class="tg${st.capo ? ' on' : ''}"><button data-a="c-" aria-label="Capo tiefer">−</button><div class="v">Capo<b>${st.capo || 'aus'}</b></div><button data-a="c+" aria-label="Capo höher">+</button></div>
-      <div class="tg${st.scroll ? ' on' : ''}"><button data-a="s" aria-label="Auto-Scroll">${st.scroll ? I.pause : I.play}</button><div class="v">Scroll<b>${st.speed}</b></div><button data-a="s-" aria-label="Langsamer">−</button><button data-a="s+" aria-label="Schneller">+</button></div>
-      <div class="tg"><button data-a="f-" aria-label="Kleiner">A−</button><button data-a="f+" aria-label="Größer">A+</button></div>
-      <div class="seg" style="flex:none"><button data-a="ig" class="${st.inst === 'guitar' ? 'on' : ''}">Gitarre</button><button data-a="iu" class="${st.inst === 'ukulele' ? 'on' : ''}">Ukulele</button></div>
-      <button class="btn sm${st.chords ? '' : ' on'}" data-a="hc" style="flex:none">${st.chords ? 'Nur Text' : 'Akkorde'}</button>`;
+      <div class="tg${st.scroll ? ' on' : ''}"><button data-a="s" aria-label="Auto-Scroll">${st.scroll ? I.pause : I.play}</button><div class="v">Scroll<b>${st.speed}</b></div><button data-a="s-" aria-label="Langsamer">−</button><button data-a="s+" aria-label="Schneller">+</button></div>`;
   };
   const drawSong = () => {
     songEl.style.setProperty('--fs', st.fs + 'px');
@@ -565,8 +609,7 @@ async function viewSong(id) {
   const stopOnTouch = () => { if (st.scroll) toggleScroll(0); };
   songEl.addEventListener('touchstart', stopOnTouch, { passive: true });
 
-  $('#tools').onclick = e => {
-    const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
+  const act = a => {
     if (a === 't-') st.transpose = st.transpose <= -11 ? 0 : st.transpose - 1;
     if (a === 't+') st.transpose = st.transpose >= 11 ? 0 : st.transpose + 1;
     if (a === 'c-') st.capo = Math.max(0, st.capo - 1);
@@ -580,11 +623,14 @@ async function viewSong(id) {
     if (a === 'hc') st.chords = !st.chords;
     drawTools(); drawSong(); persistPrefs();
   };
+  $('#tools').onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a) act(a); };
+  songView = { id: s.id, st, act };
+  markOpened(s.id);
   songEl.onclick = e => {
     const c = e.target.closest('[data-c]')?.dataset.c; if (!c || !M.isChord(c.replace(/\*$/, ''))) return;
     chordSheet(lookupTok(c), show(c), st.inst);
   };
-  cleanup = () => { cancelAnimationFrame(raf); keepAwake(false); };
+  cleanup = () => { cancelAnimationFrame(raf); keepAwake(false); songView = null; };
   await showPlayer(s);
 }
 
@@ -608,6 +654,10 @@ function chordSheet(tok, label, inst) {
 
 function songMenu(s) {
   sheet(`<div class="row"><h3 class="grow" style="color:var(--ink);font-size:20px">${esc(s.title)}</h3><button class="btn ghost sm" data-close>Schließen</button></div>
+    ${songView && songView.id === s.id && (s.kind === 'chordpro' || !s.kind) ? `<div class="card" style="margin-top:10px"><ul class="list">
+      <li class="set"><div class="l">Schriftgröße</div><div class="row" style="gap:6px"><button class="btn sm" data-sa="f-">A−</button><span class="num" id="m-fs" style="min-width:28px;text-align:center">${songView.st.fs}</span><button class="btn sm" data-sa="f+">A+</button></div></li>
+      <li class="set"><div class="l">Instrument</div><div class="seg" id="m-in"><button data-sa="ig" class="${songView.st.inst === 'guitar' ? 'on' : ''}">Gitarre</button><button data-sa="iu" class="${songView.st.inst === 'ukulele' ? 'on' : ''}">Ukulele</button></div></li>
+      <li class="set"><div class="l">Akkorde anzeigen</div><button class="sw${songView.st.chords ? ' on' : ''}" id="m-hc" data-sa="hc" role="switch" aria-checked="${songView.st.chords}" aria-label="Akkorde anzeigen"><i></i></button></li></ul></div>` : ''}
     <ul class="list" style="margin-top:8px">
       <li><a class="item" id="m-tr">Backing Track hinzufügen</a></li>
       ${s.builtin ? '' : '<li><a class="item" id="m-sw">Titel und Interpret tauschen</a></li>'}
@@ -615,6 +665,11 @@ function songMenu(s) {
       ${s.builtin && s.updatedAt ? '<li><a class="item" id="m-rs">Auf Original zurücksetzen</a></li>' : ''}
       <li><a class="item" id="m-del" style="color:var(--bad)">${s.builtin ? 'Startsong ausblenden' : 'Song löschen'}</a></li>
     </ul>`, (el, close) => {
+    $$('[data-sa]', el).forEach(b => b.onclick = () => {
+      songView.act(b.dataset.sa); const v = songView.st;
+      $('#m-fs', el).textContent = v.fs; $$('#m-in button', el).forEach(x => x.classList.toggle('on', (x.dataset.sa === 'ig') === (v.inst === 'guitar')));
+      $('#m-hc', el).classList.toggle('on', v.chords); $('#m-hc', el).setAttribute('aria-checked', v.chords);
+    });
     $('#m-tr', el).onclick = async () => {
       const fl = await pick({ accept: AUDIO_EXT.map(e => '.' + e).join(',') + ',audio/*', multiple: true }); if (!fl.length) return;
       const ids = [];
@@ -625,19 +680,7 @@ function songMenu(s) {
     if ($('#m-ex', el)) $('#m-ex', el).onclick = () => { download(new Blob([s.text], { type: 'text/plain' }), (s.title || 'song').replace(/[\\/:*?"<>|]/g, '_') + '.cho'); close(); };
     if ($('#m-pr', el)) $('#m-pr', el).onclick = () => { close(); setTimeout(() => window.print(), 100); };
     if ($('#m-rs', el)) $('#m-rs', el).onclick = async () => { if (playerSongId === s.id) hidePlayer(); const o = await songDb.get(s.id); for (const t of o?.tracks || []) await fileDb.del(t); await songDb.del(s.id); close(); route(); };
-    $('#m-del', el).onclick = async () => {
-      if (playerSongId === s.id) hidePlayer();
-      const prev = await songDb.get(s.id), ids = [...(s.tracks || []), ...(s.fileId ? [s.fileId] : [])], files = [];
-      for (const id of ids) { const f = await fileDb.get(id); if (f) files.push(f); }
-      if (s.builtin) await songDb.put({ id: s.id, deleted: true });
-      else { for (const id of ids) await fileDb.del(id); await songDb.del(s.id); }
-      close(); nav('#/songs');
-      toast(s.builtin ? 'Startsong ausgeblendet' : 'Song gelöscht', 7000, { fn: async () => {
-        for (const f of files) await fileDb.put(f);
-        if (prev) await songDb.put(prev); else await songDb.del(s.id);
-        persist(); route(); toast('Wiederhergestellt');
-      } });
-    };
+    $('#m-del', el).onclick = async () => { await removeSong(s); close(); nav('#/songs'); };
   });
 }
 
@@ -946,6 +989,7 @@ async function showPlayer(s) {
     deck.innerHTML = `<div class="dk">
       <div class="dk-h"><div class="dk-t">${tracks.length > 1 ? `<select class="inp" id="dsel">${tracks.map((t, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : esc(tracks[0].name)}</div>
         <span class="dk-zm"><button class="dk-b s" id="zo" aria-label="Verkleinern">−</button><span>Zoom</span><button class="dk-b s" id="zi" aria-label="Vergrößern">+</button></span><button class="dk-b s" id="dx" aria-label="Schließen">✕</button></div>
+      ${!settings.get().deckHint ? '<div class="dk-hint"><b>So funktioniert das Deck</b><ul><li><b>IN</b> und <b>OUT</b> setzen die Schleife, <b>Auto-Loop</b> startet sie am Beat-Raster</li><li>Wellenform ziehen spult, die orangen Marken ziehen verschiebt den Loop</li><li><b>Cues</b>: tippen setzt oder springt, halten löscht</li><li><b>Raster ▸</b> stellt Tempo, Versatz und das Netz zur Takt-Erkennung ein</li></ul><button class="dk-b" id="hx">Verstanden</button></div>' : ''}
       <canvas id="wz" class="wz" aria-label="Wellenform, ziehen zum Spulen, Loop-Marken ziehen zum Verschieben"></canvas>
       <canvas id="wo" class="wo" aria-label="Übersicht, tippen zum Springen"></canvas>
       <div class="dk-tm"><span class="num" id="dt">${ft(cur())}</span><span class="num dk-li${loopOn ? ' hot' : ''}">${loopInfo()}</span><span class="num" id="dr">−${ft(dur() - cur())}</span></div>
@@ -970,6 +1014,7 @@ async function showPlayer(s) {
       ${gridOpen ? gridSheet() : ''}
     </div>`;
     const q = sel => $(sel, deck);
+    if (q('#hx')) q('#hx').onclick = () => { settings.set({ deckHint: true }); S = settings.get(); renderDeck(); };
     q('#dx').onclick = closeDeck; if (q('#dsel')) q('#dsel').onchange = e => { idx = +e.target.value; load(); renderDeck(); };
     q('#pl').onclick = () => { toggle(); syncDeck(); }; q('#cue').onclick = () => seek(loopOn && canLoop() ? A : 0);
     q('#bk5').onclick = () => seek(cur() - 5); q('#fw5').onclick = () => seek(cur() + 5);
@@ -1432,8 +1477,8 @@ async function viewMore() {
   if ($('#nnauto')) $('#nnauto').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; save({ nnModel: b.dataset.v }); $$('#nnauto button').forEach(x => x.classList.toggle('on', x === b)); };
   if ($('#unh')) $('#unh').onclick = async () => { for (const s of await songDb.all()) if (s.deleted) await songDb.del(s.id); route(); };
   const stamp = () => new Date().toISOString().slice(0, 10);
-  $('#ex1').onclick = async () => download(await exportBackup(false), `OpenFret-Sicherung-${stamp()}.json`);
-  $('#ex2').onclick = async () => { toast('Sicherung wird erstellt …'); download(await exportBackup(true), `OpenFret-Sicherung-mit-Dateien-${stamp()}.json`); };
+  $('#ex1').onclick = async () => { download(await exportBackup(false), `OpenFret-Sicherung-${stamp()}.json`); save({ lastBackup: Date.now() }); };
+  $('#ex2').onclick = async () => { toast('Sicherung wird erstellt …'); download(await exportBackup(true), `OpenFret-Sicherung-mit-Dateien-${stamp()}.json`); save({ lastBackup: Date.now() }); };
   $('#im').onclick = async () => {
     const [f] = await pick({ accept: '.json,application/json' }); if (!f) return;
     try { const r = await importBackup(f); S = settings.get(); applyTheme(); toast(`${r.songs} Songs und ${r.files} Dateien eingespielt.`); route(); }

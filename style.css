@@ -360,3 +360,37 @@ body.has-player{padding-bottom:calc(var(--tabs-h) + 112px + env(safe-area-inset-
 /* Toast mit Aktion */
 .toast.has-act{display:flex;align-items:center;gap:14px;text-align:left;padding:10px 10px 10px 18px}
 .toast .tact{border:0;background:light-dark(rgba(255,255,255,.18),rgba(0,0,0,.1));color:inherit;font-weight:700;font-size:15px;padding:8px 14px;border-radius:10px;cursor:pointer}
+
+/* Scrollleiste ausblenden (Scrollen bleibt möglich) */
+html{scrollbar-width:none}
+*{scrollbar-width:none}
+::-webkit-scrollbar{display:none;width:0;height:0}
+/* Kopfzeile: große Titel schrumpfen beim Scrollen zu einer schmalen Leiste mit Weichzeichner */
+.top:not(.compact){position:sticky;top:0;z-index:20;transition:background-color .2s,box-shadow .2s}
+.top:not(.compact) .in{min-height:66px}
+.top:not(.compact) h1{transition:font-size .2s,line-height .2s}
+.top.scrolled:not(.compact){background:light-dark(rgba(242,242,247,.82),rgba(28,28,30,.82));-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);box-shadow:0 .5px 0 var(--sep)}
+.top.scrolled:not(.compact) h1{font-size:20px;line-height:26px}
+/* Songliste: Wischaktionen, Zuletzt geöffnet, Willkommen */
+.sw-li{overflow:hidden}
+.sw-act{position:absolute;right:0;top:0;bottom:0;display:flex;width:160px}
+.sw-act button{flex:1;border:0;color:#fff;font:600 14px system-ui;cursor:pointer}
+.sa-fav{background:#ff9f0a}.sa-del{background:#ff453a}
+.sw-li .item{position:relative;background:var(--card);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.recent{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.recent .rc{display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--card);border-radius:var(--r-ctl);text-decoration:none;color:inherit;box-shadow:0 1px 2px light-dark(rgba(0,0,0,.05),rgba(0,0,0,.3))}
+.recent .rc .kt{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--tint);color:var(--acc)}
+.recent .rc .kt svg{width:20px;height:20px}
+.recent .rc .kt.k-pdf{background:light-dark(rgba(255,69,58,.12),rgba(255,69,58,.22));color:light-dark(#d70015,#ff6961)}
+.recent .rc .kt.k-img{background:light-dark(rgba(52,199,89,.14),rgba(48,209,88,.22));color:var(--ok)}
+.recent .rc .t{font-size:14px;font-weight:600;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card.intro{margin-top:14px;padding:16px}
+.card.intro ul{margin:8px 0;padding-left:20px;color:var(--mut);font-size:15px;line-height:1.4}
+.card.intro .row{margin-top:10px}
+.search.row{align-items:center}.search.row .btn.icon{height:40px;min-height:40px;width:44px;flex:none;background:var(--fill);color:var(--acc);border-radius:12px}
+/* Looper: größere Tasten, Hinweis beim ersten Öffnen */
+.dk{--rh:clamp(38px,5.9dvh,52px)}
+.wz{min-height:60px}
+.dk-hint{position:absolute;z-index:6;left:12px;right:12px;top:48px;background:#1d1f25ee;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:16px;padding:12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+.dk-hint b{font-size:14px}.dk-hint ul{margin:8px 0;padding-left:18px;font-size:13px;line-height:1.4;color:#c5c9d3}.dk-hint li b{color:#fff;font-size:13px}
+.dk-hint .dk-b{width:100%;min-height:40px;height:40px;background:#ff9f0a;color:#000}
