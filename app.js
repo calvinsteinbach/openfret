@@ -8,7 +8,7 @@ import { PD_SONGS } from './songs.js';
 import { detectBeats } from './beats.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.20';
+const APP_VERSION = '1.0.21';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -777,50 +777,44 @@ async function showPlayer(s) {
   // ---------- Deck ----------
   const openDeck = () => { if (deck) return; deck = document.createElement('div'); deck.className = 'deck'; document.body.appendChild(deck); document.body.classList.add('deck-open'); renderDeck(); };
   const closeDeck = () => { if (deck) { deck.remove(); deck = null; } document.body.classList.remove('deck-open'); draw(); };
+  const loopInfo = () => {
+    const b = beat(); if (!canLoop()) return 'kein Loop'; const len = B - A;
+    return `${ft(A)} → ${ft(B)} · ${b ? (len / b).toFixed(len / b % 1 ? 1 : 0) + ' Beats' : len.toFixed(1) + ' s'}${loopOn && rounds ? ' · Runde ' + rounds : ''}`;
+  };
   const syncDeck = () => {
     if (!deck) return;
     const set = (sel, fn) => { const e = $(sel, deck); if (e) fn(e); };
-    set('#rdv', e => e.textContent = (rate * 100).toFixed(0) + ' %'); set('#rg', e => e.value = rate);
-    set('#rdn', e => e.textContent = rounds); set('#pl', e => e.innerHTML = a.paused ? I.play : I.pause);
+    set('#r1', e => e.textContent = (rate * 100).toFixed(0) + ' %'); set('#rg', e => e.value = rate);
+    set('.dk-li', e => { e.textContent = loopInfo(); e.classList.toggle('hot', loopOn); }); set('#pl', e => e.innerHTML = a.paused ? I.play : I.pause);
   };
   const renderDeck = () => {
     if (!deck) return;
-    const m = md(), b = beat(), ml = myLoops(), unit = b ? 'Beats' : 'Sek.', pads = [1, 2, 4, 8, 16], len = canLoop() ? B - A : 0;
+    const m = md(), b = beat(), ml = myLoops(), unit = b ? 'Beats' : 'Sek.', pads = [1, 2, 4, 8, 16];
     deck.innerHTML = `<div class="dk">
-      <div class="dk-h"><div class="dk-t">${tracks.length > 1 ? `<select class="inp" id="dsel">${tracks.map((t, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : esc(tracks[0].name)}</div><button class="dk-b" id="dx" aria-label="Schließen">${'✕'}</button></div>
+      <div class="dk-h"><div class="dk-t">${tracks.length > 1 ? `<select class="inp" id="dsel">${tracks.map((t, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : esc(tracks[0].name)}</div>
+        <span class="dk-zm"><button class="dk-b s" id="zo" aria-label="Verkleinern">−</button><span>Zoom</span><button class="dk-b s" id="zi" aria-label="Vergrößern">+</button></span><button class="dk-b s" id="dx" aria-label="Schließen">✕</button></div>
       <canvas id="wz" class="wz" aria-label="Wellenform, ziehen zum Spulen, Loop-Marken ziehen zum Verschieben"></canvas>
       <canvas id="wo" class="wo" aria-label="Übersicht, tippen zum Springen"></canvas>
-      <div class="dk-tm"><span class="num" id="dt">${ft(a.currentTime)}</span><span class="dk-zm"><button class="dk-b s" id="zo" aria-label="Verkleinern">−</button><span>Zoom</span><button class="dk-b s" id="zi" aria-label="Vergrößern">+</button></span><span class="num" id="dr">−${ft(dur() - a.currentTime)}</span></div>
-      <div class="dk-tr">
-        <button class="dk-b big" id="cue" aria-label="Zum Loop-Start oder Anfang">⏮</button>
-        <button class="dk-b big play" id="pl" aria-label="Abspielen oder Pause">${a.paused ? I.play : I.pause}</button>
-        <button class="dk-b big" id="bk5" aria-label="5 Sekunden zurück">−5 s</button><button class="dk-b big" id="fw5" aria-label="5 Sekunden vor">+5 s</button>
+      <div class="dk-tm"><span class="num" id="dt">${ft(a.currentTime)}</span><span class="num dk-li${loopOn ? ' hot' : ''}">${loopInfo()}</span><span class="num" id="dr">−${ft(dur() - a.currentTime)}</span></div>
+      <div class="dk-r dk-tr">
+        <button class="dk-b" id="cue" aria-label="Zum Loop-Start oder Anfang">⏮</button>
+        <button class="dk-b play" id="pl" aria-label="Abspielen oder Pause">${a.paused ? I.play : I.pause}</button>
+        <button class="dk-b" id="bk5" aria-label="5 Sekunden zurück">−5 s</button><button class="dk-b" id="fw5" aria-label="5 Sekunden vor">+5 s</button>
       </div>
-      <div class="dk-sec"><b>LOOP</b><span class="num${loopOn ? ' hot' : ''}">${canLoop() ? ft(A) + ' → ' + ft(B) + (b ? ` · ${(len / b).toFixed(len / b % 1 ? 1 : 0)} Beats` : ` · ${len.toFixed(1)} s`) : 'kein Loop'}</span></div>
-      <div class="dk-lp">
+      <div class="dk-r c5"><i>Loop</i>
         <button class="dk-b ${A != null ? 'lit' : ''}" id="in">IN</button><button class="dk-b ${B != null ? 'lit' : ''}" id="out">OUT</button>
         <button class="dk-b ${loopOn ? 'hot' : ''}" id="rl">${loopOn ? 'EXIT' : canLoop() ? 'RELOOP' : 'LOOP'}</button>
         <button class="dk-b" id="hf" aria-label="Loop halbieren">÷2</button><button class="dk-b" id="dbl" aria-label="Loop verdoppeln">×2</button>
       </div>
-      <div class="dk-sec"><b>AUTO-LOOP</b><span class="mut">${unit} ab jetzt</span></div>
-      <div class="dk-pads">${pads.map(n => `<button class="dk-b" data-al="${n}">${n}</button>`).join('')}</div>
-      <div class="dk-sec"><b>CUES</b><span class="mut">Tippen: setzen oder springen · halten: löschen</span></div>
-      <div class="dk-pads">${m.cues.map((c, i) => `<button class="dk-b cue" data-cue="${i}" style="--c:${CUE_COL[i]}"${c != null ? ' data-set="1"' : ''}>${i + 1}${c != null ? `<small>${ft(c)}</small>` : ''}</button>`).join('')}</div>
-      <div class="dk-sec"><b>TEMPO</b><span class="num hot" id="rdv">${(rate * 100).toFixed(0)} %</span></div>
-      <div class="dk-lp"><input type="range" id="rg" min="0.5" max="1.25" step="0.01" value="${rate}" style="flex:1"><button class="dk-b" id="r1">100 %</button></div>
-      <div class="dk-lp">
-        <button class="dk-b ${train ? 'lit' : ''}" id="tr">Training</button>
-        <label class="dk-sel">Pause<select class="inp" id="gp">${[0, 1, 2, 3, 5].map(g => `<option value="${g}"${g === gap ? ' selected' : ''}>${g} s</option>`).join('')}</select></label>
-        <span class="dk-rd">Runde <b id="rdn">${rounds}</b></span>
-      </div>
-      <div class="dk-sec"><b>RASTER</b><span class="mut">${b ? m.bpm.toFixed(1) + ' BPM' + (m.auto ? ' · automatisch' : '') : (beatMsg || 'noch kein Raster')}</span></div>
-      <div class="dk-lp"><button class="dk-b" id="auto">${beatMsg === 'Takt wird erkannt …' ? 'Erkenne Takt …' : 'Takt automatisch erkennen'}</button></div>
-      <div class="dk-lp">
-        <button class="dk-b" id="tap">TAP</button><button class="dk-b s2" id="bm" aria-label="BPM −0,1">−</button><button class="dk-b s2" id="bp" aria-label="BPM +0,1">+</button>
-        <button class="dk-b" id="grid">Raster hier</button><button class="dk-b" id="nogrid">aus</button>
-      </div>
-      <div class="dk-sec"><b>GESPEICHERT</b><button class="dk-b s3" id="sv">+ Loop speichern</button></div>
-      <div class="dk-chips">${ml.length ? ml.map(l => `<span class="dk-chip"><button data-l="${l.id}">${esc(l.name)} <small>${ft(l.a)}–${ft(l.b)}</small></button><button data-x="${l.id}" aria-label="Löschen">×</button></span>`).join('') : '<span class="mut small">Noch keine Loops gespeichert.</span>'}</div>
+      <div class="dk-r c5"><i>Auto<small>${unit}</small></i>${pads.map(n => `<button class="dk-b" data-al="${n}">${n}</button>`).join('')}</div>
+      <div class="dk-r c4"><i>Cues<small>halten: weg</small></i>${m.cues.map((c, i) => `<button class="dk-b cue" data-cue="${i}" style="--c:${CUE_COL[i]}"${c != null ? ' data-set="1"' : ''}>${i + 1}${c != null ? `<small>${ft(c)}</small>` : ''}</button>`).join('')}</div>
+      <div class="dk-r tp"><i>Tempo</i><input type="range" id="rg" min="0.5" max="1.25" step="0.01" value="${rate}"><button class="dk-b" id="r1">${(rate * 100).toFixed(0)} %</button>
+        <button class="dk-b ${train ? 'lit' : ''}" id="tr" title="Alle zwei Runden 5 % schneller">Training</button>
+        <select class="inp" id="gp" aria-label="Pause zwischen den Runden">${[0, 1, 2, 3, 5].map(g => `<option value="${g}"${g === gap ? ' selected' : ''}>${g ? 'Pause ' + g + ' s' : 'Pause aus'}</option>`).join('')}</select></div>
+      <div class="dk-r rs"><i>${b ? m.bpm.toFixed(1) : '–'}<small>${beatMsg === 'Takt wird erkannt …' ? 'erkenne …' : m.auto ? 'BPM auto' : 'BPM'}</small></i>
+        <button class="dk-b" id="tap">TAP</button><button class="dk-b" id="bm" aria-label="BPM −0,1">−</button><button class="dk-b" id="bp" aria-label="BPM +0,1">+</button>
+        <button class="dk-b" id="grid" title="Taktanfang an die aktuelle Stelle setzen">Eins hier</button><button class="dk-b" id="auto" title="Takt automatisch erkennen">Auto</button><button class="dk-b" id="nogrid" aria-label="Raster aus">✕</button></div>
+      <div class="dk-r sv"><button class="dk-b s3" id="sv">+ Loop</button><div class="dk-chips">${ml.length ? ml.map(l => `<span class="dk-chip"><button data-l="${l.id}">${esc(l.name)} <small>${ft(l.a)}</small></button><button data-x="${l.id}" aria-label="Löschen">×</button></span>`).join('') : '<span class="mut small">Gespeicherte Loops erscheinen hier</span>'}</div></div>
     </div>`;
     const q = sel => $(sel, deck);
     q('#dx').onclick = closeDeck; if (q('#dsel')) q('#dsel').onchange = e => { idx = +e.target.value; load(); renderDeck(); };
@@ -1020,6 +1014,9 @@ async function viewTuner() {
     const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
     const dot = (c, r, col, a = 1) => { const x = (c + .5) * pitch, y = (r + .5) * pitch; g.beginPath(); g.arc(x, y, pitch * .27, 0, 7); if (col) { g.shadowColor = col; g.shadowBlur = pitch * .6; g.fillStyle = col; g.globalAlpha = a; } else { g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.1)'; g.globalAlpha = 1; } g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; };
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) dot(c, r, null);
+    // Mittelpunkt: die Soll-Zeile leuchtet schwach grün, Pfeile der Skala oben (zu hoch) und unten (zu tief)
+    for (let c = 0; c < cols; c++) dot(c, 1 + MID, '#b9f43a', c % 3 === 0 ? .1 : .3);
+    for (let i = 0; i < n; i++) { dot(1 + i * 3, 1 + MID, '#b9f43a', .45); dot(2 + i * 3, 1 + MID, '#b9f43a', .45); }
     let best = -1; st.forEach((x, i) => { if (x.live && (best < 0 || x.seen > st[best].seen)) best = i; });
     if (best >= 0) focus = best;
     st.forEach((x, i) => {
