@@ -4,7 +4,7 @@ import { midiToFreq, freqToMidi } from './music.js';
 
 let ctx = null;
 export function ac() {
-  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }

@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.22';
+const APP_VERSION = '1.0.23';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -667,6 +667,7 @@ async function showPlayer(s) {
   const myLoops = () => loops.filter(l => l.file === tracks[idx].id);
   const saveDeck = async () => { const cur = await getSong(s.id); if (!cur) return; cur.loops = loops; cur.deck = meta; await saveSong(cur); persist(); };
   const canLoop = () => A != null && B != null && B - A > .1;
+  const quantOn = () => settings.get().quant !== false;
   // ---------- Raster ----------
   // Fest: bpm und off (Zeit der "Eins"). Dynamisch (vom neuronalen Netz): beats = alle Beat-Zeiten, downs = Zeiten der Taktanfänge.
   const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
@@ -674,13 +675,22 @@ async function showPlayer(s) {
   const dyn = () => !!(md().beats && md().beats.length > 8);
   const hasGrid = () => dyn() || md().bpm > 0;
   const beat = () => {
-    if (dyn()) { const bs = md().beats, i = clamp(lowerBound(bs, a.currentTime), 1, bs.length - 1); return bs[i] - bs[i - 1]; }
+    if (dyn()) { const bs = md().beats, i = clamp(lowerBound(bs, cur()), 1, bs.length - 1); return bs[i] - bs[i - 1]; }
     return md().bpm > 0 ? 60 / md().bpm : 0;
   };
   const snap = t => {
     if (dyn()) { const bs = md().beats, i = lowerBound(bs, t), c = [bs[i - 1], bs[i]].filter(x => x != null); return c.length ? c.reduce((p, q) => Math.abs(q - t) < Math.abs(p - t) ? q : p) : t; }
     const b = beat(); return b ? Math.max(0, md().off + Math.round((t - md().off) / b) * b) : t;
   };
+  const nearIdx = t => { const bs = md().beats, i = lowerBound(bs, t); return i <= 0 ? 0 : i >= bs.length ? bs.length - 1 : (Math.abs(bs[i] - t) < Math.abs(bs[i - 1] - t) ? i : i - 1); };
+  // Zeit, die n Beats nach einer Rasterzeit liegt (n darf gebrochen sein), folgt auch einem schwankenden Tempo
+  const beatsFrom = (t0, n) => {
+    if (!dyn()) return t0 + n * 60 / md().bpm;
+    const bs = md().beats, i0 = nearIdx(t0), f = Math.floor(n), fr = n - f, j = clamp(i0 + f, 0, bs.length - 2), lo = bs[j], hi = bs[j + 1] ?? lo;
+    return lo + (hi - lo) * fr;
+  };
+  const beatsBetween = (t0, t1) => dyn() ? (() => { const bs = md().beats, i0 = nearIdx(t0), i1 = nearIdx(t1), seg = bs[Math.min(i1 + 1, bs.length - 1)] - bs[i1] || 1; return i1 - i0 + (t1 - bs[i1]) / seg; })() : (t1 - t0) / (60 / md().bpm);
+  const qnt = t => quantOn() && hasGrid() ? snap(t) : t;
   const gridLines = (t0, t1) => {
     const m = md(), out = [];
     if (dyn()) { const ds = new Set((m.downs || []).map(x => Math.round(x * 1000))); for (let i = lowerBound(m.beats, t0); i < m.beats.length && m.beats[i] <= t1; i++) out.push({ t: m.beats[i], bar: ds.has(Math.round(m.beats[i] * 1000)) }); }
@@ -700,7 +710,7 @@ async function showPlayer(s) {
     else { const bar = 240 / m.bpm; m.off = (((m.off + dt) % bar) + bar) % bar; }
   };
   const setBpmKeep = nb => { // Tempo ändern, die Rasterlinie am Abspielkopf bleibt stehen
-    const m = md(), t = a.currentTime; fitConst();
+    const m = md(), t = cur(); fitConst();
     if (!(m.bpm > 0)) { m.bpm = r2(nb); m.off = t; }
     else { const p = 60 / m.bpm, k = Math.round((t - m.off) / p), tl = m.off + k * p; m.bpm = r2(clamp(nb, 20, 300)); const np = 60 / m.bpm, bar = 4 * np; m.off = (((tl - k * np) % bar) + bar) % bar; }
     m.auto = false;
@@ -720,10 +730,44 @@ async function showPlayer(s) {
     }).catch(() => { beatMsg = 'Takt nicht erkannt'; renderDeck(); });
   };
   const setRate = r => { rate = clamp(Math.round(r * 100) / 100, .25, 2); a.playbackRate = rate; syncDeck(); const rt = $('#rt'); if (rt) { if (![...rt.options].some(o => +o.value === rate)) draw(); else rt.value = rate; } };
-  const seek = t => { a.currentTime = clamp(t, 0, dur()); };
-  const play = () => { ac(); cancelGap(); if (loopOn && canLoop() && (a.currentTime < A - .05 || a.currentTime >= B)) seek(A); a.play(); };
-  const pause = () => { cancelGap(); a.pause(); };
-  const toggle = () => a.paused ? play() : pause();
+  // Nahtlose Schleife: Der Loop-Abschnitt wird als AudioBuffer abgespielt (loop = true, samplegenau). Das normale Audio-Element
+  // hängt beim Zurückspringen kurz, vor allem bei MP3 auf dem iPhone. Bei einem anderen Tempo als 100 % bleibt das Audio-Element.
+  let wl = null, fullBuf = null, bufP = null, abKey = '', abSince = 0, lastPh = 0;
+  const cur = () => { if (!wl) return a.currentTime; const c = ac().currentTime, ph = (((c - wl.t0) % wl.len) + wl.len) % wl.len; return wl.A + ph; };
+  const playing = () => !!wl || !a.paused;
+  const ensureBuf = () => bufP || (bufP = (async () => {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext, c = new Ctx(2, 1, 44100), data = await tracks[idx].blob.arrayBuffer();
+    fullBuf = await new Promise((ok, no) => { const r = c.decodeAudioData(data, ok, no); if (r && r.then) r.then(ok, no); });
+    return fullBuf;
+  })().catch(() => { bufP = null; fullBuf = null; }));
+  const exitWl = (resume = true) => {
+    if (!wl) return; const t = cur(); try { wl.src.stop(); wl.src.disconnect(); } catch {} wl = null;
+    a.currentTime = clamp(t, 0, dur()); if (resume) a.play().catch(() => {});
+  };
+  const enterWl = () => {
+    if (wl || !fullBuf || !canLoop()) return; const c = ac(), sr = fullBuf.sampleRate, s0 = Math.max(0, Math.round(A * sr)), s1 = Math.min(fullBuf.length, Math.round(B * sr)), len = s1 - s0;
+    if (len < sr * .05) return;
+    const rb = c.createBuffer(fullBuf.numberOfChannels, len, sr); for (let k = 0; k < fullBuf.numberOfChannels; k++) rb.copyToChannel(fullBuf.getChannelData(k).subarray(s0, s1), k);
+    const src = c.createBufferSource(); src.buffer = rb; src.loop = true; src.connect(c.destination);
+    const lead = .04, t = a.currentTime, inside = t >= A && t < B, off = inside ? ((t + lead - A) % (len / sr)) : 0, when = c.currentTime + lead;
+    src.start(when, off); wl = { src, A, B, len: len / sr, t0: when - off, key: A + ':' + B };
+    setTimeout(() => { if (wl && wl.src === src) a.pause(); }, lead * 1000);
+    lastPh = off; updateIcons();
+  };
+  // Entscheidet jedes Bild, ob die Schleife über Web Audio oder das Audio-Element läuft
+  const syncEngine = now => {
+    const want = loopOn && canLoop() && rate === 1 && gap === 0 && !inGap && (playing()) && !gone;
+    const key = A + ':' + B;
+    if (key !== abKey) { abKey = key; abSince = now; }
+    if (wl && (!want || (wl.key !== key && now - abSince > 250))) { exitWl(true); if (!want) return; }
+    if (want && !wl) { if (!fullBuf) ensureBuf(); else if (now - abSince > 120) enterWl(); }
+    if (wl) { const ph = cur() - wl.A; if (ph < lastPh - wl.len / 2) { rounds++; syncDeck(); } lastPh = ph; }
+  };
+  const updateIcons = () => { const p = $('#pp'); if (p) p.innerHTML = playing() ? I.pause : I.play; syncDeck(); };
+  const seek = t => { const was = !!wl; if (wl) exitWl(false); a.currentTime = clamp(t, 0, dur()); if (was) a.play().catch(() => {}); };
+  const play = () => { ac(); cancelGap(); if (loopOn && canLoop() && (cur() < A - .05 || cur() >= B)) seek(A); a.play(); };
+  const pause = () => { cancelGap(); if (wl) { exitWl(false); } a.pause(); updateIcons(); };
+  const toggle = () => !playing() ? play() : pause();
   const cancelGap = () => { if (inGap) { clearTimeout(inGap); inGap = null; } };
   const wrap = () => {
     rounds++;
@@ -732,13 +776,21 @@ async function showPlayer(s) {
     syncDeck();
   };
   // Loop-Bedienung wie am DJ-Pult
-  const loopIn = () => { A = a.currentTime; if (B != null && B <= A + .1) { B = null; loopOn = false; } renderDeck(); };
-  const loopOut = () => { if (A == null) return toast('Erst IN setzen'); if (a.currentTime <= A + .1) return toast('OUT muss nach IN liegen'); B = a.currentTime; loopOn = true; rounds = 0; seek(A); if (a.paused) play(); renderDeck(); };
-  const reloop = () => { if (!canLoop()) return toast('Erst IN und OUT setzen'); loopOn = !loopOn; rounds = 0; if (loopOn && (a.currentTime < A || a.currentTime >= B)) seek(A); renderDeck(); };
-  const autoLoop = n => { const b = beat(), len = b ? n * b : n, st = b ? snap(a.currentTime) : a.currentTime; A = clamp(st, 0, Math.max(0, dur() - len)); B = Math.min(dur(), A + len); loopOn = true; rounds = 0; if (a.currentTime < A || a.currentTime >= B) seek(A); if (a.paused) play(); renderDeck(); };
-  const resize = f => { if (!canLoop()) return; const len = clamp((B - A) * f, .1, dur() - A); B = A + len; if (a.currentTime >= B) seek(A); renderDeck(); };
+  const loopIn = () => { A = qnt(cur()); if (B != null && B <= A + .1) { B = null; loopOn = false; } renderDeck(); };
+  const loopOut = () => { if (A == null) return toast('Erst IN setzen'); if (cur() <= A + .1) return toast('OUT muss nach IN liegen'); B = qnt(cur()); if (B <= A + .1 && hasGrid()) B = beatsFrom(A, 1); loopOn = true; rounds = 0; seek(A); if (!playing()) play(); renderDeck(); };
+  const reloop = () => { if (!canLoop()) return toast('Erst IN und OUT setzen'); loopOn = !loopOn; rounds = 0; if (loopOn && (cur() < A || cur() >= B)) seek(A); renderDeck(); };
+  const autoLoop = n => {
+    // am Raster: Start auf dem nächsten Beat, Ende n Beats später (folgt dem Raster, auch bei Tempowechseln)
+    const g = hasGrid(), st = g ? snap(cur()) : cur(), en = g ? beatsFrom(st, n) : st + n;
+    A = clamp(st, 0, Math.max(0, dur() - .2)); B = Math.min(dur(), en); loopOn = true; rounds = 0;
+    if (cur() < A || cur() >= B) seek(A); if (!playing()) play(); renderDeck();
+  };
+  const resize = f => {
+    if (!canLoop()) return; let nb = hasGrid() ? beatsFrom(A, beatsBetween(A, B) * f) : A + (B - A) * f;
+    B = clamp(nb, A + .1, dur()); if (cur() >= B) seek(A); renderDeck();
+  };
 
-  let beatMsg = "", ovCache = null;
+  let beatMsg = "", ovCache = null, lastPaint = 0;
   const analyse = async (mono, sr, my) => {
     beatMsg = 'Takt wird erkannt …'; renderDeck();
     try {
@@ -770,11 +822,12 @@ async function showPlayer(s) {
   };
   const tick = () => {
     if (gone) return;
-    const t = a.currentTime;
-    if (loopOn && canLoop() && !a.paused && !inGap && t >= B - .015) wrap();
-    const cur = $('#cur'); if (cur) cur.textContent = fmtTime(t);
+    const t = cur();
+    syncEngine(performance.now());
+    if (!wl && loopOn && canLoop() && !a.paused && !inGap && t >= B - .015) wrap();
+    const curEl = $('#cur'); if (curEl) curEl.textContent = fmtTime(t);
     const sk = $('#sk'); if (sk && document.activeElement !== sk) sk.value = t;
-    if (deck) { paintAll(); const tm = $('#dt', deck); if (tm) tm.textContent = ft(t); const rm = $('#dr', deck); if (rm) rm.textContent = '−' + ft(dur() - t); }
+    if (deck) { if (!lastPaint || performance.now() - lastPaint > 30) { paintAll(); lastPaint = performance.now(); } const tm = $('#dt', deck); if (tm) tm.textContent = ft(t); const rm = $('#dr', deck); if (rm) rm.textContent = '−' + ft(dur() - t); }
     raf = requestAnimationFrame(tick);
   };
 
@@ -782,7 +835,7 @@ async function showPlayer(s) {
   const canvasSize = cv => { const w = cv.clientWidth || 300, h = cv.clientHeight || 80, d = Math.min(2, window.devicePixelRatio || 1); if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); } const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; };
   const paintAll = () => { if (!deck) return; paintZoom(); paintOverview(); };
   const paintZoom = () => {
-    const cv = $('#wz', deck); if (!cv) return; const [g, w, h] = canvasSize(cv), t0 = a.currentTime, pps = w / zoom, left = t0 - zoom / 2, X = t => (t - left) * pps;
+    const cv = $('#wz', deck); if (!cv) return; const [g, w, h] = canvasSize(cv), t0 = cur(), pps = w / zoom, left = t0 - zoom / 2, X = t => (t - left) * pps;
     if (A != null) { const xa = X(A), xb = B != null ? X(B) : w + 5; g.fillStyle = 'rgba(255,159,10,.22)'; g.fillRect(xa, 0, xb - xa, h); }
     for (const { t, bar } of gridLines(left, left + zoom)) { const x = Math.round(X(t)) + .5; g.strokeStyle = bar ? 'rgba(255,255,255,.4)' : 'rgba(255,255,255,.16)'; g.lineWidth = bar ? 1.5 : 1; g.beginPath(); g.moveTo(x, bar ? 0 : h * .3); g.lineTo(x, bar ? h : h * .7); g.stroke(); }
     if (peaks) {
@@ -813,7 +866,7 @@ async function showPlayer(s) {
     if (A != null) { g.fillStyle = 'rgba(255,159,10,.3)'; g.fillRect(X(A), 0, (B != null ? X(B) : w) - X(A), h); }
     if (ovCache) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(ovCache.c, 0, 0); g.restore(); }
     md().cues.forEach((c, i) => { if (c != null) { g.fillStyle = CUE_COL[i]; g.fillRect(X(c) - 1, 0, 2, h); } });
-    g.fillStyle = '#fff'; g.fillRect(X(a.currentTime) - 1, 0, 2, h);
+    g.fillStyle = '#fff'; g.fillRect(X(cur()) - 1, 0, 2, h);
   };
 
   // ---------- Kompakter Player ----------
@@ -822,21 +875,21 @@ async function showPlayer(s) {
     const rates = [...new Set([...RATES, rate])].sort((x, y) => x - y);
     p.innerHTML = `<div class="in">
       <div class="row" style="gap:6px;flex-wrap:nowrap">
-        <button class="btn icon pri" id="pp" aria-label="Abspielen">${a.paused ? I.play : I.pause}</button>${nm}
+        <button class="btn icon pri" id="pp" aria-label="Abspielen">${!playing() ? I.play : I.pause}</button>${nm}
         <button class="btn sm${loopOn ? ' on' : ''}" id="lo" title="Looper öffnen" aria-label="Looper öffnen">${I.loop}</button>
         <select class="inp" id="rt" style="min-height:34px;width:76px;padding:4px" aria-label="Tempo">${rates.map(r => `<option value="${r}"${r === rate ? ' selected' : ''}>${Math.round(r * 100)} %</option>`).join('')}</select>
       </div>
-      <div class="row" style="gap:6px;flex-wrap:nowrap;margin-top:4px"><span class="tm num" id="cur">${fmtTime(a.currentTime)}</span><input type="range" id="sk" min="0" max="${dur()}" step="0.1" value="${a.currentTime}" class="grow"><span class="tm num" id="dur">${fmtTime(dur())}</span></div>
+      <div class="row" style="gap:6px;flex-wrap:nowrap;margin-top:4px"><span class="tm num" id="cur">${fmtTime(cur())}</span><input type="range" id="sk" min="0" max="${dur()}" step="0.1" value="${cur()}" class="grow"><span class="tm num" id="dur">${fmtTime(dur())}</span></div>
     </div>`;
     $('#pp').onclick = toggle;
     if ($('#tsel')) $('#tsel').onchange = e => { idx = +e.target.value; load(); };
     $('#lo').onclick = openDeck;
     $('#rt').onchange = e => { train = false; setRate(+e.target.value); };
-    $('#sk').oninput = e => { a.currentTime = +e.target.value; };
+    $('#sk').oninput = e => { seek(+e.target.value); };
   };
 
   // ---------- Deck ----------
-  const openDeck = () => { if (deck) return; deck = document.createElement('div'); deck.className = 'deck'; document.body.appendChild(deck); document.body.classList.add('deck-open'); renderDeck(); };
+  const openDeck = () => { if (deck) return; ensureBuf(); deck = document.createElement('div'); deck.className = 'deck'; document.body.appendChild(deck); document.body.classList.add('deck-open'); renderDeck(); };
   const closeDeck = () => { if (deck) { deck.remove(); deck = null; } document.body.classList.remove('deck-open'); draw(); };
   const loopInfo = () => {
     const b = beat(); if (!canLoop()) return 'kein Loop'; const len = B - A;
@@ -846,7 +899,7 @@ async function showPlayer(s) {
     if (!deck) return;
     const set = (sel, fn) => { const e = $(sel, deck); if (e) fn(e); };
     set('#r1', e => e.textContent = (rate * 100).toFixed(0) + ' %'); set('#rg', e => e.value = rate);
-    set('.dk-li', e => { e.textContent = loopInfo(); e.classList.toggle('hot', loopOn); }); set('#pl', e => e.innerHTML = a.paused ? I.play : I.pause);
+    set('.dk-li', e => { e.textContent = loopInfo(); e.classList.toggle('hot', loopOn); }); set('#pl', e => e.innerHTML = !playing() ? I.play : I.pause);
   };
   const gridSheet = () => {
     const m = md(), sel = settings.get().nnModel || 'final0', have = !!nnHave[sel], busy = nnBusy;
@@ -856,7 +909,7 @@ async function showPlayer(s) {
       <div class="sh-r s5"><button class="dk-b" data-bpm="-1">−1</button><button class="dk-b" data-bpm="-0.1">−0,1</button><span class="sh-v num">${hasGrid() ? m.bpm.toFixed(2) : '–'}<small>BPM</small></span><button class="dk-b" data-bpm="0.1">+0,1</button><button class="dk-b" data-bpm="1">+1</button></div>
       <div class="sh-r s5"><button class="dk-b" id="gh">÷2</button><button class="dk-b" id="gd">×2</button><button class="dk-b" id="tap2">TAP</button><button class="dk-b" id="gb" title="Nächste Rasterlinie auf die aktuelle Stelle ziehen">Beat hier</button><button class="dk-b" id="g1" title="Nächsten Beat zur Eins machen">Eins hier</button></div>
       <div class="sh-r s5"><button class="dk-b" data-sh="-50">−50 ms</button><button class="dk-b" data-sh="-10">−10</button><button class="dk-b ${gridDrag ? 'lit' : ''}" id="gdrag" title="In der Wellenform ziehen verschiebt das Raster">Ziehen</button><button class="dk-b" data-sh="10">+10</button><button class="dk-b" data-sh="50">+50 ms</button></div>
-      <div class="sh-r s2"><button class="dk-b" id="gcl">Klassisch erkennen</button><button class="dk-b" id="gdel">Raster löschen</button></div>
+      <div class="sh-r s3"><button class="dk-b" id="gcl">Klassisch erkennen</button><button class="dk-b" id="gdel">Raster löschen</button><button class="dk-b ${quantOn() ? 'lit' : ''}" id="gq" title="IN, OUT, Auto-Loop und Marken rasten am Raster ein">Einrasten</button></div>
       <div class="sh-t">Neuronales Netz „Beat This!“ <small>optional, genauer, auch bei Tempowechseln</small></div>
       <div class="sh-r nn"><select class="inp" id="nnm" ${busy ? 'disabled' : ''}>${Object.entries(MODELS).map(([k, v]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${v.label} · ${mb(v.bytes)}</option>`).join('')}</select>
         ${busy ? '<button class="dk-b" id="nnc">Abbrechen</button>' : have ? '<button class="dk-b lit" id="nnr">Erkennen</button><button class="dk-b" id="nnd">Löschen</button>' : `<button class="dk-b lit" id="nnl">Laden</button>`}</div>
@@ -873,10 +926,10 @@ async function showPlayer(s) {
         <span class="dk-zm"><button class="dk-b s" id="zo" aria-label="Verkleinern">−</button><span>Zoom</span><button class="dk-b s" id="zi" aria-label="Vergrößern">+</button></span><button class="dk-b s" id="dx" aria-label="Schließen">✕</button></div>
       <canvas id="wz" class="wz" aria-label="Wellenform, ziehen zum Spulen, Loop-Marken ziehen zum Verschieben"></canvas>
       <canvas id="wo" class="wo" aria-label="Übersicht, tippen zum Springen"></canvas>
-      <div class="dk-tm"><span class="num" id="dt">${ft(a.currentTime)}</span><span class="num dk-li${loopOn ? ' hot' : ''}">${loopInfo()}</span><span class="num" id="dr">−${ft(dur() - a.currentTime)}</span></div>
+      <div class="dk-tm"><span class="num" id="dt">${ft(cur())}</span><span class="num dk-li${loopOn ? ' hot' : ''}">${loopInfo()}</span><span class="num" id="dr">−${ft(dur() - cur())}</span></div>
       <div class="dk-r dk-tr">
         <button class="dk-b" id="cue" aria-label="Zum Loop-Start oder Anfang">⏮</button>
-        <button class="dk-b play" id="pl" aria-label="Abspielen oder Pause">${a.paused ? I.play : I.pause}</button>
+        <button class="dk-b play" id="pl" aria-label="Abspielen oder Pause">${!playing() ? I.play : I.pause}</button>
         <button class="dk-b" id="bk5" aria-label="5 Sekunden zurück">−5 s</button><button class="dk-b" id="fw5" aria-label="5 Sekunden vor">+5 s</button>
       </div>
       <div class="dk-r c5"><i>Loop</i>
@@ -897,7 +950,7 @@ async function showPlayer(s) {
     const q = sel => $(sel, deck);
     q('#dx').onclick = closeDeck; if (q('#dsel')) q('#dsel').onchange = e => { idx = +e.target.value; load(); renderDeck(); };
     q('#pl').onclick = () => { toggle(); syncDeck(); }; q('#cue').onclick = () => seek(loopOn && canLoop() ? A : 0);
-    q('#bk5').onclick = () => seek(a.currentTime - 5); q('#fw5').onclick = () => seek(a.currentTime + 5);
+    q('#bk5').onclick = () => seek(cur() - 5); q('#fw5').onclick = () => seek(cur() + 5);
     q('#zi').onclick = () => { zoom = Math.max(2, zoom / 1.6); }; q('#zo').onclick = () => { zoom = Math.min(40, zoom * 1.6); };
     q('#in').onclick = loopIn; q('#out').onclick = loopOut; q('#rl').onclick = reloop; q('#hf').onclick = () => resize(.5); q('#dbl').onclick = () => resize(2);
     deck.querySelectorAll('[data-al]').forEach(x => x.onclick = () => autoLoop(+x.dataset.al));
@@ -909,29 +962,30 @@ async function showPlayer(s) {
     const tapBpm = () => {
       const n = performance.now(); if (taps.length && n - taps[taps.length - 1] > 2000) taps = []; taps.push(n);
       if (taps.length < 2) return toast('Weiter im Takt tippen');
-      const iv = (taps[taps.length - 1] - taps[0]) / (taps.length - 1), had = hasGrid(); fitConst(); const t = a.currentTime;
+      const iv = (taps[taps.length - 1] - taps[0]) / (taps.length - 1), had = hasGrid(); fitConst(); const t = cur();
       md().bpm = Math.round(60000 / iv * 10) / 10; md().auto = false; if (!had) md().off = t; saveGrid();
     };
     q('#tap').onclick = tapBpm;
     q('#grid').onclick = () => { if (!hasGrid()) return toast('Erst BPM tippen (TAP) oder erkennen'); gridOne(); };
     const gridOne = () => {
-      const t = a.currentTime, m = md(), sn = snap(t);
+      const t = cur(), m = md(), sn = snap(t);
       if (dyn()) { const bs = m.beats, i0 = bs.findIndex(x => x === sn); m.downs = bs.filter((_, i) => ((i - i0) % 4 + 4) % 4 === 0).map(r3); } else m.off = sn;
       toast('Taktanfang gesetzt (4/4)'); saveGrid();
     };
     q('#gedit').onclick = () => { gridOpen = !gridOpen; renderDeck(); };
     if (gridOpen) {
       q('#gx').onclick = () => { gridOpen = false; gridDrag = false; renderDeck(); };
-      deck.querySelectorAll('[data-bpm]').forEach(x => x.onclick = () => { const m = md(); if (!hasGrid()) { m.bpm = 120; m.off = a.currentTime; } fitConst(); setBpmKeep(m.bpm + +x.dataset.bpm); saveGrid(); });
+      deck.querySelectorAll('[data-bpm]').forEach(x => x.onclick = () => { const m = md(); if (!hasGrid()) { m.bpm = 120; m.off = cur(); } fitConst(); setBpmKeep(m.bpm + +x.dataset.bpm); saveGrid(); });
       deck.querySelectorAll('[data-sh]').forEach(x => x.onclick = () => { if (!gridEdit()) return; shiftGrid(+x.dataset.sh / 1000); md().auto = md().auto === 'Netz' ? 'Netz, bearbeitet' : md().auto; saveGrid(); });
       q('#gh').onclick = () => { if (!gridEdit()) return; fitConst(); setBpmKeep(md().bpm / 2); saveGrid(); };
       q('#gd').onclick = () => { if (!gridEdit()) return; fitConst(); setBpmKeep(md().bpm * 2); saveGrid(); };
       q('#tap2').onclick = tapBpm;
-      q('#gb').onclick = () => { if (!gridEdit()) return; shiftGrid(a.currentTime - snap(a.currentTime)); saveGrid(); };
+      q('#gb').onclick = () => { if (!gridEdit()) return; shiftGrid(cur() - snap(cur())); saveGrid(); };
       q('#g1').onclick = () => { if (!gridEdit()) return; gridOne(); };
       q('#gdrag').onclick = () => { gridDrag = !gridDrag; renderDeck(); if (gridDrag) toast('In der Wellenform ziehen verschiebt das Raster'); };
       q('#gcl').onclick = async () => { if (nnBusy) return; const m = md(); delete m.beats; delete m.downs; m.bpm = 0; m.off = 0; m.auto = false; try { const d = await decodeTrack(tracks[idx].blob); await analyse(d.mono, d.sr, idx); } catch { beatMsg = 'Takt nicht erkannt'; renderDeck(); } };
       q('#gdel').onclick = () => { const m = md(); delete m.beats; delete m.downs; m.bpm = 0; m.off = 0; m.auto = false; beatMsg = ''; saveGrid(); };
+      q('#gq').onclick = () => { settings.set({ quant: !quantOn() }); S = settings.get(); renderDeck(); };
       q('#nnm').onchange = e => { settings.set({ nnModel: e.target.value }); S = settings.get(); renderDeck(); };
       if (q('#nnl')) q('#nnl').onclick = () => dlNn(q('#nnm').value);
       if (q('#nnr')) q('#nnr').onclick = () => runNn(q('#nnm').value);
@@ -943,29 +997,29 @@ async function showPlayer(s) {
       const i = +x.dataset.cue; let t = null, long = false;
       x.onpointerdown = () => { long = false; t = setTimeout(() => { long = true; if (md().cues[i] != null) { md().cues[i] = null; saveDeck(); renderDeck(); } }, 600); };
       x.onpointerup = x.onpointerleave = x.onpointercancel = () => clearTimeout(t);
-      x.onclick = () => { if (long) return; if (md().cues[i] == null) { md().cues[i] = a.currentTime; saveDeck(); renderDeck(); } else { seek(md().cues[i]); if (a.paused) play(); } };
+      x.onclick = () => { if (long) return; if (md().cues[i] == null) { md().cues[i] = cur(); saveDeck(); renderDeck(); } else { seek(md().cues[i]); if (!playing()) play(); } };
     });
     q('#sv').onclick = async () => {
       if (!canLoop()) return toast('Erst IN und OUT setzen');
       const name = (prompt('Name für diesen Loop', `Loop ${ml.length + 1}`) || '').trim(); if (!name) return;
       loops.push({ id: uid(), name, a: A, b: B, file: tracks[idx].id }); await saveDeck(); renderDeck(); toast('Loop gespeichert');
     };
-    deck.querySelectorAll('[data-l]').forEach(x => x.onclick = () => { const l = loops.find(y => y.id === x.dataset.l); if (!l) return; A = l.a; B = l.b; loopOn = true; rounds = 0; seek(A); if (a.paused) play(); renderDeck(); });
+    deck.querySelectorAll('[data-l]').forEach(x => x.onclick = () => { const l = loops.find(y => y.id === x.dataset.l); if (!l) return; A = l.a; B = l.b; loopOn = true; rounds = 0; seek(A); if (!playing()) play(); renderDeck(); });
     deck.querySelectorAll('[data-x]').forEach(x => x.onclick = async () => { const l = loops.find(y => y.id === x.dataset.x); if (!l || !confirm(`Loop „${l.name}“ löschen?`)) return; loops = loops.filter(y => y !== l); await saveDeck(); renderDeck(); });
     // Zoom-Wellenform: ziehen = spulen, Loop-Marken nahe am Finger = verschieben
     const wz = q('#wz'); let drag = null;
-    const pps = () => wz.getBoundingClientRect().width / zoom, tAt = e => a.currentTime + (e.clientX - wz.getBoundingClientRect().left - wz.getBoundingClientRect().width / 2) / pps();
+    const pps = () => wz.getBoundingClientRect().width / zoom, tAt = e => cur() + (e.clientX - wz.getBoundingClientRect().left - wz.getBoundingClientRect().width / 2) / pps();
     wz.style.touchAction = 'none'; wz.classList.toggle('grid-drag', gridDrag);
     wz.onpointerdown = e => {
       wz.setPointerCapture(e.pointerId); const t = tAt(e), near = x => x != null && Math.abs(x - t) * pps() < 18;
       if (gridDrag) { const m = md(); drag = { k: 'grid', x: e.clientX, snap: JSON.stringify({ off: m.off, beats: m.beats, downs: m.downs }) }; return; }
-      drag = near(A) && (!near(B) || Math.abs(A - t) <= Math.abs(B - t)) ? { k: 'A' } : near(B) ? { k: 'B' } : { k: 'scrub', x: e.clientX, t0: a.currentTime, was: !a.paused };
+      drag = near(A) && (!near(B) || Math.abs(A - t) <= Math.abs(B - t)) ? { k: 'A' } : near(B) ? { k: 'B' } : { k: 'scrub', x: e.clientX, t0: cur(), was: playing() };
     };
     wz.onpointermove = e => {
       if (!drag) return;
       if (drag.k === 'grid') { const m = md(), o = JSON.parse(drag.snap); Object.assign(m, { off: o.off, beats: o.beats, downs: o.downs }); if (!o.beats) { delete m.beats; delete m.downs; } shiftGrid((e.clientX - drag.x) / pps()); }
       else if (drag.k === 'scrub') seek(drag.t0 - (e.clientX - drag.x) / pps());
-      else if (drag.k === 'A') A = clamp(Math.min(snap(tAt(e)), B != null ? B - .1 : 1e9), 0, dur()); else B = clamp(Math.max(snap(tAt(e)), A + .1), 0, dur());
+      else if (drag.k === 'A') A = clamp(Math.min(qnt(tAt(e)), B != null ? B - .1 : 1e9), 0, dur()); else B = clamp(Math.max(qnt(tAt(e)), A + .1), 0, dur());
     };
     wz.onpointerup = wz.onpointercancel = () => { const k = drag && drag.k; drag = null; if (k === 'grid') { md().auto = md().auto === 'Netz' ? 'Netz, bearbeitet' : md().auto; saveDeck(); renderDeck(); } else if (k === 'A' || k === 'B') renderDeck(); };
     const wo = q('#wo'); const seekO = e => { const r = wo.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * dur()); }; let od = false;
@@ -974,10 +1028,10 @@ async function showPlayer(s) {
   };
 
   a.addEventListener('loadedmetadata', () => { const sk = $('#sk'); if (sk) sk.max = dur(); $('#dur') && ($('#dur').textContent = fmtTime(dur())); });
-  a.addEventListener('play', () => { $('#pp') && ($('#pp').innerHTML = I.pause); syncDeck(); keepAwake(true); });
-  a.addEventListener('pause', () => { $('#pp') && ($('#pp').innerHTML = I.play); syncDeck(); });
+  a.addEventListener('play', () => { updateIcons(); keepAwake(true); });
+  a.addEventListener('pause', () => updateIcons());
   a.addEventListener('ended', () => { if (loopOn && canLoop()) { wrap(); if (!inGap) a.play(); } });
-  playerStop = () => { gone = true; cancelAnimationFrame(raf); cancelGap(); };
+  playerStop = () => { gone = true; cancelAnimationFrame(raf); cancelGap(); if (wl) { try { wl.src.stop(); } catch {} wl = null; } fullBuf = null; bufP = null; };
   playerPause = () => pause();
   load(); raf = requestAnimationFrame(tick);
 }
