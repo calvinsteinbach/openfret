@@ -62,7 +62,7 @@ now. Free for personal and noncommercial use, see [License](#lizenz).
 
 | Ordner | Inhalt |
 |---|---|
-| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `pitch.js` (Tonerkennung für das Einzel-Stimmgerät), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
+| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `pitch.js` (Tonerkennung für das Einzel-Stimmgerät), `guitar.js` (Klang gezupfter Saiten), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
 | `data/chords-db/` | Akkorddaten von chords-db (MIT) |
 | `public/pdf.min.js`, `pdf.worker.min.js` | pdf.js von Mozilla (Apache 2.0), zeigt PDFs mit allen Seiten an. Wird erst beim ersten PDF geladen |
 | `public/ort/` | ONNX Runtime Web 1.23.2 (MIT, Microsoft), führt das Beat-Netz im Browser aus. Wird erst geladen, wenn du das Netz benutzt |

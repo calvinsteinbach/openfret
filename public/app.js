@@ -2,7 +2,7 @@
 'use strict';
 import * as M from './music.js';
 import { chordSvg, chordMidis } from './diagram.js';
-import { strum, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js';
+import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js';
 import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js';
 import { PD_SONGS } from './songs.js';
 import { detectBeats } from './beats.js';
@@ -643,12 +643,13 @@ function chordSheet(tok, label, inst) {
     const draw = () => {
       if (!hit) { $('#cs', el).innerHTML = '<p class="empty">Für diesen Akkord habe ich kein Griffbild.</p>'; return; }
       const p = hit.positions[i];
+      warm(chordMidis(p, chordDb[inst].tuning), inst === 'ukulele' ? 'nylon' : 'steel'); // Töne im Hintergrund vorberechnen
       $('#cs', el).innerHTML = `<div style="padding:10px 0">${chordSvg(p, chordDb[inst].strings, { lefty: S.lefty, size: 1.5 })}</div>
         <div class="row"><button class="btn" id="pv" ${i ? '' : 'disabled'}>‹</button><div class="grow" style="text-align:center" class="mut">Griff ${i + 1} von ${hit.positions.length}</div><button class="btn" id="nx" ${i < hit.positions.length - 1 ? '' : 'disabled'}>›</button></div>
         <button class="btn pri" id="pl" style="width:100%;margin-top:10px">${I.sound} Anhören</button>`;
       $('#pv', el).onclick = () => { i--; draw(); };
       $('#nx', el).onclick = () => { i++; draw(); };
-      $('#pl', el).onclick = () => strum(chordMidis(p, chordDb[inst].tuning));
+      $('#pl', el).onclick = () => strum(chordMidis(p, chordDb[inst].tuning), { kind: inst === 'ukulele' ? 'nylon' : 'steel' });
     };
     draw();
   });
@@ -1215,6 +1216,7 @@ async function viewChords() {
     const pos = d.chords[`${cs.root}|${cs.suf}`] || [];
     const notes = pos[0] ? [...new Set(chordMidis(pos[0], d.tuning).map(m => M.noteName(m % 12, { flat: [3, 10, 8, 1, 5].includes(cs.root), german: S.german })))].join(' · ') : '';
     $('#nt').textContent = notes ? 'Töne: ' + notes : '';
+    if (pos[0]) warm(chordMidis(pos[0], d.tuning), cs.inst === 'ukulele' ? 'nylon' : 'steel'); // Standard-Griff im Hintergrund vorberechnen
     $('#pos').innerHTML = pos.length ? pos.map((p, i) => `<div class="pos" data-p="${i}">${chordSvg(p, d.strings, { lefty: S.lefty, size: 1.15 })}<div class="n">${i === 0 ? 'Standard' : `Variante ${i + 1}`}${p[2] > 1 ? ` · ${p[2]}. Bund` : ''} · antippen zum Hören</div></div>`).join('') : '<p class="empty">Für dieses Instrument gibt es diesen Akkord nicht.</p>';
   };
   draw();
@@ -1223,7 +1225,7 @@ async function viewChords() {
     const r = e.target.closest('[data-r]'), sf = e.target.closest('[data-s]'), p = e.target.closest('[data-p]');
     if (r) { cs.root = +r.dataset.r; draw(); }
     if (sf) { cs.suf = sf.dataset.s; draw(); }
-    if (p) { const d = chordDb[cs.inst]; strum(chordMidis(d.chords[`${cs.root}|${cs.suf}`][+p.dataset.p], d.tuning)); }
+    if (p) { const d = chordDb[cs.inst]; strum(chordMidis(d.chords[`${cs.root}|${cs.suf}`][+p.dataset.p], d.tuning), { kind: cs.inst === 'ukulele' ? 'nylon' : 'steel' }); }
   };
   $('#cq').oninput = e => {
     const v = e.target.value.trim(); if (!v) return;

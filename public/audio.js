@@ -2,6 +2,7 @@
 'use strict';
 import { midiToFreq, freqToMidi } from './music.js';
 import { analyzePitch } from './pitch.js';
+import { renderPluck } from './guitar.js';
 
 let ctx = null;
 // iOS: Audio-Sitzung passend setzen. "playback" hört man auch bei stummem Klingelschalter, erlaubt aber kein Mikrofon;
@@ -13,42 +14,60 @@ export function ac() {
   return ctx;
 }
 
-// Gezupfte Saite als AudioBuffer (einmal je Ton berechnet).
+// Gezupfte Saite als AudioBuffer (einmal je Ton und Klangart berechnet, siehe guitar.js).
 const cache = new Map();
-function pluckBuffer(midi) {
-  const c = ac(), key = midi;
+function pluckBuffer(midi, kind = 'steel') {
+  const c = ac(), key = kind + ':' + midi;
   if (cache.has(key)) return cache.get(key);
-  const sr = c.sampleRate, f = midiToFreq(midi), dur = 2.2, n = Math.floor(sr * dur);
-  const buf = c.createBuffer(1, n, sr), d = buf.getChannelData(0);
-  const period = Math.max(2, Math.round(sr / f)), ring = new Float32Array(period);
-  for (let i = 0; i < period; i++) ring[i] = Math.random() * 2 - 1;
-  // leicht gefiltertes Rauschen für einen weicheren Anschlag
-  for (let i = 1; i < period; i++) ring[i] = (ring[i] + ring[i - 1]) / 2;
-  const decay = 0.996 - Math.min(0.006, f / 200000);
-  let p = 0;
-  for (let i = 0; i < n; i++) {
-    const nx = (p + 1) % period;
-    const v = ring[p];
-    d[i] = v;
-    ring[p] = decay * 0.5 * (v + ring[nx]);
-    p = nx;
-  }
-  cache.set(key, buf);
+  const data = renderPluck(44100, midi, kind, 0.8, midi), buf = c.createBuffer(1, data.length, 44100);
+  buf.copyToChannel(data, 0); cache.set(key, buf);
   return buf;
 }
+// Töne im Hintergrund vorberechnen, damit der erste Anschlag ohne Verzögerung kommt
+export function warm(midis, kind = 'steel') {
+  const todo = [...new Set(midis)].filter(m => !cache.has(kind + ':' + m));
+  const step = () => { const m = todo.shift(); if (m == null) return; try { pluckBuffer(m, kind); } catch {} setTimeout(step, 0); };
+  setTimeout(step, 0);
+}
+// Ausgang: leichter Raum und ein Begrenzer, damit sechs Saiten zusammen nicht übersteuern
+let bus = null;
+function getBus() {
+  const c = ac(); if (bus && bus.ctx === c) return bus;
+  const input = c.createGain(), dry = c.createGain(), wet = c.createGain(), comp = c.createDynamicsCompressor(), conv = c.createConvolver();
+  dry.gain.value = 0.86; wet.gain.value = 0.2;
+  comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+  // Raumimpuls: kurzes, dunkles, abklingendes Rauschen (ca. 0,45 s)
+  const sr = c.sampleRate, n = Math.floor(sr * 0.45), ir = c.createBuffer(2, n, sr);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let k = 0; k < n; k++) { lp = 0.72 * lp + 0.28 * (Math.random() * 2 - 1); d[k] = lp * Math.exp(-k / (sr * 0.11)) * (k < 90 ? k / 90 : 1); } }
+  conv.buffer = ir;
+  input.connect(dry).connect(comp); input.connect(conv).connect(wet).connect(comp); comp.connect(c.destination);
+  bus = { ctx: c, input };
+  return bus;
+}
 
-export function pluck(midi, when = 0, gain = 0.5) {
-  const c = ac(), src = c.createBufferSource(), g = c.createGain();
-  src.buffer = pluckBuffer(midi);
+// Eine Saite anzupfen. opts: kind ('steel' oder 'nylon'), pan (-1 bis 1), detune (Cent)
+export function pluck(midi, when = 0, gain = 0.5, opts = {}) {
+  const c = ac(), src = c.createBufferSource(), g = c.createGain(), out = getBus().input;
+  src.buffer = pluckBuffer(midi, opts.kind || 'steel');
+  if (opts.detune) src.detune.value = opts.detune;
   g.gain.value = gain;
-  src.connect(g).connect(c.destination);
+  if (c.createStereoPanner && opts.pan) { const p = c.createStereoPanner(); p.pan.value = opts.pan; src.connect(g).connect(p).connect(out); }
+  else src.connect(g).connect(out);
   src.start(c.currentTime + when);
   return src;
 }
 
-// Akkord anschlagen: Saiten von tief nach hoch, leicht versetzt.
-export function strum(midis, spread = 0.035) {
-  midis.forEach((m, i) => pluck(m, i * spread, 0.32));
+// Akkord anschlagen: wie ein Anschlag mit der Hand. Abwärts von tief nach hoch (oder aufwärts), mit kleinen Unregelmäßigkeiten
+// in Abstand, Lautstärke und Stimmung und leichter Verteilung im Stereobild.
+export function strum(midis, spread = 0.03, opts = {}) {
+  if (spread && typeof spread === 'object') { opts = spread; spread = opts.spread ?? 0.03; }
+  const kind = opts.kind || 'steel', up = opts.dir === 'up', order = up ? [...midis].reverse() : [...midis], n = order.length, rnd = () => Math.random() * 2 - 1;
+  let t = 0;
+  order.forEach((m, i) => {
+    const pos = i / Math.max(1, n - 1), vel = (up ? 0.78 + 0.22 * pos : 1 - 0.22 * pos) * (1 + rnd() * 0.08);
+    pluck(m, t + Math.max(0, rnd() * 0.004), 0.34 * vel, { kind, pan: (up ? 1 - pos : pos) * 0.6 - 0.3, detune: rnd() * 2.5 });
+    t += spread * (1 + rnd() * 0.25);
+  });
 }
 
 // Dauerton für Referenz (Stimmgerät), gezupft wiederholt.
