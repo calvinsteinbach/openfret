@@ -7,7 +7,7 @@ import { songs as songDb, files as fileDb, settings, uid, persist, usage, export
 import { PD_SONGS } from './songs.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.10';
+const APP_VERSION = '1.0.11';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -172,6 +172,41 @@ async function importFiles(list) {
   }
   persist();
   return { nSongs, nTracks, skipped };
+}
+
+// ---------- PDF-Anzeige (pdf.js, wird erst beim ersten PDF geladen) ----------
+let pdfjsP = null;
+function loadPdfjs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  return pdfjsP || (pdfjsP = new Promise((ok, no) => {
+    const sc = document.createElement('script'); sc.src = './pdf.min.js';
+    sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = './pdf.worker.min.js'; ok(window.pdfjsLib); };
+    sc.onerror = () => { pdfjsP = null; no(new Error('pdf.js fehlt')); }; document.head.appendChild(sc);
+  }));
+}
+// Alle Seiten untereinander (ein iframe zeigt auf dem iPhone nur Seite 1). Gezeichnet wird erst beim Hinscrollen.
+async function renderPdf(blob, box, isGone) {
+  const lib = await loadPdfjs();
+  const doc = await lib.getDocument({ data: await blob.arrayBuffer() }).promise;
+  if (isGone()) return;
+  box.innerHTML = '';
+  const width = () => Math.max(260, box.clientWidth || 360), dpr = Math.min(2.5, window.devicePixelRatio || 1);
+  const draw = async (page, cv) => {
+    const v0 = page.getViewport({ scale: 1 }), sc = width() / v0.width, v = page.getViewport({ scale: sc * dpr });
+    cv.width = Math.floor(v.width); cv.height = Math.floor(v.height);
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: v }).promise;
+  };
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting || e.target._done) return; e.target._done = true; io.unobserve(e.target);
+    doc.getPage(e.target._n).then(pg => isGone() || draw(pg, e.target)).catch(() => {});
+  }), { rootMargin: '600px 0px' }) : null;
+  for (let n = 1; n <= doc.numPages; n++) {
+    const pg = await doc.getPage(n); if (isGone()) return;
+    const v0 = pg.getViewport({ scale: 1 }), cv = document.createElement('canvas');
+    cv.className = 'pdfpg'; cv.style.aspectRatio = `${v0.width} / ${v0.height}`; cv.setAttribute('aria-label', `Seite ${n} von ${doc.numPages}`);
+    cv._n = n; box.appendChild(cv);
+    if (io) io.observe(cv); else await draw(pg, cv);
+  }
 }
 
 // ---------- Router ----------
@@ -373,9 +408,12 @@ async function viewSong(id) {
     else {
       const url = URL.createObjectURL(f.blob);
       main.innerHTML = s.kind === 'pdf'
-        ? `<div class="row" style="margin:12px 0"><a class="btn sm" href="${url}" target="_blank" rel="noopener">PDF groß öffnen</a><span class="mut small">${esc(f.name)}</span></div><iframe class="pdf" src="${url}#view=FitH" title="${esc(s.title)}"></iframe>`
+        ? `<div class="row" style="margin:12px 0"><a class="btn sm" href="${url}" target="_blank" rel="noopener">PDF groß öffnen</a><span class="mut small">${esc(f.name)}</span></div><div class="pdfpages" id="pdfp"><p class="mut small">Lade Seiten …</p></div>`
         : `<img class="imgdoc" src="${url}" alt="${esc(s.title)}">`;
-      cleanup = () => URL.revokeObjectURL(url);
+      let gone = false; cleanup = () => { gone = true; URL.revokeObjectURL(url); };
+      if (s.kind === 'pdf') renderPdf(f.blob, $('#pdfp'), () => gone).catch(() => {
+        if (!gone && $('#pdfp')) $('#pdfp').innerHTML = `<iframe class="pdf" src="${url}#view=FitH" title="${esc(s.title)}"></iframe>`;
+      });
     }
     await showPlayer(s);
     return;
@@ -525,6 +563,7 @@ function songMenu(s) {
   sheet(`<div class="row"><h3 class="grow" style="color:var(--ink);font-size:20px">${esc(s.title)}</h3><button class="btn ghost sm" data-close>Schließen</button></div>
     <ul class="list" style="margin-top:8px">
       <li><a class="item" id="m-tr">Backing Track hinzufügen</a></li>
+      ${s.builtin ? '' : '<li><a class="item" id="m-sw">Titel und Interpret tauschen</a></li>'}
       ${s.kind === 'chordpro' ? '<li><a class="item" id="m-ex">Als ChordPro-Datei sichern</a></li><li><a class="item" id="m-pr">Drucken</a></li>' : ''}
       ${s.builtin && s.updatedAt ? '<li><a class="item" id="m-rs">Auf Original zurücksetzen</a></li>' : ''}
       <li><a class="item" id="m-del" style="color:var(--bad)">${s.builtin ? 'Startsong ausblenden' : 'Song löschen'}</a></li>
@@ -535,6 +574,7 @@ function songMenu(s) {
       for (const f of fl) { const id = uid(); await fileDb.put({ id, name: f.name, type: f.type || 'audio/mpeg', size: f.size, blob: f }); ids.push(id); }
       const cur = await getSong(s.id); cur.tracks = [...(cur.tracks || []), ...ids]; await saveSong(cur); close(); persist(); route();
     };
+    if ($('#m-sw', el)) $('#m-sw', el).onclick = async () => { const cur = await getSong(s.id); [cur.title, cur.artist] = [cur.artist || '', cur.title || '']; await saveSong(cur); close(); persist(); route(); };
     if ($('#m-ex', el)) $('#m-ex', el).onclick = () => { download(new Blob([s.text], { type: 'text/plain' }), (s.title || 'song').replace(/[\\/:*?"<>|]/g, '_') + '.cho'); close(); };
     if ($('#m-pr', el)) $('#m-pr', el).onclick = () => { close(); setTimeout(() => window.print(), 100); };
     if ($('#m-rs', el)) $('#m-rs', el).onclick = async () => { const o = await songDb.get(s.id); for (const t of o?.tracks || []) await fileDb.del(t); await songDb.del(s.id); close(); route(); };

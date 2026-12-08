@@ -238,3 +238,5 @@ input[type=range]{accent-color:var(--btn);height:28px}
 .about small{font-size:12px;line-height:16px;color:var(--ter);margin:0}
 .about small span{font-size:inherit;color:inherit}
 @media print{.top,.tabs,.tools,.player,.strip{display:none!important}body{padding:0;background:#fff;color:#000}.song{padding:0}}
+
+.pdfpages{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}.pdfpg{width:100%;height:auto;background:#fff;border-radius:var(--r-ctl);display:block}
