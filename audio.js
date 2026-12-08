@@ -1,8 +1,8 @@
 // Klang: Akkorde anspielen (gezupfte Saite, Karplus-Strong), Referenztöne, Metronom, Stimmgerät.
 'use strict';
-import { midiToFreq, freqToMidi } from './music.js';
-import { analyzePitch } from './pitch.js';
-import { renderPluck } from './guitar.js';
+import { midiToFreq, freqToMidi } from './music.js?v=48';
+import { analyzePitch } from './pitch.js?v=48';
+import { renderPluck } from './guitar.js?v=48';
 
 let ctx = null;
 // iOS: Audio-Sitzung passend setzen. "playback" hört man auch bei stummem Klingelschalter, erlaubt aber kein Mikrofon;
