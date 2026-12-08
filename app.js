@@ -1,15 +1,15 @@
 // OpenFret: Songbuch, Tabs, Akkorde, Stimmgerät und Metronom. Alles bleibt auf dem Gerät.
 'use strict';
-import * as M from './music.js?v=65';
-import { chordSvg, chordMidis } from './diagram.js?v=65';
-import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=65';
-import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=65';
-import { PD_SONGS } from './songs.js?v=65';
-import { detectBeats } from './beats.js?v=65';
-import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=65';
+import * as M from './music.js?v=66';
+import { chordSvg, chordMidis } from './diagram.js?v=66';
+import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js?v=66';
+import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js?v=66';
+import { PD_SONGS } from './songs.js?v=66';
+import { detectBeats } from './beats.js?v=66';
+import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js?v=66';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.65';
+const APP_VERSION = '1.0.66';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -812,8 +812,8 @@ async function showPlayer(s) {
     decP.then(async d => {
       if (gone || my !== idx) return; peaks = d.peaks; ovCache = null; paintAll();
       if (d.buf && d.buf.length * d.buf.numberOfChannels * 4 <= 210e6) { fullBuf = d.buf; if (!a.paused && rate === 1 && gap === 0) toEngine(); } // Puffer bereit: ab jetzt Wiedergabe über die Engine
+      nnHave = { final0: await nnHas('final0'), small0: await nnHas('small0') }; renderDeck(); // vorhandene Netze immer erkennen, auch wenn das Grid schon steht
       if (hasGrid()) return; // schon erkannt oder von Hand gesetzt
-      nnHave = { final0: await nnHas('final0'), small0: await nnHas('small0') };
       const want = settings.get().nnModel; // freiwillig geladenes neuronales Netz, falls vorhanden
       if (want && nnHave[want]) await runNn(want, my); else await analyse(d.mono, d.sr, my);
     }).catch(() => { beatMsg = 'Takt nicht erkannt'; renderDeck(); });
