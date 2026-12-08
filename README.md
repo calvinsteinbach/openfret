@@ -31,6 +31,7 @@ wieder ein.
 - Tabs werden im Text automatisch erkannt und sauber dargestellt, für Gitarre (6 Saiten) und Ukulele (4 Saiten)
 - Eigene Sammlung importieren: Text, ChordPro, PDF, Bilder und Audio, auch ganze Ordner. Gleich benannte Dateien werden ein Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`)
 - PDFs mit allen Seiten untereinander, auch auf dem iPhone
+- ZIP-Dateien lassen sich direkt importieren (werden in der App entpackt)
 - Backing-Track-Player mit Loop A bis B und Tempo 50 bis 125 Prozent ohne Tonhöhenänderung
 - Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, zum Anhören
 - Stimmgerät über das Mikrofon: Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch

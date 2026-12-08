@@ -60,7 +60,8 @@ function pick({ accept = '', multiple = false, dir = false } = {}) {
   return new Promise(res => {
     const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = multiple;
     if (dir) { i.webkitdirectory = true; i.setAttribute('webkitdirectory', ''); }
-    i.onchange = () => res([...i.files]); i.click();
+    i.style.cssText = 'position:fixed;left:-9999px;opacity:0'; document.body.appendChild(i);
+    i.onchange = () => { res([...i.files]); setTimeout(() => i.remove(), 1000); }; i.oncancel = () => { res([]); i.remove(); }; i.click();
   });
 }
 let wakeLock = null;
@@ -135,7 +136,36 @@ function guessInstrument(text, path) {
   return '';
 }
 
+// ZIP-Dateien entpacken (Deflate über DecompressionStream, kein Zusatzpaket nötig)
+async function unzip(file) {
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer), out = [];
+  let e = buf.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('Keine gültige ZIP-Datei');
+  let n = dv.getUint16(e + 10, true), p = dv.getUint32(e + 16, true);
+  const dec = new TextDecoder('utf-8');
+  for (; n > 0; n--) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const path = dec.decode(buf.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (path.endsWith('/') || path.startsWith('__MACOSX/') || path.split('/').pop().startsWith('.')) continue;
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = buf.subarray(start, start + csize);
+    let data;
+    if (method === 0) data = raw;
+    else if (method === 8) data = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    else continue;
+    const name = path.split('/').pop(), f = new File([data], name, { type: AUDIO_EXT.includes(extOf(name)) ? 'audio/' + (extOf(name) === 'mp3' ? 'mpeg' : extOf(name)) : extOf(name) === 'pdf' ? 'application/pdf' : '' });
+    out.push(f);
+  }
+  return out;
+}
+async function expandZips(list) {
+  const out = [];
+  for (const f of list) out.push(...(extOf(f.name) === 'zip' ? await unzip(f) : [f]));
+  return out;
+}
+
 async function importFiles(list) {
+  list = await expandZips(list);
   const groups = new Map(), skipped = [];
   for (const f of list) {
     const e = extOf(f.name);
@@ -309,7 +339,7 @@ async function viewSongs() {
     </div>
     ${own ? '' : `<div class="card" style="margin-top:14px;padding:14px">
       <b>Deine Sammlung importieren</b>
-      <p class="help" style="margin:6px 0 10px">Tabs und Songs als Text oder ChordPro, PDFs, Bilder und Backing Tracks. Gleich benannte Dateien werden zusammengelegt, zum Beispiel <code>Song.txt</code> und <code>Song - Backing Track.mp3</code>. Alles bleibt nur auf diesem Gerät.</p>
+      <p class="help" style="margin:6px 0 10px">Tabs und Songs als Text oder ChordPro, PDFs, Bilder, Backing Tracks und ZIP-Dateien. Gleich benannte Dateien werden zusammengelegt, zum Beispiel <code>Song.txt</code> und <code>Song - Backing Track.mp3</code>. Alles bleibt nur auf diesem Gerät.</p>
       <button class="btn pri" id="imp2">${I.upload} Dateien importieren</button></div>`}
     <div class="card" style="margin-top:14px"><ul class="list" id="ls"></ul></div>`;
   if ($('#imp2')) $('#imp2').onclick = () => importSheet();
@@ -364,7 +394,7 @@ function importSheet() {
         listState.filter = 'own'; if (location.hash.startsWith('#/songs') || !location.hash) route(); else nav('#/songs');
       } catch (e) { $('#st', el).textContent = 'Import fehlgeschlagen: ' + e.message; }
     };
-    $('#pf', el).onclick = async () => run(await pick({ multiple: true, accept: [...TEXT_EXT, 'pdf', ...AUDIO_EXT, ...IMG_EXT].map(e => '.' + e).join(',') + ',audio/*' }));
+    $('#pf', el).onclick = async () => run(await pick({ multiple: true, accept: [...TEXT_EXT, 'pdf', 'zip', ...AUDIO_EXT, ...IMG_EXT].map(e => '.' + e).join(',') + ',audio/*' }));
     $('#pd', el).onclick = async () => run(await pick({ multiple: true, dir: true }));
     const d = $('#drop', el);
     d.ondragover = e => { e.preventDefault(); d.classList.add('over'); };
