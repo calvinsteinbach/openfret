@@ -1658,7 +1658,7 @@ window.addEventListener('hashchange', route);
 // Startscreen ausblenden, sobald die erste Ansicht steht (mindestens, bis die Saiten angezupft wurden)
 function hideSplash() {
   const sp = document.getElementById('splash'); if (!sp || sp.dataset.out) return; sp.dataset.out = 1;
-  const wait = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Math.max(0, 2150 - performance.now());
+  const wait = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : Math.max(0, 3200 - performance.now());
   setTimeout(() => { sp.classList.add('out'); setTimeout(() => sp.remove(), 520); }, wait);
 }
 setTimeout(hideSplash, 6000);
