@@ -25,6 +25,7 @@ export async function nnDownload(id, onProgress, signal) {
   const blob = new Blob(parts), buf = await blob.arrayBuffer();
   if (buf.byteLength !== m.bytes || hex(await crypto.subtle.digest('SHA-256', buf)) !== m.sha) throw new Error('Prüfsumme stimmt nicht, Datei verworfen');
   await (await caches.open(CACHE)).put(key(id), new Response(blob, { headers: { 'content-type': 'application/octet-stream' } }));
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch {} // Speicher als dauerhaft anfragen, damit iOS ihn nicht aufräumt
 }
 
 // Audio auf 22050 Hz Mono bringen (Mittel aus allen Kanälen, wie im Original)
@@ -53,3 +54,5 @@ export function nnDetect(blob, id, onProgress) {
   })();
   return { promise, cancel() { dead = true; if (worker) worker.terminate(); if (rejectAll) rejectAll(new Error('abgebrochen')); } };
 }
+
+export async function nnPersisted() { try { return !!(navigator.storage && navigator.storage.persisted && await navigator.storage.persisted()); } catch { return false; } }

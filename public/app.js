@@ -6,7 +6,7 @@ import { strum, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, 
 import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js';
 import { PD_SONGS } from './songs.js';
 import { detectBeats } from './beats.js';
-import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
+import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
 const APP_VERSION = '1.0.0';
@@ -375,7 +375,7 @@ async function viewSongs() {
     ${needBackup ? `<div class="card intro"><b>Zeit für eine Sicherung</b><p class="help" style="margin:6px 0 10px">Deine Songs liegen nur auf diesem Gerät. Eine Sicherung schützt sie, falls Safari Daten löscht oder du das Handy wechselst.</p><div class="row"><button class="btn pri" id="bk1">Jetzt sichern</button><button class="btn" id="bk2">Später</button></div></div>` : ''}
     <div class="search row" style="flex-wrap:nowrap;gap:8px"><input class="inp grow" id="q" type="search" placeholder="Suchen: Titel, Interpret, Text" value="${esc(listState.q)}" autocomplete="off"><button class="btn icon" id="srt" aria-label="Sortieren" title="Sortieren">${KI.sort}</button></div>
     <div class="chips" id="flt">
-      ${[['all', 'Alle'], ['fav', 'Favoriten'], ['own', 'Eigene'], ['pd', 'Startsongs'], ['tab', 'Tabs'], ['track', 'Mit Track'], ['ukulele', 'Ukulele']].map(([k, l]) => `<button class="chip${listState.filter === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}
+      ${[['all', 'Alle'], ['fav', 'Favoriten'], ['track', 'Tracks'], ['own', 'Eigene'], ['pd', 'Startsongs'], ['tab', 'Tabs'], ['ukulele', 'Ukulele']].map(([k, l]) => `<button class="chip${listState.filter === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}
     </div>
     <div id="rc"></div>
     ${own || !S.intro ? '' : `<div class="card" style="margin-top:14px;padding:14px">
@@ -1563,6 +1563,7 @@ async function viewMore() {
     <div class="h2">Takt-Erkennung</div>
     <div class="card"><ul class="list">${Object.entries(MODELS).map(([k, v]) => `<li class="set"><div class="l">Beat This! ${v.label}<small id="nns-${k}">${mb(v.bytes)} · ${v.note}. ${nnHaveMore[k] ? 'Geladen.' : 'Nicht geladen.'}</small></div><button class="btn sm" data-nn="${k}">${nnHaveMore[k] ? 'Löschen' : 'Laden'}</button></li>`).join('')}
       <li class="set"><div class="l">Netz automatisch nutzen<small>Nimmt das geladene Netz, wenn ein Track noch kein Raster hat. Sonst die klassische Erkennung.</small></div><div class="seg" id="nnauto"><button data-v="" class="${S.nnModel ? '' : 'on'}">Aus</button>${Object.entries(MODELS).filter(([k]) => nnHaveMore[k]).map(([k, v]) => `<button data-v="${k}" class="${S.nnModel === k ? 'on' : ''}">${v.label}</button>`).join('')}</div></li></ul>
+      <p class="help" id="nnp" style="padding:0 16px 4px"></p>
       <p class="help" style="padding:0 16px 12px">Optionaler Download einer Modelldatei von huggingface.co (MIT-Lizenz, Foscarin, Schlüter, Widmer 2024). Die Erkennung läuft danach auf dem Gerät, es werden keine Daten von dir gesendet. Gespeichert wird die Datei im Speicher der App.</p></div>
     <div class="h2">Sammlung</div>
     <div class="card"><ul class="list">
@@ -1594,6 +1595,7 @@ async function viewMore() {
   segSet('#lf', v => save({ lefty: v === '1' }));
   main.onclick = e => { const b = e.target.closest('[data-a4]'); if (!b) return; save({ a4: Math.max(415, Math.min(466, S.a4 + +b.dataset.a4)) }); $('#a4').textContent = S.a4 + ' Hz'; };
   $('#imp').onclick = () => importSheet();
+  nnPersisted().then(pp => { const e = $('#nnp'); if (e) e.innerHTML = pp ? 'Speicher: <b>dauerhaft</b>, heruntergeladene Netze bleiben erhalten.' : 'Speicher: nicht garantiert. iOS kann Daten von Webseiten nach längerer Nichtbenutzung löschen. Füge OpenFret zum Home-Bildschirm hinzu, dann bleibt alles erhalten.'; });
   $$('[data-nn]').forEach(btn => btn.onclick = async () => {
     const id = btn.dataset.nn, st = $('#nns-' + id);
     if (nnHaveMore[id]) { if (!confirm(`Beat This! ${MODELS[id].label} vom Gerät löschen?`)) return; await nnRemove(id); if (S.nnModel === id) save({ nnModel: '' }); return route(); }
