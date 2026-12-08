@@ -62,7 +62,7 @@ now. Free for personal and noncommercial use, see [License](#lizenz).
 
 | Ordner | Inhalt |
 |---|---|
-| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `pitch.js` (Tonerkennung für das Einzel-Stimmgerät), `guitar.js` (Klang gezupfter Saiten), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
+| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `pitch.js` (Tonerkennung für das Einzel-Stimmgerät), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
 | `public/samples/guitar/` | 37 Gitarrentöne (D2 bis D5) für den Klang der Akkorde und des Stimmgeräts: Aufnahmen der University of Iowa Electronic Music Studios (Musical Instrument Samples, frei nutzbar ohne Einschränkung), bereitgestellt über [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments). `samples.json` enthält die nachgemessene Stimmung jedes Tons |
 | `data/chords-db/` | Akkorddaten von chords-db (MIT) |
 | `public/pdf.min.js`, `pdf.worker.min.js` | pdf.js von Mozilla (Apache 2.0), zeigt PDFs mit allen Seiten an. Wird erst beim ersten PDF geladen |
