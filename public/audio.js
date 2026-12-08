@@ -7,9 +7,21 @@ let ctx = null;
 // iOS: Audio-Sitzung passend setzen. "playback" hört man auch bei stummem Klingelschalter, erlaubt aber kein Mikrofon;
 // fürs Stimmgerät muss es "play-and-record" sein.
 export function audioMode(t) { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} }
+// iOS erlaubt Ton erst nach einer Berührung und stoppt ihn nach Anrufen, Sperren oder Wechsel der App. Jede Berührung weckt den Kontext wieder auf.
+let unlocked = false;
+function unlock() {
+  try {
+    const c = ac(); if (c.state !== 'running') c.resume().catch(() => {});
+    if (!unlocked) { const b = c.createBuffer(1, 1, 22050), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); unlocked = true; }
+  } catch {}
+}
+if (typeof document !== 'undefined') {
+  for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(ev, () => { if (!ctx || ctx.state !== 'running') unlock(); }, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
+}
 export function ac() {
   // Standard ist "playback": Ton kommt aus dem Lautsprecher und ist auch bei stummem Klingelschalter hörbar. Nur während das Mikrofon läuft, gilt "play-and-record".
-  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); audioMode('playback'); }
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); audioMode('playback'); ctx.onstatechange = () => { if (ctx.state !== 'running') unlocked = false; }; }
   if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume();
   return ctx;
 }
@@ -19,41 +31,48 @@ export function ac() {
 // über tonejs-instruments. Jeder Ton ist auf 6 Sekunden gekürzt. Die Stimmung jeder Aufnahme wurde nachgemessen und wird beim Abspielen
 // ausgeglichen (samples.json), damit der Referenzton im Stimmgerät genau stimmt. Zwischentöne entstehen durch kleine Tonhöhenverschiebung.
 const GBASE = new URL('./samples/guitar/', import.meta.url).href;
-const GNAMES = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
-let gSamples = null, gLoading = null;
-export function loadGuitar() {
-  if (gSamples) return Promise.resolve(gSamples);
-  if (gLoading) return gLoading;
-  gLoading = (async () => {
-    const c = ac(), meta = await (await fetch(GBASE + 'samples.json')).json(), out = new Map(), names = Object.keys(meta);
-    const one = async n => {
-      try {
-        const r = await fetch(GBASE + n + '.mp3'); if (!r.ok) return;
-        const ab = await r.arrayBuffer(), raw = await new Promise((ok, no) => { const p = c.decodeAudioData(ab, ok, no); if (p && p.then) p.then(ok, no); });
-        const len = Math.min(raw.length, Math.floor(raw.sampleRate * 6)), buf = c.createBuffer(1, len, raw.sampleRate), d = raw.getChannelData(0).subarray(0, len), o = buf.getChannelData(0), fade = Math.floor(raw.sampleRate * .5);
-        for (let i = 0; i < len; i++) o[i] = d[i] * (len - i < fade ? (len - i) / fade : 1);
-        out.set(meta[n].m, { buf, cents: meta[n].cents || 0, gain: Math.max(.4, Math.min(1.6, .14 / (meta[n].rms || .14))) });
-      } catch {}
-    };
-    // vier gleichzeitig laden, das schont den Speicher
-    let k = 0; await Promise.all([0, 1, 2, 3].map(async () => { while (k < names.length) await one(names[k++]); }));
-    gSamples = out.size ? out : null; return gSamples;
-  })().catch(() => { gLoading = null; return null; });
-  return gLoading;
+let gMeta = null, gByMidi = null, gKeys = [];
+const gMap = new Map(), gLoads = new Map();
+let gAllP = null;
+async function getMeta() {
+  if (gMeta) return gMeta;
+  const r = await fetch(GBASE + 'samples.json'); if (!r.ok) throw new Error('samples.json');
+  gMeta = await r.json(); gByMidi = new Map(Object.entries(gMeta).map(([n, m]) => [m.m, n])); gKeys = [...gByMidi.keys()].sort((x, y) => x - y);
+  return gMeta;
 }
-function playSample(midi, when, gain, pan) {
-  const c = ac(); let best = null, bd = 1e9;
-  for (const k of gSamples.keys()) { const d = Math.abs(k - midi); if (d < bd) { bd = d; best = k; } }
-  const s = gSamples.get(best), src = c.createBufferSource(), g = c.createGain(), out = getBus().input, t = c.currentTime + when;
-  src.buffer = s.buf; src.playbackRate.value = Math.pow(2, ((midi - best) * 100 - s.cents) / 1200); // Verschiebung zum gewünschten Ton und Ausgleich der gemessenen Verstimmung
+const nearestKey = midi => { let best = gKeys[0], bd = 1e9; for (const k of gKeys) { const d = Math.abs(k - midi); if (d < bd) { bd = d; best = k; } } return best; };
+// Eine Aufnahme laden und dekodieren (nur einmal, Fehler dürfen es später noch einmal versuchen)
+function loadNote(name) {
+  if (gLoads.has(name)) return gLoads.get(name);
+  const p = (async () => {
+    const c = ac(), r = await fetch(GBASE + name + '.mp3'); if (!r.ok) throw new Error(name);
+    const ab = await r.arrayBuffer(), raw = await new Promise((ok, no) => { const q = c.decodeAudioData(ab, ok, no); if (q && q.then) q.then(ok, no); });
+    const len = Math.min(raw.length, Math.floor(raw.sampleRate * 6)), buf = c.createBuffer(1, len, raw.sampleRate), d = raw.getChannelData(0).subarray(0, len), o = buf.getChannelData(0), fade = Math.floor(raw.sampleRate * .5);
+    for (let i = 0; i < len; i++) o[i] = d[i] * (len - i < fade ? (len - i) / fade : 1);
+    const m = gMeta[name]; gMap.set(m.m, { buf, cents: m.cents || 0, gain: Math.max(.4, Math.min(1.6, .14 / (m.rms || .14))) });
+  })();
+  gLoads.set(name, p); p.catch(() => gLoads.delete(name));
+  return p;
+}
+// Genau die Aufnahme laden, die für diesen Ton gebraucht wird (schnell, ca. 100 bis 300 KB)
+let gNeed = 0; // Anzahl wartender Anschläge: solange gewartet wird, lädt der Hintergrund nicht weiter
+async function ensureNote(midi) { gNeed++; try { await getMeta(); const k = nearestKey(midi); await loadNote(gByMidi.get(k)); return k; } finally { gNeed--; } }
+// Alle Aufnahmen im Hintergrund laden (drei gleichzeitig, das schont den Speicher)
+export function warm() {
+  if (gAllP) return gAllP;
+  gAllP = (async () => {
+    await getMeta(); const names = [...gByMidi.values()]; let k = 0;
+    await Promise.all([0, 1, 2].map(async () => { while (k < names.length) { while (gNeed > 0) await new Promise(r => setTimeout(r, 40)); try { await loadNote(names[k++]); } catch {} } }));
+  })().catch(() => { gAllP = null; });
+  return gAllP;
+}
+function playSample(midi, when, gain, pan, key) {
+  const c = ac(), s = gMap.get(key), src = c.createBufferSource(), g = c.createGain(), out = getBus().input, t = c.currentTime + when;
+  src.buffer = s.buf; src.playbackRate.value = Math.pow(2, ((midi - key) * 100 - s.cents) / 1200); // Verschiebung zum gewünschten Ton und Ausgleich der gemessenen Verstimmung
   g.gain.value = gain * s.gain;
   if (c.createStereoPanner && pan) { const p = c.createStereoPanner(); p.pan.value = pan; src.connect(g).connect(p).connect(out); } else src.connect(g).connect(out);
   src.start(t); return src;
 }
-export function warmGuitar() { return loadGuitar(); }
-
-// Die Gitarrenaufnahmen im Hintergrund laden, damit der erste Anschlag ohne Wartezeit kommt
-export function warm() { loadGuitar(); }
 // Ausgang: leichter Raum und ein Begrenzer, damit sechs Saiten zusammen nicht übersteuern
 let bus = null;
 function getBus() {
@@ -70,11 +89,13 @@ function getBus() {
   return bus;
 }
 
-// Eine Saite anzupfen (Aufnahme). opts: pan (-1 bis 1). Sind die Aufnahmen noch nicht geladen, kommt der Ton, sobald sie da sind.
+// Eine Saite anzupfen (Aufnahme). opts: pan (-1 bis 1). Ist die Aufnahme noch nicht geladen, kommt der Ton, sobald genau sie da ist.
 export function pluck(midi, when = 0, gain = 0.5, opts = {}) {
-  if (gSamples) return playSample(midi, when, gain, opts.pan);
-  const t0 = performance.now(); ac();
-  loadGuitar().then(s => { if (s) playSample(midi, Math.max(0, when - (performance.now() - t0) / 1000), gain, opts.pan); });
+  ac(); // im Fingertipp den Audio-Kontext freischalten
+  if (gMeta) { const k = nearestKey(midi); if (gMap.has(k)) return playSample(midi, when, gain, opts.pan, k); }
+  const t0 = performance.now();
+  ensureNote(midi).then(k => playSample(midi, Math.max(0, when - (performance.now() - t0) / 1000), gain, opts.pan, k)).catch(() => {});
+  warm();
   return null;
 }
 
@@ -83,6 +104,8 @@ export function pluck(midi, when = 0, gain = 0.5, opts = {}) {
 export function strum(midis, spread = 0.03, opts = {}) {
   if (spread && typeof spread === 'object') { opts = spread; spread = opts.spread ?? 0.03; }
   const up = opts.dir === 'up', order = up ? [...midis].reverse() : [...midis], n = order.length, rnd = () => Math.random() * 2 - 1;
+  // Kommt kein Ton zustande, weil iOS den Audio-Kontext angehalten hat, sagt die App es, statt still zu bleiben
+  setTimeout(() => { if (ctx && ctx.state !== 'running') window.dispatchEvent(new Event('of-audio-blocked')); }, 700);
   let t = 0;
   order.forEach((m, i) => {
     const pos = i / Math.max(1, n - 1), vel = (up ? 0.78 + 0.22 * pos : 1 - 0.22 * pos) * (1 + rnd() * 0.08);

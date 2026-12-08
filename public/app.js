@@ -1663,5 +1663,7 @@ function hideSplash() {
 }
 setTimeout(hideSplash, 6000);
 route().finally(hideSplash);
+setTimeout(() => warm(), 2500); // Gitarrenaufnahmen im Hintergrund laden, damit der erste Anschlag sofort kommt
 // Neue Version: nicht mehr mitten im Start neu laden, sondern anbieten
+window.addEventListener('of-audio-blocked', () => toast('Der Ton ist gerade gesperrt. Bitte noch einmal tippen, oder Klingelschalter und Lautstärke prüfen.', 4000));
 window.addEventListener('of-update', () => toast('Neue Version bereit', 12000, { label: 'Neu laden', fn: () => location.reload() }));
