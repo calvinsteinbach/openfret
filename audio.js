@@ -3,8 +3,11 @@
 import { midiToFreq, freqToMidi } from './music.js';
 
 let ctx = null;
+// iOS: Audio-Sitzung passend setzen. "playback" hört man auch bei stummem Klingelschalter, erlaubt aber kein Mikrofon;
+// fürs Stimmgerät muss es "play-and-record" sein.
+export function audioMode(t) { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} }
 export function ac() {
-  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {} }
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;
 }
@@ -114,7 +117,7 @@ export function detectPitch(buf, sr) {
 export class Tuner {
   constructor(onPitch) { this.onPitch = onPitch; this.stream = null; this.raf = 0; this.hist = []; }
   async start() {
-    const c = ac();
+    const c = ac(); audioMode('play-and-record');
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const src = c.createMediaStreamSource(this.stream);
     this.an = c.createAnalyser(); this.an.fftSize = 4096;
@@ -134,7 +137,7 @@ export class Tuner {
   stop() {
     cancelAnimationFrame(this.raf);
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
-    this.stream = null; this.hist = [];
+    this.stream = null; this.hist = []; audioMode('auto');
   }
 }
 
@@ -144,7 +147,7 @@ export class Tuner {
 export class PolyTuner {
   constructor(getFreqs, onFrame) { this.getFreqs = getFreqs; this.onFrame = onFrame; this.stream = null; this.raf = 0; this.state = []; }
   async start() {
-    const c = ac();
+    const c = ac(); audioMode('play-and-record');
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const src = c.createMediaStreamSource(this.stream);
     const an = this.an = c.createAnalyser(); an.fftSize = 32768; an.smoothingTimeConstant = 0.35; an.minDecibels = -120; an.maxDecibels = -10;
@@ -189,5 +192,5 @@ export class PolyTuner {
     });
     this.onFrame(this.state);
   }
-  stop() { cancelAnimationFrame(this.raf); if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.state = []; }
+  stop() { cancelAnimationFrame(this.raf); if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.state = []; audioMode('auto'); }
 }
