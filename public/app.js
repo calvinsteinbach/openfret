@@ -5,6 +5,7 @@ import { chordSvg, chordMidis } from './diagram.js';
 import { strum, refTone, Metronome, Tuner, PolyTuner, ac } from './audio.js';
 import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js';
 import { PD_SONGS } from './songs.js';
+import { detectBeats } from './beats.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
 const APP_VERSION = '1.0.0';
@@ -630,15 +631,16 @@ function hidePlayer() {
   $$('.deck').forEach(d => d.remove()); document.body.classList.remove('deck-open');
   $('#player').hidden = true; $('#player').innerHTML = ''; document.body.classList.remove('has-player');
 }
-// Wellenform: 100 Spitzenwerte pro Sekunde. Klappt das Dekodieren nicht, bleibt die Fläche leer.
-async function peaksOf(blob) {
+// Dekodieren: Wellenform (100 Spitzenwerte pro Sekunde) und Mono-Signal mit 11025 Hz für die Beat-Erkennung.
+async function decodeTrack(blob) {
   const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext, c = new Ctx(1, 1, 44100), data = await blob.arrayBuffer();
   const buf = await new Promise((ok, no) => { const r = c.decodeAudioData(data, ok, no); if (r && r.then) r.then(ok, no); });
-  const ch = buf.getChannelData(0), per = Math.max(1, Math.floor(buf.sampleRate / 100)), n = Math.ceil(ch.length / per), out = new Float32Array(n);
-  let mx = 0.0001;
-  for (let i = 0; i < n; i++) { let m = 0; for (let j = i * per, e = Math.min(ch.length, j + per); j < e; j += 4) { const v = Math.abs(ch[j]); if (v > m) m = v; } out[i] = m; if (m > mx) mx = m; }
-  for (let i = 0; i < n; i++) out[i] /= mx;
-  return out;
+  const chs = [...Array(buf.numberOfChannels).keys()].map(k => buf.getChannelData(k)), len = buf.length, per = Math.max(1, Math.floor(buf.sampleRate / 100)), n = Math.ceil(len / per), peaks = new Float32Array(n);
+  const q = Math.floor(len / 4), mono = new Float32Array(q); let mx = 0.0001;
+  for (let i = 0; i < n; i++) { let m = 0; for (let j = i * per, e = Math.min(len, j + per); j < e; j += 2) { let v = 0; for (const ch of chs) v += Math.abs(ch[j]); v /= chs.length; if (v > m) m = v; } peaks[i] = m; if (m > mx) mx = m; }
+  for (let i = 0; i < n; i++) peaks[i] = Math.pow(peaks[i] / mx, 0.75);
+  for (let i = 0; i < q; i++) { let v = 0; for (let k = 0; k < 4; k++) for (const ch of chs) v += ch[4 * i + k]; mono[i] = v / (4 * chs.length); }
+  return { peaks, mono, sr: buf.sampleRate / 4 };
 }
 const RATES = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25];
 const CUE_COL = ['#ff453a', '#30d158', '#0a84ff', '#ffd60a'];
@@ -669,7 +671,12 @@ async function showPlayer(s) {
   const load = () => {
     if (playerUrl) URL.revokeObjectURL(playerUrl); playerUrl = URL.createObjectURL(tracks[idx].blob); a.src = playerUrl; a.playbackRate = rate;
     A = B = null; loopOn = false; peaks = null; rounds = 0; draw();
-    peaksOf(tracks[idx].blob).then(pk => { if (!gone) { peaks = pk; paintAll(); } }).catch(() => {});
+    const my = idx;
+    decodeTrack(tracks[idx].blob).then(async d => {
+      if (gone || my !== idx) return; peaks = d.peaks; ovCache = null; paintAll();
+      if (md().bpm) return; // schon erkannt oder von Hand gesetzt
+      await analyse(d.mono, d.sr, my);
+    }).catch(() => { beatMsg = 'Takt nicht erkannt'; renderDeck(); });
   };
   const setRate = r => { rate = clamp(Math.round(r * 100) / 100, .25, 2); a.playbackRate = rate; syncDeck(); const rt = $('#rt'); if (rt) { if (![...rt.options].some(o => +o.value === rate)) draw(); else rt.value = rate; } };
   const seek = t => { a.currentTime = clamp(t, 0, dur()); };
@@ -690,6 +697,15 @@ async function showPlayer(s) {
   const autoLoop = n => { const b = beat(), len = b ? n * b : n, st = b ? snap(a.currentTime) : a.currentTime; A = clamp(st, 0, Math.max(0, dur() - len)); B = Math.min(dur(), A + len); loopOn = true; rounds = 0; if (a.currentTime < A || a.currentTime >= B) seek(A); if (a.paused) play(); renderDeck(); };
   const resize = f => { if (!canLoop()) return; const len = clamp((B - A) * f, .1, dur() - A); B = A + len; if (a.currentTime >= B) seek(A); renderDeck(); };
 
+  let beatMsg = "", ovCache = null;
+  const analyse = async (mono, sr, my) => {
+    beatMsg = 'Takt wird erkannt …'; renderDeck();
+    try {
+      const r = await detectBeats(mono, sr); if (gone || my !== idx) return;
+      const m = md(); m.bpm = Math.round(r.bpm * 100) / 100; m.off = r.off; m.auto = true; saveDeck();
+      beatMsg = 'Automatisch erkannt'; renderDeck();
+    } catch (e) { beatMsg = 'Takt nicht erkannt, bitte mit TAP setzen'; renderDeck(); }
+  };
   const tick = () => {
     if (gone) return;
     const t = a.currentTime;
@@ -709,8 +725,14 @@ async function showPlayer(s) {
     const b = beat();
     if (b) { g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; const k0 = Math.ceil((left - md().off) / b), k1 = Math.floor((left + zoom - md().off) / b); for (let k = k0; k <= k1; k++) { const x = Math.round(X(md().off + k * b)) + .5; g.beginPath(); g.moveTo(x, k % 4 === 0 ? 0 : h * .35); g.lineTo(x, k % 4 === 0 ? h : h * .65); g.stroke(); } }
     if (peaks) {
-      g.fillStyle = '#5ac8fa';
-      for (let x = 0; x < w; x += 2) { const t = left + x / pps, i = Math.floor(t * 100); if (i < 0 || i >= peaks.length) continue; let m = 0; const span = Math.max(1, Math.round(100 * 2 / pps)); for (let j = i; j < Math.min(peaks.length, i + span); j++) if (peaks[j] > m) m = peaks[j]; const bh = Math.max(1, m * (h - 10)); g.fillRect(x, (h - bh) / 2, 1.6, bh); }
+      // Ein geschlossener Umriss aus den Spitzenwerten: jeder Wert wirkt anteilig, so wandert das Bild ruhig und ohne Flackern
+      const i0 = Math.max(0, Math.floor(left * 100) - 1), i1 = Math.min(peaks.length - 1, Math.ceil((left + zoom) * 100) + 1), mid = h / 2, amp = (h - 10) / 2;
+      if (i1 > i0) {
+        const step = Math.max(1, Math.floor((i1 - i0) / (w * 1.2))), pts = [];
+        for (let q = i0; q <= i1; q += step) { let m = peaks[q]; for (let r = 1; r < step && q + r <= i1; r++) if (peaks[q + r] > m) m = peaks[q + r]; pts.push([X((q + step / 2) / 100), Math.max(.6, m * amp)]); }
+        g.beginPath(); pts.forEach(([x, a], k) => k ? g.lineTo(x, mid - a) : g.moveTo(x, mid - a)); for (let k = pts.length - 1; k >= 0; k--) g.lineTo(pts[k][0], mid + pts[k][1]); g.closePath();
+        g.fillStyle = '#5ac8fa'; g.fill();
+      }
     }
     g.font = '700 11px system-ui';
     md().cues.forEach((c, i) => { if (c == null) return; const x = X(c); if (x < -4 || x > w + 4) return; g.fillStyle = CUE_COL[i]; g.fillRect(x - 1, 0, 2, h); g.fillRect(x, 0, 14, 14); g.fillStyle = '#000'; g.fillText(i + 1, x + 4, 11); });
@@ -719,8 +741,16 @@ async function showPlayer(s) {
   };
   const paintOverview = () => {
     const cv = $('#wo', deck); if (!cv) return; const [g, w, h] = canvasSize(cv), D = dur() || 1, X = t => clamp(t / D, 0, 1) * w;
+    if (peaks && (!ovCache || ovCache.w !== w || ovCache.h !== h || ovCache.pk !== peaks)) {
+      const oc = document.createElement('canvas'); oc.width = cv.width; oc.height = cv.height; const og = oc.getContext('2d'), d = cv.width / w;
+      og.setTransform(d, 0, 0, d, 0, 0); og.fillStyle = '#5ac8fa'; og.globalAlpha = .8;
+      const per = peaks.length / w; og.beginPath(); const top = [], bot = [];
+      for (let x = 0; x < w; x++) { let m = 0; for (let j = Math.floor(x * per); j < Math.min(peaks.length, Math.floor((x + 1) * per) + 1); j++) if (peaks[j] > m) m = peaks[j]; const a = Math.max(.5, m * (h - 4) / 2); top.push([x + .5, h / 2 - a]); bot.push([x + .5, h / 2 + a]); }
+      top.forEach(([x, y], k) => k ? og.lineTo(x, y) : og.moveTo(x, y)); for (let k = bot.length - 1; k >= 0; k--) og.lineTo(bot[k][0], bot[k][1]); og.closePath(); og.fill();
+      ovCache = { c: oc, w, h, pk: peaks };
+    }
     if (A != null) { g.fillStyle = 'rgba(255,159,10,.3)'; g.fillRect(X(A), 0, (B != null ? X(B) : w) - X(A), h); }
-    if (peaks) { g.fillStyle = '#5ac8fa'; g.globalAlpha = .75; const per = peaks.length / w; for (let x = 0; x < w; x += 2) { let m = 0; for (let j = Math.floor(x * per); j < Math.min(peaks.length, Math.floor((x + 2) * per)); j++) if (peaks[j] > m) m = peaks[j]; const bh = Math.max(1, m * (h - 4)); g.fillRect(x, (h - bh) / 2, 1.5, bh); } g.globalAlpha = 1; }
+    if (ovCache) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(ovCache.c, 0, 0); g.restore(); }
     md().cues.forEach((c, i) => { if (c != null) { g.fillStyle = CUE_COL[i]; g.fillRect(X(c) - 1, 0, 2, h); } });
     g.fillStyle = '#fff'; g.fillRect(X(a.currentTime) - 1, 0, 2, h);
   };
@@ -783,7 +813,8 @@ async function showPlayer(s) {
         <label class="dk-sel">Pause<select class="inp" id="gp">${[0, 1, 2, 3, 5].map(g => `<option value="${g}"${g === gap ? ' selected' : ''}>${g} s</option>`).join('')}</select></label>
         <span class="dk-rd">Runde <b id="rdn">${rounds}</b></span>
       </div>
-      <div class="dk-sec"><b>RASTER</b><span class="mut">${b ? m.bpm.toFixed(1) + ' BPM' : 'ohne BPM zählt der Auto-Loop in Sekunden'}</span></div>
+      <div class="dk-sec"><b>RASTER</b><span class="mut">${b ? m.bpm.toFixed(1) + ' BPM' + (m.auto ? ' · automatisch' : '') : (beatMsg || 'noch kein Raster')}</span></div>
+      <div class="dk-lp"><button class="dk-b" id="auto">${beatMsg === 'Takt wird erkannt …' ? 'Erkenne Takt …' : 'Takt automatisch erkennen'}</button></div>
       <div class="dk-lp">
         <button class="dk-b" id="tap">TAP</button><button class="dk-b s2" id="bm" aria-label="BPM −0,1">−</button><button class="dk-b s2" id="bp" aria-label="BPM +0,1">+</button>
         <button class="dk-b" id="grid">Raster hier</button><button class="dk-b" id="nogrid">aus</button>
@@ -803,7 +834,8 @@ async function showPlayer(s) {
     q('#gp').onchange = e => { gap = +e.target.value; };
     // Raster
     let taps = [];
-    q('#tap').onclick = () => { const n = performance.now(); if (taps.length && n - taps[taps.length - 1] > 2000) taps = []; taps.push(n); if (taps.length > 1) { const iv = (taps[taps.length - 1] - taps[0]) / (taps.length - 1); md().bpm = Math.round(60000 / iv * 10) / 10; if (taps.length === 2 || taps.length % 4 === 0) { md().off = md().off || a.currentTime; } saveDeck(); renderDeck(); } else toast('Weiter im Takt tippen'); };
+    q('#tap').onclick = () => { const n = performance.now(); if (taps.length && n - taps[taps.length - 1] > 2000) taps = []; taps.push(n); if (taps.length > 1) { const iv = (taps[taps.length - 1] - taps[0]) / (taps.length - 1); md().bpm = Math.round(60000 / iv * 10) / 10; md().auto = false; if (taps.length === 2 || taps.length % 4 === 0) { md().off = md().off || a.currentTime; } saveDeck(); renderDeck(); } else toast('Weiter im Takt tippen'); };
+    q('#auto').onclick = async () => { if (beatMsg === 'Takt wird erkannt …') return; md().bpm = 0; md().off = 0; md().auto = false; try { const d = await decodeTrack(tracks[idx].blob); await analyse(d.mono, d.sr, idx); } catch { beatMsg = 'Takt nicht erkannt'; renderDeck(); } };
     q('#bm').onclick = () => { if (md().bpm) { md().bpm = Math.round((md().bpm - .1) * 10) / 10; saveDeck(); renderDeck(); } }; q('#bp').onclick = () => { md().bpm = Math.round(((md().bpm || 119.9) + .1) * 10) / 10; saveDeck(); renderDeck(); };
     q('#grid').onclick = () => { if (!md().bpm) return toast('Erst BPM tippen (TAP)'); md().off = a.currentTime; saveDeck(); toast('Raster beginnt hier'); };
     q('#nogrid').onclick = () => { md().bpm = 0; md().off = 0; saveDeck(); renderDeck(); };

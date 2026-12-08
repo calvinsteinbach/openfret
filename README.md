@@ -32,7 +32,7 @@ wieder ein.
 - Eigene Sammlung importieren: Text, ChordPro, PDF, Bilder und Audio, auch ganze Ordner. Gleich benannte Dateien werden ein Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`)
 - PDFs mit allen Seiten untereinander, auch auf dem iPhone
 - ZIP-Dateien lassen sich direkt importieren (werden in der App entpackt)
-- Backing-Track-Player mit Looper-Deck wie in DJ-Software: gezoomte Wellenform zum Spulen, Übersicht, IN/OUT/Reloop, ÷2 und ×2, Auto-Loop, vier Cue-Marken, Tempo-Regler 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, BPM-Raster per Tippen, benannte Loops pro Song
+- Backing-Track-Player mit Looper-Deck wie in DJ-Software: gezoomte Wellenform zum Spulen, Übersicht, IN/OUT/Reloop, ÷2 und ×2, Auto-Loop, vier Cue-Marken, Tempo-Regler 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, BPM-Raster, das beim ersten Öffnen automatisch erkannt wird (oder per Tippen), benannte Loops pro Song
 - Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, zum Anhören
 - Stimmgerät über das Mikrofon, auch als Polytune (alle Saiten gleichzeitig): Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
 - Metronom von 30 bis 260 BPM mit Takt, Unterteilung, Betonung und Tippen
@@ -58,7 +58,7 @@ now. Free for personal and noncommercial use, see [License](#lizenz).
 
 | Ordner | Inhalt |
 |---|---|
-| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
+| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
 | `data/chords-db/` | Akkorddaten von chords-db (MIT) |
 | `public/pdf.min.js`, `pdf.worker.min.js` | pdf.js von Mozilla (Apache 2.0), zeigt PDFs mit allen Seiten an. Wird erst beim ersten PDF geladen |
 | `tools/build_chords.py` | Baut `public/chords.json` aus `data/chords-db` |
