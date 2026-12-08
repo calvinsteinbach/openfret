@@ -294,7 +294,7 @@ input,textarea,[contenteditable=true]{-webkit-user-select:text;user-select:text;
 img{-webkit-user-drag:none}
 .deck select.inp{-webkit-appearance:none;appearance:none;background-image:none;text-align:center;text-align-last:center}
 
-/* Raster-Editor im Deck */
+/* Grid-Editor im Deck */
 .dk{position:relative}
 .dk-sheet{position:absolute;left:0;right:0;bottom:0;z-index:5;background:#15171c;border-radius:22px 22px 0 0;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);display:flex;flex-direction:column;gap:6px;box-shadow:0 -12px 32px rgba(0,0,0,.6),inset 0 1px 0 #2a2d35}
 .sh-h{display:flex;align-items:center;gap:8px}.sh-h b{font-size:15px}.sh-h .mut{flex:1;color:#8a8f9c;font-size:12px}
