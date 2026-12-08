@@ -1,0 +1,45 @@
+# Baut die PWA und veröffentlicht sie auf dem Branch gh-pages.
+# Läuft nur von Hand (Actions → "PWA veröffentlichen" → Run workflow), solange das Repo privat ist:
+# GitHub Pages aus privaten Repos braucht GitHub Pro, und die Seite wäre dann öffentlich erreichbar.
+name: PWA veröffentlichen
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pwa
+  cancel-in-progress: true
+
+jobs:
+  veroeffentlichen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v7
+
+      - name: PWA bauen
+        run: python3 -I tools/build_pwa.py
+
+      - name: Auf gh-pages veröffentlichen
+        env:
+          QUELLE: ${{ github.sha }}
+        run: |
+          V=$(grep -o 'style.css?v=[0-9]*' dist/pwa/index.html | head -1 | cut -d= -f2)
+          URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git ls-remote --exit-code --heads "$URL" gh-pages >/dev/null; then
+            git clone --quiet --depth 1 --branch gh-pages "$URL" ziel
+          else
+            mkdir ziel && git -C ziel init --quiet -b gh-pages && git -C ziel remote add origin "$URL"
+          fi
+          find ziel -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a dist/pwa/. ziel/
+          cd ziel
+          git add -A
+          if git diff --cached --quiet; then echo "Keine Änderung"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "PWA Version $V aus main ${QUELLE::7}"
+          git push --quiet origin gh-pages
+          echo "Veröffentlicht: Version $V"
