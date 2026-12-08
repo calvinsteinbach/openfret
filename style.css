@@ -394,3 +394,4 @@ html{scrollbar-width:none}
 .dk-hint{position:absolute;z-index:6;left:12px;right:12px;top:48px;background:#1d1f25ee;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:16px;padding:12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
 .dk-hint b{font-size:14px}.dk-hint ul{margin:8px 0;padding-left:18px;font-size:13px;line-height:1.4;color:#c5c9d3}.dk-hint li b{color:#fff;font-size:13px}
 .dk-hint .dk-b{width:100%;min-height:40px;height:40px;background:#ff9f0a;color:#000}
+.dk-b svg{width:20px;height:20px;flex:none}.dk-b.s svg{width:16px;height:16px}
