@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.28';
+const APP_VERSION = '1.0.29';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1235,6 +1235,8 @@ async function viewTuner() {
     for (let r = 3; r <= 9; r++) dot(CC, r, '#4be36a', ok ? 1 : .3); // Mittellinie
     [[CC - 1, 1], [CC, 1], [CC + 1, 1], [CC, 2]].forEach(([c, r]) => dot(c, r, '#4be36a', live ? .9 : .35)); // Zielmarke ▼
     if (live) {
+      for (let r = 3; r <= 9; r++) dot(CC + 1, r, '#ff7a2e', .55); // schwach orange Begleitspur rechts der Mittellinie, wie beim Clip
+      if (ok) for (let c = 1; c <= 11; c++) if (c !== CC) dot(c, 6, '#4be36a', .8); // gestimmt: Mittellinie und Querreihe ergeben ein Kreuz
       for (let r = 4; r <= 8; r++) dot(cc, r, col, 1); // senkrechte Reihe
       for (let c = Math.min(cc, CC); c <= Math.max(cc, CC); c++) dot(c, 6, col, .55); // Spur zur Mitte
       const nm = M.noteName(sNote % 12, { german: S.german, flat: false }), acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '';
