@@ -619,144 +619,223 @@ function songMenu(s) {
   });
 }
 
-// ---------- Backing-Track-Player mit Looper ----------
+// ---------- Backing-Track-Player mit Looper (Deck wie in DJ-Software) ----------
 let audioEl = null, playerUrl = null, playerStop = null;
 function hidePlayer() {
   if (playerStop) { playerStop(); playerStop = null; }
   if (audioEl) { audioEl.pause(); audioEl = null; }
   if (playerUrl) { URL.revokeObjectURL(playerUrl); playerUrl = null; }
-  $('#player').hidden = true; $('#player').classList.remove('open'); $('#player').innerHTML = ''; document.body.classList.remove('has-player');
+  $$('.deck').forEach(d => d.remove()); document.body.classList.remove('deck-open');
+  $('#player').hidden = true; $('#player').innerHTML = ''; document.body.classList.remove('has-player');
 }
-// Wellenform: grobe Spitzenwerte (ca. 400 Balken) aus der Datei. Klappt das Dekodieren nicht, bleibt die Fläche leer.
-async function peaksOf(blob, n = 400) {
+// Wellenform: 100 Spitzenwerte pro Sekunde. Klappt das Dekodieren nicht, bleibt die Fläche leer.
+async function peaksOf(blob) {
   const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext, c = new Ctx(1, 1, 44100), data = await blob.arrayBuffer();
   const buf = await new Promise((ok, no) => { const r = c.decodeAudioData(data, ok, no); if (r && r.then) r.then(ok, no); });
-  const ch = buf.getChannelData(0), step = Math.max(1, Math.floor(ch.length / n)), out = new Float32Array(n);
-  for (let i = 0; i < n; i++) { let m = 0; for (let j = i * step, e = Math.min(ch.length, j + step); j < e; j += 8) { const v = Math.abs(ch[j]); if (v > m) m = v; } out[i] = m; }
-  const mx = Math.max(...out) || 1; return out.map(v => v / mx);
+  const ch = buf.getChannelData(0), per = Math.max(1, Math.floor(buf.sampleRate / 100)), n = Math.ceil(ch.length / per), out = new Float32Array(n);
+  let mx = 0.0001;
+  for (let i = 0; i < n; i++) { let m = 0; for (let j = i * per, e = Math.min(ch.length, j + per); j < e; j += 4) { const v = Math.abs(ch[j]); if (v > m) m = v; } out[i] = m; if (m > mx) mx = m; }
+  for (let i = 0; i < n; i++) out[i] /= mx;
+  return out;
 }
 const RATES = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25];
+const CUE_COL = ['#ff453a', '#30d158', '#0a84ff', '#ffd60a'];
 async function showPlayer(s) {
   hidePlayer();
   const tracks = [];
   for (const id of s.tracks || []) { const f = await fileDb.get(id); if (f) tracks.push(f); }
   if (!tracks.length) return;
   const p = $('#player'); p.hidden = false; document.body.classList.add('has-player');
-  let idx = 0, A = null, B = null, rate = 1, loopOn = false, gap = 0, train = false, rounds = 0, open = false, peaks = null, inGap = null, gone = false, raf = 0;
-  let loops = [...(s.loops || [])];
+  let idx = 0, A = null, B = null, rate = 1, loopOn = false, gap = 0, train = false, rounds = 0, peaks = null, inGap = null, gone = false, raf = 0, zoom = 8, deck = null;
+  let loops = [...(s.loops || [])], meta = JSON.parse(JSON.stringify(s.deck || {}));
   const a = audioEl = new Audio(); a.preload = 'metadata';
   if ('preservesPitch' in a) a.preservesPitch = true; else if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = true;
   const dur = () => isFinite(a.duration) ? a.duration : 0;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const ft = t => { t = Math.max(0, t || 0); return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
+  const md = () => meta[tracks[idx].id] || (meta[tracks[idx].id] = { bpm: 0, off: 0, cues: [null, null, null, null] });
   const myLoops = () => loops.filter(l => l.file === tracks[idx].id);
-  const saveLoops = async () => { const cur = await getSong(s.id); if (!cur) return; cur.loops = loops; await saveSong(cur); persist(); };
+  const saveDeck = async () => { const cur = await getSong(s.id); if (!cur) return; cur.loops = loops; cur.deck = meta; await saveSong(cur); persist(); };
+  const canLoop = () => A != null && B != null && B - A > .1;
+  const beat = () => md().bpm > 0 ? 60 / md().bpm : 0;
+  const snap = t => { const b = beat(); return b ? Math.max(0, md().off + Math.round((t - md().off) / b) * b) : t; };
   const load = () => {
     if (playerUrl) URL.revokeObjectURL(playerUrl); playerUrl = URL.createObjectURL(tracks[idx].blob); a.src = playerUrl; a.playbackRate = rate;
-    A = B = null; loopOn = false; peaks = null; rounds = 0;
-    peaksOf(tracks[idx].blob).then(pk => { if (!gone) { peaks = pk; paintWave(); } }).catch(() => {});
-    draw();
+    A = B = null; loopOn = false; peaks = null; rounds = 0; draw();
+    peaksOf(tracks[idx].blob).then(pk => { if (!gone) { peaks = pk; paintAll(); } }).catch(() => {});
   };
-  const setRate = r => { rate = clamp(Math.round(r * 100) / 100, .25, 2); a.playbackRate = rate; const rt = $('#rt'); if (rt) { if (![...rt.options].some(o => +o.value === rate)) draw(); else rt.value = rate; } };
-  const gotoLoop = () => { if (A != null) a.currentTime = A; };
-  const canLoop = () => A != null && B != null && B - A > .2;
+  const setRate = r => { rate = clamp(Math.round(r * 100) / 100, .25, 2); a.playbackRate = rate; syncDeck(); const rt = $('#rt'); if (rt) { if (![...rt.options].some(o => +o.value === rate)) draw(); else rt.value = rate; } };
+  const seek = t => { a.currentTime = clamp(t, 0, dur()); };
+  const play = () => { ac(); cancelGap(); if (loopOn && canLoop() && (a.currentTime < A - .05 || a.currentTime >= B)) seek(A); a.play(); };
+  const pause = () => { cancelGap(); a.pause(); };
+  const toggle = () => a.paused ? play() : pause();
+  const cancelGap = () => { if (inGap) { clearTimeout(inGap); inGap = null; } };
+  const wrap = () => {
+    rounds++;
+    if (train && rate < 1 && rounds % 2 === 0) setRate(Math.min(1, rate + .05));
+    if (gap > 0) { a.pause(); seek(A); inGap = setTimeout(() => { inGap = null; if (!gone) a.play(); }, gap * 1000); } else seek(A);
+    syncDeck();
+  };
+  // Loop-Bedienung wie am DJ-Pult
+  const loopIn = () => { A = a.currentTime; if (B != null && B <= A + .1) { B = null; loopOn = false; } renderDeck(); };
+  const loopOut = () => { if (A == null) return toast('Erst IN setzen'); if (a.currentTime <= A + .1) return toast('OUT muss nach IN liegen'); B = a.currentTime; loopOn = true; rounds = 0; seek(A); if (a.paused) play(); renderDeck(); };
+  const reloop = () => { if (!canLoop()) return toast('Erst IN und OUT setzen'); loopOn = !loopOn; rounds = 0; if (loopOn && (a.currentTime < A || a.currentTime >= B)) seek(A); renderDeck(); };
+  const autoLoop = n => { const b = beat(), len = b ? n * b : n, st = b ? snap(a.currentTime) : a.currentTime; A = clamp(st, 0, Math.max(0, dur() - len)); B = Math.min(dur(), A + len); loopOn = true; rounds = 0; if (a.currentTime < A || a.currentTime >= B) seek(A); if (a.paused) play(); renderDeck(); };
+  const resize = f => { if (!canLoop()) return; const len = clamp((B - A) * f, .1, dur() - A); B = A + len; if (a.currentTime >= B) seek(A); renderDeck(); };
 
-  const paintWave = () => {
-    const cv = $('#wv'); if (!cv) return;
-    const w = cv.clientWidth || 300, h = cv.clientHeight || 64, d = Math.min(2, window.devicePixelRatio || 1);
-    if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
-    const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
-    const D = dur() || 1, st = getComputedStyle(cv), ink = st.getPropertyValue('--mut').trim() || st.color, acc = st.getPropertyValue('--btn').trim() || '#5856d6';
-    const x = t => clamp(t / D, 0, 1) * w;
-    if (A != null) { const xb = B != null ? x(B) : w; g.fillStyle = acc; g.globalAlpha = .18; g.fillRect(x(A), 0, xb - x(A), h); g.globalAlpha = 1; }
-    if (peaks) { g.fillStyle = ink; g.globalAlpha = .55; const bw = w / peaks.length; peaks.forEach((v, i) => { const bh = Math.max(1.5, v * (h - 8)); g.fillRect(i * bw + .5, (h - bh) / 2, Math.max(1, bw - 1), bh); }); g.globalAlpha = 1; }
-    else { g.fillStyle = ink; g.globalAlpha = .25; g.fillRect(0, h / 2 - 1, w, 2); g.globalAlpha = 1; }
-    g.fillStyle = acc;
-    for (const [t, lab] of [[A, 'A'], [B, 'B']]) if (t != null) { g.fillRect(x(t) - 1, 0, 2.5, h); g.font = '600 10px system-ui'; g.fillText(lab, clamp(x(t) + 4, 0, w - 10), 11); }
-    g.fillStyle = st.color || '#000'; g.fillRect(x(a.currentTime) - .75, 0, 1.5, h);
-  };
   const tick = () => {
     if (gone) return;
     const t = a.currentTime;
     if (loopOn && canLoop() && !a.paused && !inGap && t >= B - .015) wrap();
     const cur = $('#cur'); if (cur) cur.textContent = fmtTime(t);
     const sk = $('#sk'); if (sk && document.activeElement !== sk) sk.value = t;
-    if (open) paintWave();
+    if (deck) { paintAll(); const tm = $('#dt', deck); if (tm) tm.textContent = ft(t); const rm = $('#dr', deck); if (rm) rm.textContent = '−' + ft(dur() - t); }
     raf = requestAnimationFrame(tick);
   };
-  const wrap = () => {
-    rounds++;
-    if (train && rate < 1 && rounds % 2 === 0) setRate(Math.min(1, rate + .05));
-    const rd = $('#rd'); if (rd) rd.textContent = rounds + ' Runden';
-    if (gap > 0) { a.pause(); inGap = setTimeout(() => { inGap = null; if (!gone) { gotoLoop(); a.play(); } }, gap * 1000); a.currentTime = A; } else gotoLoop();
-  };
-  const cancelGap = () => { if (inGap) { clearTimeout(inGap); inGap = null; } };
 
+  // ---------- Zeichnen ----------
+  const canvasSize = cv => { const w = cv.clientWidth || 300, h = cv.clientHeight || 80, d = Math.min(2, window.devicePixelRatio || 1); if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); } const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; };
+  const paintAll = () => { if (!deck) return; paintZoom(); paintOverview(); };
+  const paintZoom = () => {
+    const cv = $('#wz', deck); if (!cv) return; const [g, w, h] = canvasSize(cv), t0 = a.currentTime, pps = w / zoom, left = t0 - zoom / 2, X = t => (t - left) * pps;
+    if (A != null) { const xa = X(A), xb = B != null ? X(B) : w + 5; g.fillStyle = 'rgba(255,159,10,.22)'; g.fillRect(xa, 0, xb - xa, h); }
+    const b = beat();
+    if (b) { g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; const k0 = Math.ceil((left - md().off) / b), k1 = Math.floor((left + zoom - md().off) / b); for (let k = k0; k <= k1; k++) { const x = Math.round(X(md().off + k * b)) + .5; g.beginPath(); g.moveTo(x, k % 4 === 0 ? 0 : h * .35); g.lineTo(x, k % 4 === 0 ? h : h * .65); g.stroke(); } }
+    if (peaks) {
+      g.fillStyle = '#5ac8fa';
+      for (let x = 0; x < w; x += 2) { const t = left + x / pps, i = Math.floor(t * 100); if (i < 0 || i >= peaks.length) continue; let m = 0; const span = Math.max(1, Math.round(100 * 2 / pps)); for (let j = i; j < Math.min(peaks.length, i + span); j++) if (peaks[j] > m) m = peaks[j]; const bh = Math.max(1, m * (h - 10)); g.fillRect(x, (h - bh) / 2, 1.6, bh); }
+    }
+    g.font = '700 11px system-ui';
+    md().cues.forEach((c, i) => { if (c == null) return; const x = X(c); if (x < -4 || x > w + 4) return; g.fillStyle = CUE_COL[i]; g.fillRect(x - 1, 0, 2, h); g.fillRect(x, 0, 14, 14); g.fillStyle = '#000'; g.fillText(i + 1, x + 4, 11); });
+    for (const [t, lab] of [[A, 'IN'], [B, 'OUT']]) if (t != null) { const x = X(t); g.fillStyle = '#ff9f0a'; g.fillRect(x - 1.5, 0, 3, h); g.fillText(lab, clamp(x + (lab === 'IN' ? 5 : -24), 2, w - 26), h - 5); }
+    g.fillStyle = '#fff'; g.fillRect(w / 2 - 1, 0, 2, h);
+  };
+  const paintOverview = () => {
+    const cv = $('#wo', deck); if (!cv) return; const [g, w, h] = canvasSize(cv), D = dur() || 1, X = t => clamp(t / D, 0, 1) * w;
+    if (A != null) { g.fillStyle = 'rgba(255,159,10,.3)'; g.fillRect(X(A), 0, (B != null ? X(B) : w) - X(A), h); }
+    if (peaks) { g.fillStyle = '#5ac8fa'; g.globalAlpha = .75; const per = peaks.length / w; for (let x = 0; x < w; x += 2) { let m = 0; for (let j = Math.floor(x * per); j < Math.min(peaks.length, Math.floor((x + 2) * per)); j++) if (peaks[j] > m) m = peaks[j]; const bh = Math.max(1, m * (h - 4)); g.fillRect(x, (h - bh) / 2, 1.5, bh); } g.globalAlpha = 1; }
+    md().cues.forEach((c, i) => { if (c != null) { g.fillStyle = CUE_COL[i]; g.fillRect(X(c) - 1, 0, 2, h); } });
+    g.fillStyle = '#fff'; g.fillRect(X(a.currentTime) - 1, 0, 2, h);
+  };
+
+  // ---------- Kompakter Player ----------
   const draw = () => {
     const nm = tracks.length > 1 ? `<select class="inp" id="tsel" style="min-height:34px;padding:4px 6px;flex:1;min-width:0">${tracks.map((t, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : `<div class="nm">${esc(tracks[0].name)}</div>`;
     const rates = [...new Set([...RATES, rate])].sort((x, y) => x - y);
-    const ml = myLoops();
-    p.classList.toggle('open', open);
     p.innerHTML = `<div class="in">
       <div class="row" style="gap:6px;flex-wrap:nowrap">
         <button class="btn icon pri" id="pp" aria-label="Abspielen">${a.paused ? I.play : I.pause}</button>${nm}
-        <button class="btn sm${loopOn ? ' on' : ''}" id="lo" title="Looper öffnen">${I.loop}</button>
+        <button class="btn sm${loopOn ? ' on' : ''}" id="lo" title="Looper öffnen" aria-label="Looper öffnen">${I.loop}</button>
         <select class="inp" id="rt" style="min-height:34px;width:76px;padding:4px" aria-label="Tempo">${rates.map(r => `<option value="${r}"${r === rate ? ' selected' : ''}>${Math.round(r * 100)} %</option>`).join('')}</select>
       </div>
       <div class="row" style="gap:6px;flex-wrap:nowrap;margin-top:4px"><span class="tm num" id="cur">${fmtTime(a.currentTime)}</span><input type="range" id="sk" min="0" max="${dur()}" step="0.1" value="${a.currentTime}" class="grow"><span class="tm num" id="dur">${fmtTime(dur())}</span></div>
-      ${open ? `<div class="lp">
-        <canvas id="wv" class="wv" aria-label="Wellenform. Tippen setzt die Position, die Marken A und B lassen sich ziehen"></canvas>
-        <div class="lprow"><button class="btn sm${A != null ? ' on' : ''}" id="sa">A setzen</button><button class="btn sm" id="am" aria-label="A 0,1 s früher">−</button><span class="tm num">${A == null ? '–' : ft(A)}</span><button class="btn sm" id="ap" aria-label="A 0,1 s später">+</button></div>
-        <div class="lprow"><button class="btn sm${B != null ? ' on' : ''}" id="sb">B setzen</button><button class="btn sm" id="bm" aria-label="B 0,1 s früher">−</button><span class="tm num">${B == null ? '–' : ft(B)}</span><button class="btn sm" id="bp" aria-label="B 0,1 s später">+</button></div>
-        <div class="lprow"><button class="btn sm${loopOn ? ' on' : ''}" id="lt">${I.loop} Schleife ${loopOn ? 'an' : 'aus'}</button><span class="tm num" id="rd" style="min-width:70px">${rounds} Runden</span><button class="btn sm" id="lx">Marken löschen</button></div>
-        <div class="lprow"><label class="mut small" style="display:flex;align-items:center;gap:6px">Pause<select class="inp" id="gp" style="min-height:30px;width:64px;padding:2px 6px">${[0, 1, 2, 3, 5].map(g => `<option value="${g}"${g === gap ? ' selected' : ''}>${g} s</option>`).join('')}</select></label><button class="btn sm${train ? ' on' : ''}" id="tr" title="Nach jeder zweiten Runde 5 % schneller, bis 100 %">Tempo-Training</button></div>
-        <div class="lprow" style="flex-wrap:wrap"><button class="btn sm" id="sv">Loop speichern</button>${ml.map(l => `<span class="chip"><button class="btn sm" data-l="${l.id}">${esc(l.name)}</button><button class="btn sm" data-x="${l.id}" aria-label="Löschen">×</button></span>`).join('')}</div>
-      </div>` : ''}
     </div>`;
-    $('#pp').onclick = () => { ac(); if (a.paused) { cancelGap(); if (loopOn && canLoop() && (a.currentTime < A || a.currentTime >= B)) gotoLoop(); a.play(); } else { cancelGap(); a.pause(); } };
+    $('#pp').onclick = toggle;
     if ($('#tsel')) $('#tsel').onchange = e => { idx = +e.target.value; load(); };
-    $('#lo').onclick = () => { open = !open; draw(); if (open) paintWave(); };
+    $('#lo').onclick = openDeck;
     $('#rt').onchange = e => { train = false; setRate(+e.target.value); };
     $('#sk').oninput = e => { a.currentTime = +e.target.value; };
-    if (!open) return;
-    const setA = t => { A = clamp(t, 0, dur()); if (B != null && B <= A + .2) B = null; if (B == null) loopOn = false; draw(); paintWave(); };
-    const setB = t => { if (A == null) return toast('Erst A setzen'); if (t <= A + .2) return toast('B muss nach A liegen'); B = clamp(t, 0, dur()); draw(); paintWave(); };
-    $('#sa').onclick = () => setA(a.currentTime);
-    $('#sb').onclick = () => { if (A == null) return toast('Erst A setzen'); setB(a.currentTime); if (!loopOn) { loopOn = true; draw(); } gotoLoop(); if (a.paused) { ac(); a.play(); } };
-    $('#am').onclick = () => A != null && setA(A - .1); $('#ap').onclick = () => A != null && setA(A + .1);
-    $('#bm').onclick = () => B != null && setB(B - .1); $('#bp').onclick = () => B != null && setB(B + .1);
-    $('#lt').onclick = () => { if (!canLoop()) return toast('Erst A und B setzen'); loopOn = !loopOn; rounds = 0; if (loopOn && (a.currentTime < A || a.currentTime >= B)) gotoLoop(); draw(); };
-    $('#lx').onclick = () => { A = B = null; loopOn = false; rounds = 0; cancelGap(); draw(); };
-    $('#gp').onchange = e => { gap = +e.target.value; };
-    $('#tr').onclick = () => { train = !train; if (train && rate >= 1) { setRate(.7); toast('Training startet bei 70 %'); } draw(); };
-    $('#sv').onclick = async () => {
-      if (!canLoop()) return toast('Erst A und B setzen');
-      const name = (prompt('Name für diesen Loop', `Loop ${myLoops().length + 1}`) || '').trim(); if (!name) return;
-      loops.push({ id: uid(), name, a: A, b: B, file: tracks[idx].id }); await saveLoops(); draw(); paintWave(); toast('Loop gespeichert');
-    };
-    p.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const l = loops.find(x => x.id === b.dataset.l); if (!l) return; A = l.a; B = l.b; loopOn = true; rounds = 0; gotoLoop(); draw(); paintWave(); if (a.paused) { ac(); a.play(); } });
-    p.querySelectorAll('[data-x]').forEach(b => b.onclick = async () => { const l = loops.find(x => x.id === b.dataset.x); if (!l || !confirm(`Loop „${l.name}“ löschen?`)) return; loops = loops.filter(x => x !== l); await saveLoops(); draw(); paintWave(); });
-    // Wellenform: tippen = springen, Marken A/B nahe am Finger werden gezogen
-    const cv = $('#wv'); let drag = null;
-    const tAt = e => { const r = cv.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * dur(); };
-    cv.onpointerdown = e => {
-      cv.setPointerCapture(e.pointerId); const t = tAt(e), px = dur() ? cv.getBoundingClientRect().width / dur() : 0;
-      const near = m => m != null && Math.abs(m - t) * px < 16;
-      drag = near(A) && (!near(B) || Math.abs(A - t) <= Math.abs(B - t)) ? 'A' : near(B) ? 'B' : 'seek';
-      if (drag === 'seek') a.currentTime = t;
-    };
-    cv.onpointermove = e => {
-      if (!drag) return; const t = tAt(e);
-      if (drag === 'seek') a.currentTime = t;
-      else if (drag === 'A') { A = clamp(Math.min(t, B != null ? B - .2 : t), 0, dur()); paintWave(); }
-      else { B = clamp(Math.max(t, A + .2), 0, dur()); paintWave(); }
-    };
-    cv.onpointerup = cv.onpointercancel = () => { if (drag === 'A' || drag === 'B') draw(); drag = null; };
-    cv.style.touchAction = 'none';
   };
-  a.addEventListener('loadedmetadata', () => { const sk = $('#sk'); if (sk) sk.max = dur(); $('#dur') && ($('#dur').textContent = fmtTime(dur())); paintWave(); });
-  a.addEventListener('play', () => { $('#pp') && ($('#pp').innerHTML = I.pause); keepAwake(true); });
-  a.addEventListener('pause', () => { $('#pp') && ($('#pp').innerHTML = I.play); });
+
+  // ---------- Deck ----------
+  const openDeck = () => { if (deck) return; deck = document.createElement('div'); deck.className = 'deck'; document.body.appendChild(deck); document.body.classList.add('deck-open'); renderDeck(); };
+  const closeDeck = () => { if (deck) { deck.remove(); deck = null; } document.body.classList.remove('deck-open'); draw(); };
+  const syncDeck = () => {
+    if (!deck) return;
+    const set = (sel, fn) => { const e = $(sel, deck); if (e) fn(e); };
+    set('#rdv', e => e.textContent = (rate * 100).toFixed(0) + ' %'); set('#rg', e => e.value = rate);
+    set('#rdn', e => e.textContent = rounds); set('#pl', e => e.innerHTML = a.paused ? I.play : I.pause);
+  };
+  const renderDeck = () => {
+    if (!deck) return;
+    const m = md(), b = beat(), ml = myLoops(), unit = b ? 'Beats' : 'Sek.', pads = [1, 2, 4, 8, 16], len = canLoop() ? B - A : 0;
+    deck.innerHTML = `<div class="dk">
+      <div class="dk-h"><div class="dk-t">${tracks.length > 1 ? `<select class="inp" id="dsel">${tracks.map((t, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : esc(tracks[0].name)}</div><button class="dk-b" id="dx" aria-label="Schließen">${'✕'}</button></div>
+      <canvas id="wz" class="wz" aria-label="Wellenform, ziehen zum Spulen, Loop-Marken ziehen zum Verschieben"></canvas>
+      <canvas id="wo" class="wo" aria-label="Übersicht, tippen zum Springen"></canvas>
+      <div class="dk-tm"><span class="num" id="dt">${ft(a.currentTime)}</span><span class="dk-zm"><button class="dk-b s" id="zo" aria-label="Verkleinern">−</button><span>Zoom</span><button class="dk-b s" id="zi" aria-label="Vergrößern">+</button></span><span class="num" id="dr">−${ft(dur() - a.currentTime)}</span></div>
+      <div class="dk-tr">
+        <button class="dk-b big" id="cue" aria-label="Zum Loop-Start oder Anfang">⏮</button>
+        <button class="dk-b big play" id="pl" aria-label="Abspielen oder Pause">${a.paused ? I.play : I.pause}</button>
+        <button class="dk-b big" id="bk5" aria-label="5 Sekunden zurück">−5 s</button><button class="dk-b big" id="fw5" aria-label="5 Sekunden vor">+5 s</button>
+      </div>
+      <div class="dk-sec"><b>LOOP</b><span class="num${loopOn ? ' hot' : ''}">${canLoop() ? ft(A) + ' → ' + ft(B) + (b ? ` · ${(len / b).toFixed(len / b % 1 ? 1 : 0)} Beats` : ` · ${len.toFixed(1)} s`) : 'kein Loop'}</span></div>
+      <div class="dk-lp">
+        <button class="dk-b ${A != null ? 'lit' : ''}" id="in">IN</button><button class="dk-b ${B != null ? 'lit' : ''}" id="out">OUT</button>
+        <button class="dk-b ${loopOn ? 'hot' : ''}" id="rl">${loopOn ? 'EXIT' : canLoop() ? 'RELOOP' : 'LOOP'}</button>
+        <button class="dk-b" id="hf" aria-label="Loop halbieren">÷2</button><button class="dk-b" id="dbl" aria-label="Loop verdoppeln">×2</button>
+      </div>
+      <div class="dk-sec"><b>AUTO-LOOP</b><span class="mut">${unit} ab jetzt</span></div>
+      <div class="dk-pads">${pads.map(n => `<button class="dk-b" data-al="${n}">${n}</button>`).join('')}</div>
+      <div class="dk-sec"><b>CUES</b><span class="mut">Tippen: setzen oder springen · halten: löschen</span></div>
+      <div class="dk-pads">${m.cues.map((c, i) => `<button class="dk-b cue" data-cue="${i}" style="--c:${CUE_COL[i]}"${c != null ? ' data-set="1"' : ''}>${i + 1}${c != null ? `<small>${ft(c)}</small>` : ''}</button>`).join('')}</div>
+      <div class="dk-sec"><b>TEMPO</b><span class="num hot" id="rdv">${(rate * 100).toFixed(0)} %</span></div>
+      <div class="dk-lp"><input type="range" id="rg" min="0.5" max="1.25" step="0.01" value="${rate}" style="flex:1"><button class="dk-b" id="r1">100 %</button></div>
+      <div class="dk-lp">
+        <button class="dk-b ${train ? 'lit' : ''}" id="tr">Training</button>
+        <label class="dk-sel">Pause<select class="inp" id="gp">${[0, 1, 2, 3, 5].map(g => `<option value="${g}"${g === gap ? ' selected' : ''}>${g} s</option>`).join('')}</select></label>
+        <span class="dk-rd">Runde <b id="rdn">${rounds}</b></span>
+      </div>
+      <div class="dk-sec"><b>RASTER</b><span class="mut">${b ? m.bpm.toFixed(1) + ' BPM' : 'ohne BPM zählt der Auto-Loop in Sekunden'}</span></div>
+      <div class="dk-lp">
+        <button class="dk-b" id="tap">TAP</button><button class="dk-b s2" id="bm" aria-label="BPM −0,1">−</button><button class="dk-b s2" id="bp" aria-label="BPM +0,1">+</button>
+        <button class="dk-b" id="grid">Raster hier</button><button class="dk-b" id="nogrid">aus</button>
+      </div>
+      <div class="dk-sec"><b>GESPEICHERT</b><button class="dk-b s3" id="sv">+ Loop speichern</button></div>
+      <div class="dk-chips">${ml.length ? ml.map(l => `<span class="dk-chip"><button data-l="${l.id}">${esc(l.name)} <small>${ft(l.a)}–${ft(l.b)}</small></button><button data-x="${l.id}" aria-label="Löschen">×</button></span>`).join('') : '<span class="mut small">Noch keine Loops gespeichert.</span>'}</div>
+    </div>`;
+    const q = sel => $(sel, deck);
+    q('#dx').onclick = closeDeck; if (q('#dsel')) q('#dsel').onchange = e => { idx = +e.target.value; load(); renderDeck(); };
+    q('#pl').onclick = () => { toggle(); syncDeck(); }; q('#cue').onclick = () => seek(loopOn && canLoop() ? A : 0);
+    q('#bk5').onclick = () => seek(a.currentTime - 5); q('#fw5').onclick = () => seek(a.currentTime + 5);
+    q('#zi').onclick = () => { zoom = Math.max(2, zoom / 1.6); }; q('#zo').onclick = () => { zoom = Math.min(40, zoom * 1.6); };
+    q('#in').onclick = loopIn; q('#out').onclick = loopOut; q('#rl').onclick = reloop; q('#hf').onclick = () => resize(.5); q('#dbl').onclick = () => resize(2);
+    deck.querySelectorAll('[data-al]').forEach(x => x.onclick = () => autoLoop(+x.dataset.al));
+    q('#rg').oninput = e => { train = false; setRate(+e.target.value); }; q('#r1').onclick = () => { train = false; setRate(1); };
+    q('#tr').onclick = () => { train = !train; if (train && rate >= 1) { setRate(.7); toast('Training startet bei 70 %'); } renderDeck(); };
+    q('#gp').onchange = e => { gap = +e.target.value; };
+    // Raster
+    let taps = [];
+    q('#tap').onclick = () => { const n = performance.now(); if (taps.length && n - taps[taps.length - 1] > 2000) taps = []; taps.push(n); if (taps.length > 1) { const iv = (taps[taps.length - 1] - taps[0]) / (taps.length - 1); md().bpm = Math.round(60000 / iv * 10) / 10; if (taps.length === 2 || taps.length % 4 === 0) { md().off = md().off || a.currentTime; } saveDeck(); renderDeck(); } else toast('Weiter im Takt tippen'); };
+    q('#bm').onclick = () => { if (md().bpm) { md().bpm = Math.round((md().bpm - .1) * 10) / 10; saveDeck(); renderDeck(); } }; q('#bp').onclick = () => { md().bpm = Math.round(((md().bpm || 119.9) + .1) * 10) / 10; saveDeck(); renderDeck(); };
+    q('#grid').onclick = () => { if (!md().bpm) return toast('Erst BPM tippen (TAP)'); md().off = a.currentTime; saveDeck(); toast('Raster beginnt hier'); };
+    q('#nogrid').onclick = () => { md().bpm = 0; md().off = 0; saveDeck(); renderDeck(); };
+    // Cues: tippen = setzen/springen, halten = löschen
+    deck.querySelectorAll('[data-cue]').forEach(x => {
+      const i = +x.dataset.cue; let t = null, long = false;
+      x.onpointerdown = () => { long = false; t = setTimeout(() => { long = true; if (md().cues[i] != null) { md().cues[i] = null; saveDeck(); renderDeck(); } }, 600); };
+      x.onpointerup = x.onpointerleave = x.onpointercancel = () => clearTimeout(t);
+      x.onclick = () => { if (long) return; if (md().cues[i] == null) { md().cues[i] = a.currentTime; saveDeck(); renderDeck(); } else { seek(md().cues[i]); if (a.paused) play(); } };
+    });
+    q('#sv').onclick = async () => {
+      if (!canLoop()) return toast('Erst IN und OUT setzen');
+      const name = (prompt('Name für diesen Loop', `Loop ${ml.length + 1}`) || '').trim(); if (!name) return;
+      loops.push({ id: uid(), name, a: A, b: B, file: tracks[idx].id }); await saveDeck(); renderDeck(); toast('Loop gespeichert');
+    };
+    deck.querySelectorAll('[data-l]').forEach(x => x.onclick = () => { const l = loops.find(y => y.id === x.dataset.l); if (!l) return; A = l.a; B = l.b; loopOn = true; rounds = 0; seek(A); if (a.paused) play(); renderDeck(); });
+    deck.querySelectorAll('[data-x]').forEach(x => x.onclick = async () => { const l = loops.find(y => y.id === x.dataset.x); if (!l || !confirm(`Loop „${l.name}“ löschen?`)) return; loops = loops.filter(y => y !== l); await saveDeck(); renderDeck(); });
+    // Zoom-Wellenform: ziehen = spulen, Loop-Marken nahe am Finger = verschieben
+    const wz = q('#wz'); let drag = null;
+    const pps = () => wz.getBoundingClientRect().width / zoom, tAt = e => a.currentTime + (e.clientX - wz.getBoundingClientRect().left - wz.getBoundingClientRect().width / 2) / pps();
+    wz.style.touchAction = 'none';
+    wz.onpointerdown = e => {
+      wz.setPointerCapture(e.pointerId); const t = tAt(e), near = x => x != null && Math.abs(x - t) * pps() < 18;
+      drag = near(A) && (!near(B) || Math.abs(A - t) <= Math.abs(B - t)) ? { k: 'A' } : near(B) ? { k: 'B' } : { k: 'scrub', x: e.clientX, t0: a.currentTime, was: !a.paused };
+    };
+    wz.onpointermove = e => {
+      if (!drag) return;
+      if (drag.k === 'scrub') seek(drag.t0 - (e.clientX - drag.x) / pps());
+      else if (drag.k === 'A') A = clamp(Math.min(snap(tAt(e)), B != null ? B - .1 : 1e9), 0, dur()); else B = clamp(Math.max(snap(tAt(e)), A + .1), 0, dur());
+    };
+    wz.onpointerup = wz.onpointercancel = () => { const k = drag && drag.k; drag = null; if (k === 'A' || k === 'B') renderDeck(); };
+    const wo = q('#wo'); const seekO = e => { const r = wo.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * dur()); }; let od = false;
+    wo.style.touchAction = 'none'; wo.onpointerdown = e => { od = true; wo.setPointerCapture(e.pointerId); seekO(e); }; wo.onpointermove = e => { if (od) seekO(e); }; wo.onpointerup = wo.onpointercancel = () => { od = false; };
+    paintAll();
+  };
+
+  a.addEventListener('loadedmetadata', () => { const sk = $('#sk'); if (sk) sk.max = dur(); $('#dur') && ($('#dur').textContent = fmtTime(dur())); });
+  a.addEventListener('play', () => { $('#pp') && ($('#pp').innerHTML = I.pause); syncDeck(); keepAwake(true); });
+  a.addEventListener('pause', () => { $('#pp') && ($('#pp').innerHTML = I.play); syncDeck(); });
   a.addEventListener('ended', () => { if (loopOn && canLoop()) { wrap(); if (!inGap) a.play(); } });
   playerStop = () => { gone = true; cancelAnimationFrame(raf); cancelGap(); };
   load(); raf = requestAnimationFrame(tick);
