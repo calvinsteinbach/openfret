@@ -1452,7 +1452,8 @@ async function viewMetronome() {
     const sy = scrollY, inf = info(), g = groups(), acc = accents();
     let pi = 0;
     const pulses = g.map((n, gi) => `<span class="mg">${Array.from({ length: n }, () => { const i = pi++, l = acc[i]; return `<button class="mp l${l}" data-p="${i}" aria-label="Schlag ${i + 1}, ${ACC_NAMES[l]}"><i></i><i></i><i></i></button>`; }).join('')}</span>`).join('');
-    main.innerHTML = `<div class="metro">
+    const again = !!main.querySelector('.metro');
+    main.innerHTML = `<div class="metro${again ? ' again' : ''}">
       <button class="bpm num" id="bpm" aria-label="BPM eingeben">${ms.bpm}</button>
       <div class="mu" id="mu"></div><div class="mn" id="bn"></div>
       <div class="mpulses" id="bt">${pulses}</div>
@@ -1506,10 +1507,10 @@ async function viewMetronome() {
   main.onpointerup = main.onpointercancel = main.onpointerleave = stopHold;
   main.onclick = e => {
     const d = e.target.closest('[data-d]'); if (d) { if (!held) setBpm(ms.bpm + +d.dataset.d); held = false; return; }
-    const p = e.target.closest('.mp'); if (p) { const i = +p.dataset.p, a = [...accents()]; a[i] = (a[i] + 1) % 4; ms.acc[key()] = a; persist(); apply(); render(); return; }
+    const p = e.target.closest('.mp'); if (p) { const i = +p.dataset.p, a = [...accents()]; a[i] = (a[i] + 1) % 4; ms.acc[key()] = a; persist(); apply(); p.className = `mp l${a[i]}`; p.setAttribute('aria-label', `Schlag ${i + 1}, ${ACC_NAMES[a[i]]}`); return; }
     const gg = e.target.closest('[data-g]'); if (gg) { ms.groups = gg.dataset.g.split('+').map(Number); persist(); render(); apply(); return; }
-    const sb = e.target.closest('#sb [data-v]'); if (sb) { const v = sb.dataset.v; if (v === 'sw') { ms.swing = true; } else { ms.swing = false; ms.sub = +v; } persist(); apply(); render(); return; }
-    const ci = e.target.closest('#ci [data-v]'); if (ci) { ms.countIn = +ci.dataset.v; persist(); apply(); render(); return; }
+    const sb = e.target.closest('#sb [data-v]'); if (sb) { const v = sb.dataset.v; if (v === 'sw') { ms.swing = true; } else { ms.swing = false; ms.sub = +v; } persist(); apply(); $$('#sb button').forEach(x => x.classList.toggle('on', x.dataset.v === 'sw' ? ms.swing : !ms.swing && +x.dataset.v === ms.sub)); return; }
+    const ci = e.target.closest('#ci [data-v]'); if (ci) { ms.countIn = +ci.dataset.v; persist(); apply(); $$('#ci button').forEach(x => x.classList.toggle('on', +x.dataset.v === ms.countIn)); return; }
     if (e.target.closest('#ss')) return toggleRun();
     if (e.target.closest('#tap')) return tap();
     if (e.target.closest('#ts')) return sheetSig();
