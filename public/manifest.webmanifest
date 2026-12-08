@@ -1,7 +1,7 @@
 {
   "name": "OpenFret",
   "short_name": "OpenFret",
-  "description": "play guitar. not subscriptions",
+  "description": "frets. not subscriptions",
   "start_url": "./",
   "scope": "./",
   "id": "./",

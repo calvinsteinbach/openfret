@@ -2,7 +2,7 @@
 
 # OpenFret
 
-**play guitar. not subscriptions.** Gitarren- und Ukulele-App ohne Werbung, ohne Abo, ohne Konto.
+**frets. not subscriptions.** Gitarren- und Ukulele-App ohne Werbung, ohne Abo, ohne Konto.
 Teil von OpenSuite. Von Calvin Steinbach.
 
 **https://calvinsteinbach.github.io/openfret/**
