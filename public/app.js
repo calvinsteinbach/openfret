@@ -6,6 +6,9 @@ import { strum, refTone, Metronome, Tuner, ac } from './audio.js';
 import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js';
 import { PD_SONGS } from './songs.js';
 
+// Angezeigte Version (Mehr, ganz unten). Bei jedem Release von Hand erhöhen, wie bei OpenBite.
+const APP_VERSION = '1.0.0';
+
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -807,14 +810,14 @@ async function viewMore() {
     </ul></div>
     <p class="help" style="margin:8px 2px 0">Alles liegt nur auf diesem Gerät im Speicher der App. Wer die App vom Home-Bildschirm löscht oder das Handy wechselt, braucht eine Sicherung.</p>
 
-    <div class="h2">Über</div>
+    <div class="h2">Quellen und Lizenzen</div>
     <div class="card" style="padding:14px">
-      <b>OpenFret</b> · play guitar. not subscriptions.
-      <p class="help">Teil von OpenSuite. Keine Werbung, kein Abo, kein Konto, kein Server. Von Calvin Steinbach.</p>
-      <p class="help">Akkorddaten: <a href="https://github.com/tombatossals/chords-db" target="_blank" rel="noopener">chords-db</a> von David Rubert, MIT-Lizenz. Startsongs: gemeinfreie Lieder, Akkorde und Tabs für OpenFret geschrieben.</p>
+      <p class="help" style="margin:0 0 6px">Teil von OpenSuite. Keine Werbung, kein Abo, kein Konto, kein Server.</p>
+      <p class="help" style="margin:0">Akkorddaten: <a href="https://github.com/tombatossals/chords-db" target="_blank" rel="noopener">chords-db</a> von David Rubert, MIT-Lizenz. Startsongs: gemeinfreie Lieder, Akkorde und Tabs für OpenFret geschrieben.</p>
     </div>
     <div class="h2">Zurücksetzen</div>
-    <div class="card"><ul class="list"><li class="set"><div class="l">Alle eigenen Songs und Dateien löschen</div><button class="btn sm danger" id="wipe">Löschen</button></li></ul></div>`;
+    <div class="card"><ul class="list"><li class="set"><div class="l">Alle eigenen Songs und Dateien löschen</div><button class="btn sm danger" id="wipe">Löschen</button></li></ul></div>
+    <footer class="about"><svg class="alogo" viewBox="14 12 72 74" aria-hidden="true"><rect x="23.0" y="15.0" width="54.0" height="5.0" class="gz"/><rect x="23.1" y="20.0" width="1.8" height="62.0" class="gz"/><rect x="33.5" y="20.0" width="1.8" height="62.0" class="gz"/><rect x="43.9" y="20.0" width="1.8" height="62.0" class="gz"/><rect x="54.3" y="20.0" width="1.8" height="62.0" class="gz"/><rect x="64.7" y="20.0" width="1.8" height="62.0" class="gz"/><rect x="75.1" y="20.0" width="1.8" height="62.0" class="gz"/><rect x="24.0" y="34.8" width="52.0" height="1.4" class="gz"/><rect x="24.0" y="50.3" width="52.0" height="1.4" class="gz"/><rect x="24.0" y="65.8" width="52.0" height="1.4" class="gz"/><rect x="24.0" y="81.3" width="52.0" height="1.4" class="gz"/><rect x="28.9" y="53.2" width="11.0" height="11.0" class="dk"/><rect x="39.3" y="37.8" width="11.0" height="11.0" class="dk"/><rect x="60.1" y="22.2" width="11.0" height="11.0" class="dk"/></svg><div><b>OpenFret</b><span>play guitar. not subscriptions</span><small><span id="appVer">Version ${APP_VERSION}</span> · von Calvin Steinbach</small></div></footer>`;
   const segSet = (sel, fn) => { $(sel).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; $$(sel + ' button').forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset.v); }; };
   segSet('#th', v => { save({ theme: v }); applyTheme(); });
   segSet('#si', v => save({ instrument: v }));
