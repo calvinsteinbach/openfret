@@ -39,8 +39,13 @@ function toast(msg, ms = 2600) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
   setTimeout(() => t.remove(), ms);
 }
-function setTop(html) { top.innerHTML = html; }
-function applyTheme() { if (S.theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = S.theme; }
+function setTop(html, compact = false) { top.innerHTML = html; top.parentElement.classList.toggle('compact', compact); }
+function applyTheme() {
+  const d = document.documentElement.dataset;
+  if (S.theme === 'system') delete d.theme; else d.theme = S.theme;
+  if (!S.accent || S.accent === 'indigo') delete d.accent; else d.accent = S.accent;
+}
+const ACCENTS = [['indigo', '#5856d6', 'Indigo'], ['violett', '#9446d8', 'Violett'], ['pink', '#d93a72', 'Pink'], ['salbei', '#2f8a5d', 'Salbei'], ['ozean', '#1a6fe0', 'Ozean']];
 function save(patch) { S = settings.set(patch); }
 const INST = { guitar: 'Gitarre', ukulele: 'Ukulele' };
 const fmtTime = s => !isFinite(s) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -292,7 +297,7 @@ async function viewSong(id) {
     <h1>${esc(s.title)}<small>${esc(s.artist || '')}</small></h1>
     <button class="btn icon ghost" id="fav" aria-label="Favorit">${s.fav ? I.starOn : I.star}</button>
     ${s.kind === 'chordpro' || !s.kind ? `<button class="btn icon ghost" id="ed" aria-label="Bearbeiten">${I.edit}</button>` : ''}
-    <button class="btn icon ghost" id="mn" aria-label="Mehr">${I.dots}</button>`);
+    <button class="btn icon ghost" id="mn" aria-label="Mehr">${I.dots}</button>`, true);
   $('#bk').onclick = () => history.length > 1 ? history.back() : nav('#/songs');
   if ($('#ed')) $('#ed').onclick = () => nav('#/edit/' + encodeURIComponent(s.id));
   $('#fav').onclick = async () => { s.fav = !s.fav; await saveSong({ ...s }); $('#fav').innerHTML = s.fav ? I.starOn : I.star; };
@@ -531,7 +536,7 @@ async function viewEdit(id) {
   const isNew = id === 'new';
   const s = isNew ? { id: uid(), kind: 'chordpro', text: '', title: '', artist: '', instrument: S.instrument, tracks: [], createdAt: Date.now() } : await getSong(id);
   if (!s) { main.innerHTML = '<p class="empty">Song nicht gefunden.</p>'; return; }
-  setTop(`<button class="btn ghost" id="cx">Abbrechen</button><h1 style="text-align:center">${isNew ? 'Neuer Song' : 'Bearbeiten'}</h1><button class="btn pri" id="sv">Sichern</button>`);
+  setTop(`<button class="btn ghost" id="cx">Abbrechen</button><h1 style="text-align:center">${isNew ? 'Neuer Song' : 'Bearbeiten'}</h1><button class="btn pri" id="sv">Sichern</button>`, true);
   main.innerHTML = `<div style="margin-top:14px">
     <label class="field"><span>Titel</span><input class="inp" id="ti" value="${esc(s.title)}" placeholder="Wird sonst aus {title: …} gelesen"></label>
     <label class="field"><span>Interpret</span><input class="inp" id="ar" value="${esc(s.artist || '')}"></label>
@@ -629,7 +634,7 @@ async function viewTuner() {
   const tun = TUNINGS[S.tuning] ? S.tuning : 'guitar-standard';
   main.innerHTML = `<div style="margin-top:14px"><select class="inp" id="tu">${Object.entries(TUNINGS).map(([k, [l]]) => `<option value="${k}"${k === tun ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
     <div class="tuner">
-      <div class="note num" id="nn">–</div>
+      <div class="note num" id="nn"><span style="color:var(--ter);font-weight:300">–</span></div>
       <div class="hz num" id="hz">Mikrofon starten und eine Saite anschlagen</div>
       <div class="meter" id="mt"><div class="zone"></div>${[-50, -25, 0, 25, 50].map(c => `<div class="tick" style="left:${50 + c}%"></div>`).join('')}<div class="needle" id="nd"></div></div>
       <div class="scale"><span>−50</span><span>tief</span><span>0</span><span>hoch</span><span>+50 Cent</span></div>
@@ -679,7 +684,7 @@ const TEMPO_NAMES = [[40, 'Grave'], [60, 'Largo'], [66, 'Larghetto'], [76, 'Adag
 async function viewMetronome() {
   setTop(`<h1>Metronom</h1>`);
   metro = metro || new Metronome();
-  Object.assign(metro, { bpm: S.bpm, beats: S.beats, sub: S.sub, accent: S.accent });
+  Object.assign(metro, { bpm: S.bpm, beats: S.beats, sub: S.sub, accent: S.accentBeat });
   main.innerHTML = `<div class="metro">
     <div class="bpm num" id="bpm">${S.bpm}</div><div class="bpm-name" id="bn"></div>
     <div class="beats" id="bt"></div>
@@ -688,7 +693,7 @@ async function viewMetronome() {
     <div class="row" style="justify-content:center;margin-top:14px">
       <label class="row small">Takt <select class="inp" id="be" style="width:auto">${[1, 2, 3, 4, 5, 6, 7, 9, 12].map(n => `<option${n === S.beats ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <label class="row small">Unterteilung <select class="inp" id="sb" style="width:auto">${[[1, 'Viertel'], [2, 'Achtel'], [3, 'Triolen'], [4, 'Sechzehntel']].map(([v, l]) => `<option value="${v}"${v === S.sub ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <button class="btn${S.accent ? ' on' : ''}" id="acb">Betonung auf 1</button>
+      <button class="btn${S.accentBeat ? ' on' : ''}" id="acb">Betonung auf 1</button>
     </div>
     <div class="row" style="margin-top:18px;flex-wrap:nowrap"><button class="btn big grow" id="tap">Tippen</button><button class="btn pri big grow" id="ss">${metro.running ? 'Stopp' : 'Start'}</button></div>
     <p class="help" style="margin-top:10px">Tippen: im Takt mehrmals antippen, das Tempo wird übernommen.</p></div>`;
@@ -700,7 +705,7 @@ async function viewMetronome() {
   $('#sl').oninput = e => setBpm(+e.target.value);
   $('#be').onchange = e => { metro.beats = +e.target.value; save({ beats: metro.beats }); drawBeats(); };
   $('#sb').onchange = e => { metro.sub = +e.target.value; save({ sub: metro.sub }); };
-  $('#acb').onclick = () => { metro.accent = !metro.accent; save({ accent: metro.accent }); $('#acb').classList.toggle('on', metro.accent); drawBeats(); };
+  $('#acb').onclick = () => { metro.accent = !metro.accent; save({ accentBeat: metro.accent }); $('#acb').classList.toggle('on', metro.accent); drawBeats(); };
   $('#ss').onclick = () => { if (metro.running) { metro.stop(); keepAwake(false); } else { ac(); metro.start(); keepAwake(true); } $('#ss').textContent = metro.running ? 'Stopp' : 'Start'; };
   let taps = [];
   $('#tap').onclick = () => {
@@ -721,8 +726,9 @@ async function viewMore() {
   main.innerHTML = `
     <div class="h2">Darstellung</div>
     <div class="card"><ul class="list">
-      <li class="set"><div class="l">Erscheinungsbild</div><div class="seg" id="th">${[['system', 'System'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => `<button data-v="${k}" class="${S.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div></li>
-      <li class="set"><div class="l">Standard-Instrument</div><div class="seg" id="si">${[['guitar', 'Gitarre'], ['ukulele', 'Ukulele']].map(([k, l]) => `<button data-v="${k}" class="${S.instrument === k ? 'on' : ''}">${l}</button>`).join('')}</div></li>
+      <li class="set"><div class="l">Aussehen</div><div class="seg" id="th">${[['system', 'System'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) => `<button data-v="${k}" class="${S.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div></li>
+      <li class="set"><div class="l">Akzentfarbe</div><div class="accents" id="acc">${ACCENTS.map(([k, c, l]) => `<button data-v="${k}" style="--sw:${c}" class="${(S.accent || 'indigo') === k ? 'on' : ''}" aria-label="${l}" title="${l}"></button>`).join('')}</div></li>
+      <li class="set"><div class="l">Instrument</div><div class="seg" id="si">${[['guitar', 'Gitarre'], ['ukulele', 'Ukulele']].map(([k, l]) => `<button data-v="${k}" class="${S.instrument === k ? 'on' : ''}">${l}</button>`).join('')}</div></li>
       <li class="set"><div class="l">Akkordnamen<small>Deutsch: H und B, international: B und Bb</small></div><div class="seg" id="ge"><button data-v="1" class="${S.german ? 'on' : ''}">H</button><button data-v="0" class="${S.german ? '' : 'on'}">B</button></div></li>
       <li class="set"><div class="l">Linkshänder<small>Griffbilder spiegeln</small></div><div class="seg" id="lf"><button data-v="0" class="${S.lefty ? '' : 'on'}">Aus</button><button data-v="1" class="${S.lefty ? 'on' : ''}">An</button></div></li>
       <li class="set"><div class="l">Kammerton A</div><div class="row"><button class="btn sm" data-a4="-1">−</button><span class="num" id="a4">${S.a4} Hz</span><button class="btn sm" data-a4="1">+</button></div></li>
@@ -753,6 +759,7 @@ async function viewMore() {
   const segSet = (sel, fn) => { $(sel).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; $$(sel + ' button').forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset.v); }; };
   segSet('#th', v => { save({ theme: v }); applyTheme(); });
   segSet('#si', v => save({ instrument: v }));
+  segSet('#acc', v => { save({ accent: v }); applyTheme(); });
   segSet('#ge', v => save({ german: v === '1' }));
   segSet('#lf', v => save({ lefty: v === '1' }));
   main.onclick = e => { const b = e.target.closest('[data-a4]'); if (!b) return; save({ a4: Math.max(415, Math.min(466, S.a4 + +b.dataset.a4)) }); $('#a4').textContent = S.a4 + ' Hz'; };

@@ -43,7 +43,7 @@ export const files = {
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-const DEFAULTS = { theme: 'system', instrument: 'guitar', german: true, lefty: false, fontSize: 16, tuning: 'guitar-standard', bpm: 90, beats: 4, sub: 1, accent: true, a4: 440, sound: 'click' };
+const DEFAULTS = { theme: 'system', instrument: 'guitar', german: true, lefty: false, fontSize: 16, tuning: 'guitar-standard', bpm: 90, beats: 4, sub: 1, accentBeat: true, accent: 'indigo', a4: 440, sound: 'click' };
 export const settings = {
   get() { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('of:settings') || '{}') }; } catch { return { ...DEFAULTS }; } },
   set(patch) { const s = { ...this.get(), ...patch }; localStorage.setItem('of:settings', JSON.stringify(s)); return s; },

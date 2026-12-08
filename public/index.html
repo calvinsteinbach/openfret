@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>OpenFret</title>
 <meta name="description" content="Gitarren- und Ukulele-App ohne Werbung und Abo: Songbuch, Tabs, Akkorde, Stimmgerät, Metronom.">
-<meta name="theme-color" content="#111213">
+<meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,7 +14,7 @@
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./icon-180.png">
 <link rel="stylesheet" href="./style.css?v=1">
-<script>try{var t=JSON.parse(localStorage.getItem('of:settings')||'{}').theme;if(t&&t!=='system')document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var o=JSON.parse(localStorage.getItem('of:settings')||'{}'),d=document.documentElement.dataset;if(o.theme&&o.theme!=='system')d.theme=o.theme;if(o.accent&&o.accent!=='indigo')d.accent=o.accent}catch(e){}</script>
 </head>
 <body>
 <header class="top"><div class="in" id="top"></div></header>
