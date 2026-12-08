@@ -427,3 +427,10 @@ html{scrollbar-width:none}
 .metro.again{animation:none}
 .mp,.mset .seg button,.stp button,.sw,.sw i{-webkit-tap-highlight-color:transparent}
 .mpulses.silent .mp{opacity:.35}.mpulses .mp{transition:opacity .15s,transform .08s,background .08s}
+
+.sh-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sh-seg button{border:0;border-radius:12px;background:#1d1f25;color:#eceef2;padding:8px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;box-shadow:inset 0 0 0 1.5px transparent}
+.sh-seg button b{font-size:14px}.sh-seg button span{font-size:11px;color:#8a8f9c}
+.sh-seg button.on{box-shadow:inset 0 0 0 1.5px var(--dkc);background:color-mix(in srgb,var(--dkc) 14%,#1d1f25)}
+.sh-seg button.on b{color:var(--dkc)}.sh-seg button[disabled]{opacity:.5}
+.sh-r.s2 .dk-b{white-space:normal;line-height:1.15;font-size:13px;padding:0 8px;text-align:center}

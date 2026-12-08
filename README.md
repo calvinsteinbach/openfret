@@ -65,8 +65,8 @@ now. Free for personal and noncommercial use, see [License](#lizenz).
 | `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `pitch.js` (Tonerkennung für das Einzel-Stimmgerät), `guitar.js` (Klang gezupfter Saiten), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
 | `data/chords-db/` | Akkorddaten von chords-db (MIT) |
 | `public/pdf.min.js`, `pdf.worker.min.js` | pdf.js von Mozilla (Apache 2.0), zeigt PDFs mit allen Seiten an. Wird erst beim ersten PDF geladen |
-| `public/ort/` | ONNX Runtime Web 1.23.2 (MIT, Microsoft), führt das Beat-Netz im Browser aus. Wird erst geladen, wenn du das Netz benutzt |
-| `public/nn.js`, `public/beatnn-worker.js` | Download und Ausführung des optionalen Beat-Netzes (Vorverarbeitung, Netz, Nachbearbeitung) im Web Worker |
+| `public/ort/` | ONNX Runtime Web 1.23.2 (MIT, Microsoft), führt das neuronale Netz im Browser aus. Wird erst geladen, wenn du es benutzt |
+| `public/nn.js`, `public/beatnn-worker.js` | Download und Ausführung des optionalen neuronalen Netzes (Vorverarbeitung, Netz, Nachbearbeitung) im Web Worker |
 | `tools/build_chords.py` | Baut `public/chords.json` aus `data/chords-db` |
 | `tools/build_pwa.py` | Baut die PWA mit Service Worker nach `dist/pwa`, die Versionsnummer ergibt sich aus der Anzahl der Commits |
 | `tools/make_icons.py` | Zeichnet die App-Symbole |
