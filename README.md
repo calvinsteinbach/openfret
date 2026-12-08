@@ -31,15 +31,16 @@ wieder ein.
 
 ## Funktionen
 
-- **Songbuch** mit Akkorden über dem Text, als ChordPro (`[Am]Text`) oder klassisch mit Akkordzeilen. Transponieren, Capo, Auto-Scroll, Schriftgröße, Griffbilder aller Akkorde im Song, Akkord antippen zum Anhören. Tabs werden automatisch erkannt, für Gitarre (6 Saiten) und Ukulele (4 Saiten)
-- **Eigene Sammlung importieren:** Text, ChordPro, PDF (alle Seiten untereinander), Bilder, Audio und ZIP-Dateien, auch ganze Ordner. Gleich benannte Dateien werden ein Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`). Sortieren, „Zuletzt geöffnet“, Wischen für Favorit und Löschen, Rückgängig statt Bestätigungsfenster
-- **Looper für Backing Tracks:** Wellenform zum Spulen, IN, OUT, Auto-Loop und Reloop, die Loops starten, ändern und verlassen sofort und samplegenau (der Track liegt dekodiert im Speicher). Vier Cues, Tempo 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, benannte Loops pro Song
-- **Beat-Grid** für jeden Track: wird beim ersten Öffnen automatisch erkannt (klassisch oder optional mit dem neuronalen Netz Beat This!) und ist von Hand anpassbar: BPM, ÷2 und ×2, Versatz, Ziehen in der Wellenform, Eins setzen. IN, OUT und Auto-Loop rasten am Grid ein
-- **Stimmgerät** über das Mikrofon, nach dem Vorbild des TC Electronic PolyTune und UniTune Clip: Polytune (alle Saiten gleichzeitig) und Einzeln mit Nadel- oder Strobe-Anzeige als Punktmatrix. Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass und chromatisch. Referenzton zum Anhören
-- **Metronom** mit Taktarten von 2/4 bis 12/8 (auch 5/8, 7/8, 11/8 mit Gruppierung), Schlageinheit, italienischen Tempobezeichnungen, Betonung je Schlag, Unterteilung (Achtel, Triole, Sechzehntel, Swing), fünf Klängen, Vorzähler, Tempo-Trainer und stummen Takten
-- **Akkord-Bibliothek** mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, mit echten Gitarrenaufnahmen zum Anhören
+- Songbuch mit Akkorden über dem Text, als ChordPro (`[Am]Text`) oder klassisch mit Akkordzeilen. Transponieren, Capo, Auto-Scroll, Schriftgröße, Griffbilder aller Akkorde im Song. Tabs für Gitarre (6 Saiten) und Ukulele (4 Saiten) werden im Text erkannt
+- Eigene Dateien importieren: Text, ChordPro, PDF, Bilder, Audio und ZIP, auch ganze Ordner. Gleich benannte Dateien gehören zu einem Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`)
+- Songliste mit Sortierung, „Zuletzt geöffnet“, Wischen für Favorit und Löschen und Rückgängig nach dem Löschen
+- Looper für Backing Tracks: Wellenform, IN, OUT, Auto-Loop, vier Cues, Tempo 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training und benannte Loops. Der Track liegt dekodiert im Speicher, Loops starten und enden ohne Wartezeit
+- Beat-Grid für jeden Track. Es wird beim ersten Öffnen erkannt (klassisch oder mit dem neuronalen Netz Beat This!) und lässt sich von Hand ändern: BPM, ÷2 und ×2, Versatz, Ziehen in der Wellenform, Eins setzen. IN, OUT und Auto-Loop rasten am Grid ein
+- Stimmgerät mit dem Mikrofon, angelehnt an den TC Electronic PolyTune und UniTune Clip: Polytune für alle Saiten gleichzeitig und ein Einzel-Stimmgerät mit Nadel oder Strobe. Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G und mehr), Ukulele, Bass und chromatisch. Referenzton zum Anhören
+- Metronom mit Taktarten von 2/4 bis 12/8 (auch 5/8, 7/8 und 11/8 mit Gruppierung), italienischen Tempobezeichnungen, Betonung je Schlag, Unterteilung (Achtel, Triole, Sechzehntel, Swing), fünf Klängen, Vorzähler, Tempo-Trainer und stummen Takten
+- Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, mit Gitarrenaufnahmen zum Anhören
 - 28 gemeinfreie Startsongs und Übungen mit selbst geschriebenen Akkorden und Tabs
-- Deutsche (H/B) oder internationale Akkordnamen, Linkshänder-Griffbilder, sechs aufeinander abgestimmte Akzentfarben, hell und dunkel, iOS-Look
+- Deutsche (H/B) oder internationale Akkordnamen, Griffbilder für Linkshänder, sechs Akzentfarben, hell und dunkel
 
 ## Eigene Tabs und Backing Tracks
 
