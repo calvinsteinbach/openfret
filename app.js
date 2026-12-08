@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, nnPersisted, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.46';
+const APP_VERSION = '1.0.47';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -813,7 +813,7 @@ async function showPlayer(s) {
       if (gone || my !== idx) return; peaks = d.peaks; ovCache = null; paintAll();
       if (hasGrid()) return; // schon erkannt oder von Hand gesetzt
       nnHave = { final0: await nnHas('final0'), small0: await nnHas('small0') };
-      const want = settings.get().nnModel; // freiwillig geladenes Netz, falls vorhanden
+      const want = settings.get().nnModel; // freiwillig geladenes neuronales Netz, falls vorhanden
       if (want && nnHave[want]) await runNn(want, my); else await analyse(d.mono, d.sr, my);
     }).catch(() => { beatMsg = 'Takt nicht erkannt'; renderDeck(); });
   };
@@ -897,18 +897,18 @@ async function showPlayer(s) {
   };
   const runNn = async (id, my = idx) => {
     if (nnBusy) return; const job = nnDetect(tracks[my].blob, id, (p, stage) => { if (nnBusy) { nnBusy.p = p; nnBusy.stage = stage; updateNn(); } });
-    nnBusy = { kind: 'run', p: 0, stage: 'Starte', cancel: () => job.cancel() }; beatMsg = 'Netz erkennt den Takt …'; renderDeck();
+    nnBusy = { kind: 'run', p: 0, stage: 'Starte', cancel: () => job.cancel() }; beatMsg = 'Neuronales Netz erkennt den Takt …'; renderDeck();
     try {
       const r = await job.promise; if (gone || my !== idx) { nnBusy = null; return; }
       if (r.beats.length < 8) throw new Error('zu wenige Beats gefunden');
       const m = md(), iv = r.beats.slice(1).map((b, i) => b - r.beats[i]).sort((x, y) => x - y), med = iv[iv.length >> 1];
-      m.beats = r.beats.map(r3); m.downs = r.downs.map(r3); m.bpm = r2(60 / med); m.off = r.downs.length ? r.downs[0] : r.beats[0]; m.auto = 'Netz';
-      nnBusy = null; beatMsg = 'Mit Netz erkannt'; saveDeck(); renderDeck();
-    } catch (e) { nnBusy = null; beatMsg = e.message === 'abgebrochen' ? '' : 'Netz-Erkennung fehlgeschlagen: ' + e.message; renderDeck(); }
+      m.beats = r.beats.map(r3); m.downs = r.downs.map(r3); m.bpm = r2(60 / med); m.off = r.downs.length ? r.downs[0] : r.beats[0]; m.auto = 'neuronal';
+      nnBusy = null; beatMsg = 'Mit neuronalem Netz erkannt'; saveDeck(); renderDeck();
+    } catch (e) { nnBusy = null; beatMsg = e.message === 'abgebrochen' ? '' : 'Erkennung mit neuronalem Netz fehlgeschlagen: ' + e.message; renderDeck(); }
   };
   const dlNn = async id => {
     if (nnBusy) return; const ctl = new AbortController(); nnBusy = { kind: 'dl', p: 0, stage: 'Lade', cancel: () => ctl.abort() }; renderDeck();
-    try { await nnDownload(id, p => { nnBusy.p = p; updateNn(); }, ctl.signal); nnHave[id] = true; settings.set({ nnModel: id }); S = settings.get(); nnBusy = null; renderDeck(); toast('Netz geladen'); }
+    try { await nnDownload(id, p => { nnBusy.p = p; updateNn(); }, ctl.signal); nnHave[id] = true; settings.set({ nnModel: id }); S = settings.get(); nnBusy = null; renderDeck(); toast('Neuronales Netz geladen'); }
     catch (e) { nnBusy = null; renderDeck(); if (e.name !== 'AbortError') toast('Download fehlgeschlagen: ' + e.message, 4500); }
   };
   const tick = () => {
@@ -996,7 +996,7 @@ async function showPlayer(s) {
   };
   const gridSheet = () => {
     const m = md(), sel = settings.get().nnModel || 'final0', have = !!nnHave[sel], busy = nnBusy;
-    const stat = busy ? `${busy.stage} ${Math.round(busy.p * 100)} %` : have ? 'Bereit, Erkennung läuft auf dem Gerät' : 'Nicht geladen';
+    const stat = busy ? `${busy.stage} ${Math.round(busy.p * 100)} %` : have ? 'Bereit, die Erkennung läuft auf dem Gerät' : 'Dieses neuronale Netz ist noch nicht geladen';
     return `<div class="dk-sheet">
       <div class="sh-h"><b>Raster</b><span class="mut">${hasGrid() ? (dyn() ? 'dynamisch, ' + m.beats.length + ' Beats' : 'fest') : 'noch keins'}</span><button class="dk-b s" id="gx" aria-label="Schließen">${I.x}</button></div>
       <div class="sh-r s5"><button class="dk-b" data-bpm="-1">−1</button><button class="dk-b" data-bpm="-0.1">−0,1</button><span class="sh-v num">${hasGrid() ? m.bpm.toFixed(2) : '–'}<small>BPM</small></span><button class="dk-b" data-bpm="0.1">+0,1</button><button class="dk-b" data-bpm="1">+1</button></div>
@@ -1004,8 +1004,9 @@ async function showPlayer(s) {
       <div class="sh-r s5"><button class="dk-b" data-sh="-50">−50 ms</button><button class="dk-b" data-sh="-10">−10</button><button class="dk-b ${gridDrag ? 'lit' : ''}" id="gdrag" title="In der Wellenform ziehen verschiebt das Raster">Ziehen</button><button class="dk-b" data-sh="10">+10</button><button class="dk-b" data-sh="50">+50 ms</button></div>
       <div class="sh-r s3"><button class="dk-b" id="gcl">Klassisch erkennen</button><button class="dk-b" id="gdel">Raster löschen</button><button class="dk-b ${quantOn() ? 'lit' : ''}" id="gq" title="IN, OUT, Auto-Loop und Marken rasten am Raster ein">Einrasten</button></div>
       <div class="sh-t">Neuronales Netz „Beat This!“ <small>optional, genauer, auch bei Tempowechseln</small></div>
-      <div class="sh-r nn"><select class="inp" id="nnm" ${busy ? 'disabled' : ''}>${Object.entries(MODELS).map(([k, v]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${v.label} · ${mb(v.bytes)}</option>`).join('')}</select>
-        ${busy ? '<button class="dk-b" id="nnc">Abbrechen</button>' : have ? '<button class="dk-b lit" id="nnr">Erkennen</button><button class="dk-b" id="nnd">Löschen</button>' : `<button class="dk-b lit" id="nnl">Laden</button>`}</div>
+      <div class="sh-seg" id="nnm" role="radiogroup" aria-label="Neuronales Netz wählen">${Object.entries(MODELS).map(([k, v]) => `<button role="radio" aria-checked="${k === sel}" data-nm="${k}" class="${k === sel ? 'on' : ''}" ${busy ? 'disabled' : ''}><b>${v.label}</b><span>${mb(v.bytes)} · ${nnHave[k] ? 'geladen' : 'nicht geladen'}</span></button>`).join('')}</div>
+      <div class="sh-r s2">
+        ${busy ? '<button class="dk-b" id="nnc">Abbrechen</button><span></span>' : have ? '<button class="dk-b lit" id="nnr">Mit neuronalem Netz erkennen</button><button class="dk-b" id="nnd">Löschen</button>' : '<button class="dk-b lit" id="nnl">Neuronales Netz laden</button><span></span>'}</div>
       <div class="sh-bar"><i id="nnp" style="width:${busy ? Math.round(busy.p * 100) : 0}%"></i></div>
       <small class="sh-n" id="nnt">${esc(stat)}</small>
       <small class="sh-n mut">${MODELS[sel].note}. Der Download kommt einmalig von huggingface.co (nur die Modelldatei, es werden keine Daten von dir gesendet).</small>
@@ -1017,7 +1018,7 @@ async function showPlayer(s) {
     deck.innerHTML = `<div class="dk">
       <div class="dk-h"><div class="dk-t">${tracks.length > 1 ? `<select class="inp" id="dsel">${tracks.map((t, i) => `<option value="${i}"${i === idx ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : esc(tracks[0].name)}</div>
         <span class="dk-zm"><button class="dk-b s" id="zo" aria-label="Verkleinern">−</button><span>Zoom</span><button class="dk-b s" id="zi" aria-label="Vergrößern">+</button></span><button class="dk-b s" id="dx" aria-label="Schließen">${I.x}</button></div>
-      ${!settings.get().deckHint ? '<div class="dk-hint"><b>So funktioniert das Deck</b><ul><li><b>IN</b> und <b>OUT</b> setzen die Schleife, <b>Auto-Loop</b> startet sie am Beat-Raster</li><li>Wellenform ziehen spult, die orangen Marken ziehen verschiebt den Loop</li><li><b>Cues</b>: tippen setzt oder springt, halten löscht</li><li><b>Raster ▸</b> stellt Tempo, Versatz und das Netz zur Takt-Erkennung ein</li></ul><button class="dk-b" id="hx">Verstanden</button></div>' : ''}
+      ${!settings.get().deckHint ? '<div class="dk-hint"><b>So funktioniert das Deck</b><ul><li><b>IN</b> und <b>OUT</b> setzen die Schleife, <b>Auto-Loop</b> startet sie am Beat-Raster</li><li>Wellenform ziehen spult, die orangen Marken ziehen verschiebt den Loop</li><li><b>Cues</b>: tippen setzt oder springt, halten löscht</li><li><b>Raster ▸</b> stellt Tempo, Versatz und das neuronale Netz zur Takt-Erkennung ein</li></ul><button class="dk-b" id="hx">Verstanden</button></div>' : ''}
       <canvas id="wz" class="wz" aria-label="Wellenform, ziehen zum Spulen, Loop-Marken ziehen zum Verschieben"></canvas>
       <canvas id="wo" class="wo" aria-label="Übersicht, tippen zum Springen"></canvas>
       <div class="dk-tm"><span class="num" id="dt">${ft(cur())}</span><span class="num dk-li${loopOn ? ' hot' : ''}">${loopInfo()}</span><span class="num" id="dr">−${ft(dur() - cur())}</span></div>
@@ -1036,7 +1037,7 @@ async function showPlayer(s) {
       <div class="dk-r tp"><i>Tempo</i><input type="range" id="rg" min="0.5" max="1.25" step="0.01" value="${rate}"><button class="dk-b" id="r1">${(rate * 100).toFixed(0)} %</button>
         <button class="dk-b ${train ? 'lit' : ''}" id="tr" title="Alle zwei Runden 5 % schneller">Training</button>
         <select class="inp" id="gp" aria-label="Pause zwischen den Runden">${[0, 1, 2, 3, 5].map(g => `<option value="${g}"${g === gap ? ' selected' : ''}>${g ? 'Pause ' + g + ' s' : 'Pause aus'}</option>`).join('')}</select></div>
-      <div class="dk-r rs"><i>${hasGrid() ? m.bpm.toFixed(1) : '–'}<small>${nnBusy && nnBusy.kind === 'run' ? 'erkenne …' : m.auto ? 'BPM ' + (m.auto === true ? 'auto' : m.auto) : 'BPM'}</small></i>
+      <div class="dk-r rs"><i>${hasGrid() ? m.bpm.toFixed(1) : '–'}<small>${nnBusy && nnBusy.kind === 'run' ? 'erkenne …' : m.auto ? 'BPM ' + (m.auto === true ? 'auto' : String(m.auto).replace(/^Netz/, 'neuronal').replace(', bearbeitet', '')) : 'BPM'}</small></i>
         <button class="dk-b" id="tap">TAP</button><button class="dk-b" id="grid" title="Taktanfang an die aktuelle Stelle setzen">Eins hier</button><button class="dk-b ${gridOpen ? 'lit' : ''}" id="gedit">Raster ▸</button></div>
       <div class="dk-r sv"><button class="dk-b s3" id="sv">+ Loop</button><div class="dk-chips">${ml.length ? ml.map(l => `<span class="dk-chip"><button data-l="${l.id}">${esc(l.name)} <small>${ft(l.a)}</small></button><button data-x="${l.id}" aria-label="Löschen">×</button></span>`).join('') : '<span class="mut small">Gespeicherte Loops erscheinen hier</span>'}</div></div>
       ${gridOpen ? gridSheet() : ''}
@@ -1071,7 +1072,7 @@ async function showPlayer(s) {
     if (gridOpen) {
       q('#gx').onclick = () => { gridOpen = false; gridDrag = false; renderDeck(); };
       deck.querySelectorAll('[data-bpm]').forEach(x => x.onclick = () => { const m = md(); if (!hasGrid()) { m.bpm = 120; m.off = cur(); } fitConst(); setBpmKeep(m.bpm + +x.dataset.bpm); saveGrid(); });
-      deck.querySelectorAll('[data-sh]').forEach(x => x.onclick = () => { if (!gridEdit()) return; shiftGrid(+x.dataset.sh / 1000); md().auto = md().auto === 'Netz' ? 'Netz, bearbeitet' : md().auto; saveGrid(); });
+      deck.querySelectorAll('[data-sh]').forEach(x => x.onclick = () => { if (!gridEdit()) return; shiftGrid(+x.dataset.sh / 1000); md().auto = /^(Netz|neuronal)$/.test(md().auto) ? 'neuronal, bearbeitet' : md().auto; saveGrid(); });
       q('#gh').onclick = () => { if (!gridEdit()) return; fitConst(); setBpmKeep(md().bpm / 2); saveGrid(); };
       q('#gd').onclick = () => { if (!gridEdit()) return; fitConst(); setBpmKeep(md().bpm * 2); saveGrid(); };
       q('#tap2').onclick = tapBpm;
@@ -1081,10 +1082,11 @@ async function showPlayer(s) {
       q('#gcl').onclick = async () => { if (nnBusy) return; const m = md(); delete m.beats; delete m.downs; m.bpm = 0; m.off = 0; m.auto = false; try { const d = await decodeTrack(tracks[idx].blob); await analyse(d.mono, d.sr, idx); } catch { beatMsg = 'Takt nicht erkannt'; renderDeck(); } };
       q('#gdel').onclick = () => { const m = md(); delete m.beats; delete m.downs; m.bpm = 0; m.off = 0; m.auto = false; beatMsg = ''; saveGrid(); };
       q('#gq').onclick = () => { settings.set({ quant: !quantOn() }); S = settings.get(); renderDeck(); };
-      q('#nnm').onchange = e => { settings.set({ nnModel: e.target.value }); S = settings.get(); renderDeck(); };
-      if (q('#nnl')) q('#nnl').onclick = () => dlNn(q('#nnm').value);
-      if (q('#nnr')) q('#nnr').onclick = () => runNn(q('#nnm').value);
-      if (q('#nnd')) q('#nnd').onclick = async () => { const id = q('#nnm').value; if (!confirm(`${MODELS[id].label} vom Gerät löschen? Du kannst es später neu laden.`)) return; await nnRemove(id); nnHave[id] = false; renderDeck(); };
+      const selId = () => settings.get().nnModel || 'final0';
+      deck.querySelectorAll('[data-nm]').forEach(x => x.onclick = () => { settings.set({ nnModel: x.dataset.nm }); S = settings.get(); renderDeck(); });
+      if (q('#nnl')) q('#nnl').onclick = () => dlNn(selId());
+      if (q('#nnr')) q('#nnr').onclick = () => runNn(selId());
+      if (q('#nnd')) q('#nnd').onclick = async () => { const id = selId(); if (!confirm(`${MODELS[id].label} vom Gerät löschen? Du kannst es später neu laden.`)) return; await nnRemove(id); nnHave[id] = false; renderDeck(); };
       if (q('#nnc')) q('#nnc').onclick = () => nnBusy && nnBusy.cancel();
     }
     // Cues: tippen = setzen/springen, halten = löschen
@@ -1119,7 +1121,7 @@ async function showPlayer(s) {
       else if (drag.k === 'scrub') seek(drag.t0 - (e.clientX - drag.x) / pps());
       else if (drag.k === 'A') A = clamp(Math.min(qnt(tAt(e)), B != null ? B - .1 : 1e9), 0, dur()); else B = clamp(Math.max(qnt(tAt(e)), A + .1), 0, dur());
     };
-    wz.onpointerup = wz.onpointercancel = () => { const k = drag && drag.k; drag = null; if (k === 'grid') { md().auto = md().auto === 'Netz' ? 'Netz, bearbeitet' : md().auto; saveDeck(); renderDeck(); } else if (k === 'A' || k === 'B') renderDeck(); };
+    wz.onpointerup = wz.onpointercancel = () => { const k = drag && drag.k; drag = null; if (k === 'grid') { md().auto = /^(Netz|neuronal)$/.test(md().auto) ? 'neuronal, bearbeitet' : md().auto; saveDeck(); renderDeck(); } else if (k === 'A' || k === 'B') renderDeck(); };
     const wo = q('#wo'); const seekO = e => { const r = wo.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * dur()); }; let od = false;
     wo.style.touchAction = 'none'; wo.onpointerdown = e => { od = true; wo.setPointerCapture(e.pointerId); seekO(e); }; wo.onpointermove = e => { if (od) seekO(e); }; wo.onpointerup = wo.onpointercancel = () => { od = false; };
     paintAll();
@@ -1564,9 +1566,9 @@ async function viewMore() {
       <li class="set"><div class="l">Kammerton A</div><div class="row"><button class="btn sm" data-a4="-1">−</button><span class="num" id="a4">${S.a4} Hz</span><button class="btn sm" data-a4="1">+</button></div></li>
     </ul></div>
 
-    <div class="h2">Takt-Erkennung</div>
-    <div class="card"><ul class="list">${Object.entries(MODELS).map(([k, v]) => `<li class="set"><div class="l">Beat This! ${v.label}<small id="nns-${k}">${mb(v.bytes)} · ${v.note}. ${nnHaveMore[k] ? 'Geladen.' : 'Nicht geladen.'}</small></div><button class="btn sm" data-nn="${k}">${nnHaveMore[k] ? 'Löschen' : 'Laden'}</button></li>`).join('')}
-      <li class="set"><div class="l">Netz automatisch nutzen<small>Nimmt das geladene Netz, wenn ein Track noch kein Raster hat. Sonst die klassische Erkennung.</small></div><div class="seg" id="nnauto"><button data-v="" class="${S.nnModel ? '' : 'on'}">Aus</button>${Object.entries(MODELS).filter(([k]) => nnHaveMore[k]).map(([k, v]) => `<button data-v="${k}" class="${S.nnModel === k ? 'on' : ''}">${v.label}</button>`).join('')}</div></li></ul>
+    <div class="h2">Takt-Erkennung mit neuronalem Netz</div>
+    <div class="card"><ul class="list">${Object.entries(MODELS).map(([k, v]) => `<li class="set"><div class="l">Neuronales Netz „Beat This!“: ${v.label}<small id="nns-${k}">${mb(v.bytes)} · ${v.note}. ${nnHaveMore[k] ? 'Geladen.' : 'Nicht geladen.'}</small></div><button class="btn sm" data-nn="${k}">${nnHaveMore[k] ? 'Löschen' : 'Laden'}</button></li>`).join('')}
+      <li class="set"><div class="l">Neuronales Netz automatisch nutzen<small>Nimmt das geladene neuronale Netz, wenn ein Track noch kein Raster hat. Sonst die klassische Erkennung.</small></div><div class="seg" id="nnauto"><button data-v="" class="${S.nnModel ? '' : 'on'}">Aus</button>${Object.entries(MODELS).filter(([k]) => nnHaveMore[k]).map(([k, v]) => `<button data-v="${k}" class="${S.nnModel === k ? 'on' : ''}">${v.label}</button>`).join('')}</div></li></ul>
       <p class="help" id="nnp" style="padding:0 16px 4px"></p>
       <p class="help" style="padding:0 16px 12px">Optionaler Download einer Modelldatei von huggingface.co (MIT-Lizenz, Foscarin, Schlüter, Widmer 2024). Die Erkennung läuft danach auf dem Gerät, es werden keine Daten von dir gesendet. Gespeichert wird die Datei im Speicher der App.</p></div>
     <div class="h2">Sammlung</div>
@@ -1599,12 +1601,12 @@ async function viewMore() {
   segSet('#lf', v => save({ lefty: v === '1' }));
   main.onclick = e => { const b = e.target.closest('[data-a4]'); if (!b) return; save({ a4: Math.max(415, Math.min(466, S.a4 + +b.dataset.a4)) }); $('#a4').textContent = S.a4 + ' Hz'; };
   $('#imp').onclick = () => importSheet();
-  nnPersisted().then(pp => { const e = $('#nnp'); if (e) e.innerHTML = pp ? 'Speicher: <b>dauerhaft</b>, heruntergeladene Netze bleiben erhalten.' : 'Speicher: nicht garantiert. iOS kann Daten von Webseiten nach längerer Nichtbenutzung löschen. Füge OpenFret zum Home-Bildschirm hinzu, dann bleibt alles erhalten.'; });
+  nnPersisted().then(pp => { const e = $('#nnp'); if (e) e.innerHTML = pp ? 'Speicher: <b>dauerhaft</b>, heruntergeladene neuronale Netze bleiben erhalten.' : 'Speicher: nicht garantiert. iOS kann Daten von Webseiten nach längerer Nichtbenutzung löschen. Füge OpenFret zum Home-Bildschirm hinzu, dann bleibt alles erhalten.'; });
   $$('[data-nn]').forEach(btn => btn.onclick = async () => {
     const id = btn.dataset.nn, st = $('#nns-' + id);
     if (nnHaveMore[id]) { if (!confirm(`Beat This! ${MODELS[id].label} vom Gerät löschen?`)) return; await nnRemove(id); if (S.nnModel === id) save({ nnModel: '' }); return route(); }
     btn.disabled = true;
-    try { await nnDownload(id, p => { st.textContent = `Lade … ${Math.round(p * 100)} %`; }); save({ nnModel: S.nnModel || id }); toast('Netz geladen'); route(); }
+    try { await nnDownload(id, p => { st.textContent = `Lade … ${Math.round(p * 100)} %`; }); save({ nnModel: S.nnModel || id }); toast('Neuronales Netz geladen'); route(); }
     catch (e) { btn.disabled = false; st.textContent = 'Download fehlgeschlagen: ' + e.message; }
   });
   if ($('#nnauto')) $('#nnauto').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; save({ nnModel: b.dataset.v }); $$('#nnauto button').forEach(x => x.classList.toggle('on', x === b)); };
