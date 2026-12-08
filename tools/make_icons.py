@@ -1,5 +1,5 @@
 """Zeichnet das OpenFret-Logo: ein Gitarren-Schalloch als „O“.
-Rosette (Außenring, Mosaikring, Hauptring), im dunklen Loch sechs Saiten, von tief (dick) nach hoch (dünn).
+Zwei Ringe (Rosette), im dunklen Loch sechs Saiten.
 
   python3 tools/make_icons.py           schreibt public/icon.svg und gibt das Logo für die App aus (app_logo)
   python3 tools/make_icons.py --png     erzeugt zusätzlich icon-180/192/512.png (braucht Playwright mit Chromium)
@@ -13,15 +13,12 @@ C, HOLE = 256, 125  # Mitte und Radius des Lochs (Innenkante des Hauptrings)
 
 
 def parts():
-    """Liefert (Klasse, SVG-Element) für jede Form. Klassen: dk = Ringe, gz = Mosaik und Saiten."""
+    """Liefert (Klasse, SVG-Element) für jede Form. Klassen: dk = Ringe, gz = Saiten."""
     out = [('dk', f'<circle cx="{C}" cy="{C}" r="196" fill="none" stroke-width="10"/>'),   # Außenring
            ('dk', f'<circle cx="{C}" cy="{C}" r="140" fill="none" stroke-width="30"/>')]   # Hauptring
-    for i in range(40):  # Mosaikring der Rosette
-        a = 2 * math.pi * i / 40; x, y = C + 171 * math.cos(a), C + 171 * math.sin(a)
-        out.append(('gz', f'<rect x="{x - 8:.1f}" y="{y - 8:.1f}" width="16" height="16" rx="3.5" transform="rotate({math.degrees(a):.1f} {x:.1f} {y:.1f})"/>'))
-    for i, w in enumerate((7, 6.2, 5.4, 4.6, 3.8, 3)):  # Saiten E A D G H E, nur über dem Loch
+    for i in range(6):  # sechs Saiten, nur über dem Loch
         x = C + (i - 2.5) * 24
-        out.append(('gz', f'<rect x="{x - w / 2:.1f}" y="{C - HOLE}" width="{w}" height="{2 * HOLE}" clip-path="url(#ofHole)"/>'))
+        out.append(('gz', f'<rect x="{x - 2.5:.1f}" y="{C - HOLE}" width="5" height="{2 * HOLE}" clip-path="url(#ofHole)"/>'))
     return out
 
 
