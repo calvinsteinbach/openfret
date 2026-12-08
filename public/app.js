@@ -1360,9 +1360,17 @@ async function viewTuner() {
   const restartTuner = async () => { if (!tuner) return; tuner.stop(); tuner = null; try { await startTuner(); } catch { $('#go').textContent = 'Mikrofon starten'; } };
   $('#tm').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; save({ tunerMode: b.dataset.m }); applyMode(); restartTuner(); };
   $('#tu').onchange = e => { save({ tuning: e.target.value }); target = null; drawStrings(); applyMode(); restartTuner(); };
-  $('#py').onclick = e => { const b = e.target.closest('.pn'); if (b) refTone(+b.dataset.m - off); };
+  // Referenzton: Während das Mikrofon läuft, schickt iOS den Ton an die Ohrmuschel wie bei einem Anruf. Deshalb pausiert das Mikrofon für die Dauer des Tons
+  // und startet danach wieder.
+  let refT = null;
+  const playRef = midi => {
+    const was = !!tuner; if (was) { tuner.stop(); tuner = null; keepAwake(false); $('#go').textContent = 'Mikrofon starten'; }
+    audioMode('playback'); ac(); refTone(midi);
+    clearTimeout(refT); if (was) refT = setTimeout(async () => { if (!tuner && $('#go')) { try { await startTuner(); } catch {} } }, 3800);
+  };
+  $('#py').onclick = e => { const b = e.target.closest('.pn'); if (b) playRef(+b.dataset.m - off); };
   applyMode();
-  $('#ss').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; target = +b.dataset.m; $$('#ss button').forEach(x => x.classList.toggle('hit', x === b)); refTone(target - off); };
+  $('#ss').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; target = +b.dataset.m; $$('#ss button').forEach(x => x.classList.toggle('hit', x === b)); playRef(target - off); };
   const hz = $('#hz');
   // Einzel-Stimmgerät im Stil des Polytune Clip: Note oben als Punktschrift, darunter eine Punktreihe mit Zielmarke
   const GL = { A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110', C: '01110 10001 10000 10000 10000 10001 01110', D: '11110 10001 10001 10001 10001 10001 11110',
@@ -1448,7 +1456,7 @@ async function viewTuner() {
     try { await startTuner(); if (ac().state !== 'running') { tuner.stop(); tuner = null; $('#go').textContent = 'Mikrofon starten'; keepAwake(false); } }
     catch { tuner = null; if ($('#go')) $('#go').textContent = 'Mikrofon starten'; }
   }, 0);
-  cleanup = () => { if (tuner) tuner.stop(); cancelAnimationFrame(sAnim); keepAwake(false); };
+  cleanup = () => { clearTimeout(refT); if (tuner) tuner.stop(); cancelAnimationFrame(sAnim); keepAwake(false); };
 }
 
 // ---------- Metronom ----------

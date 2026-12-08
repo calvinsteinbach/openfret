@@ -9,8 +9,9 @@ let ctx = null;
 // fürs Stimmgerät muss es "play-and-record" sein.
 export function audioMode(t) { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch {} }
 export function ac() {
-  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state === 'suspended') ctx.resume();
+  // Standard ist "playback": Ton kommt aus dem Lautsprecher und ist auch bei stummem Klingelschalter hörbar. Nur während das Mikrofon läuft, gilt "play-and-record".
+  if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); audioMode('playback'); }
+  if (ctx.state === 'suspended' || ctx.state === 'interrupted') ctx.resume();
   return ctx;
 }
 
@@ -228,7 +229,7 @@ export class Tuner {
   stop() {
     cancelAnimationFrame(this.raf);
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
-    this.stream = null; this.hist = []; audioMode('auto');
+    this.stream = null; this.hist = []; audioMode('playback');
   }
 }
 
@@ -283,5 +284,5 @@ export class PolyTuner {
     });
     this.onFrame(this.state);
   }
-  stop() { cancelAnimationFrame(this.raf); if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.state = []; audioMode('auto'); }
+  stop() { cancelAnimationFrame(this.raf); if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.state = []; audioMode('playback'); }
 }
