@@ -55,33 +55,80 @@ export function strum(midis, spread = 0.035) {
 export function refTone(midi) { pluck(midi, 0, 0.6); }
 
 // ---------- Metronom ----------
+// Taktarten: einfach (2/4, 3/4, 4/4 ...), zusammengesetzt (6/8, 9/8, 12/8: Schlag = punktierte Note, je drei Impulse) und
+// additiv/asymmetrisch (5/8, 7/8, 11/8 und 5/4, 7/4: Gruppen wie 2+2+3).
+export function meterInfo(num, den) {
+  const compound = den >= 8 && num >= 6 && num % 3 === 0;
+  const additive = !compound && (num === 5 || num === 7 || num === 11);
+  const groups = compound ? Array(num / 3).fill(3) : additive ? { 5: [3, 2], 7: [2, 2, 3], 11: [3, 3, 3, 2] }[num] : num === 6 ? [3, 3] : Array(num).fill(1);
+  const options = additive ? { 5: [[3, 2], [2, 3]], 7: [[2, 2, 3], [3, 2, 2], [2, 3, 2], [4, 3], [3, 4]], 11: [[3, 3, 3, 2], [2, 3, 3, 3], [3, 2, 3, 3], [4, 4, 3]] }[num] : null;
+  return { compound, additive, perBeat: compound ? 3 : 1, groups, options };
+}
+// Betonung je Impuls: 3 stark, 2 mittel, 1 schwach, 0 stumm
+export function defaultAccents(num, den, groups) {
+  const g = groups && groups.reduce((a, b) => a + b, 0) === num ? groups : meterInfo(num, den).groups, out = [];
+  if (g.every(x => x === 1)) { for (let i = 0; i < num; i++) out.push(i === 0 ? 3 : (num === 4 && i === 2) || (num === 8 && i === 4) ? 2 : 1); return out; }
+  g.forEach(n => { for (let i = 0; i < n; i++) out.push(!out.length ? 3 : i === 0 ? 2 : 1); });
+  return out;
+}
+// Tempobezeichnungen (obere Grenze in Viertel-Schlägen pro Minute)
+export const TEMPO_MARKS = [[24, 'Larghissimo'], [40, 'Grave'], [60, 'Largo'], [66, 'Larghetto'], [76, 'Adagio'], [108, 'Andante'], [120, 'Moderato'], [156, 'Allegro'], [176, 'Vivace'], [200, 'Presto'], [999, 'Prestissimo']];
+export function tempoMarking(quarterBpm) { let lo = 0; for (const [hi, name] of TEMPO_MARKS) { if (quarterBpm < hi) return { name, lo, hi }; lo = hi; } return { name: 'Prestissimo', lo: 200, hi: 999 }; }
+// Schlageinheit, auf die sich die BPM-Angabe bezieht, und der Faktor zu Viertelnoten
+export function beatUnit(num, den) {
+  const m = meterInfo(num, den);
+  if (m.compound) return den === 8 ? { sym: '♩.', word: 'punktierte Viertel', q: 1.5 } : den === 16 ? { sym: '♪.', word: 'punktierte Achtel', q: .75 } : { sym: '𝅗𝅥.', word: 'punktierte Halbe', q: 3 };
+  return den === 2 ? { sym: '𝅗𝅥', word: 'Halbe', q: 2 } : den === 4 ? { sym: '♩', word: 'Viertel', q: 1 } : den === 8 ? { sym: '♪', word: 'Achtel', q: .5 } : { sym: '♬', word: 'Sechzehntel', q: .25 };
+}
+export const SOUNDS = { click: 'Klick', wood: 'Holz', hat: 'Hi-Hat', bell: 'Glocke', sine: 'Sinus' };
+
 export class Metronome {
-  constructor(onBeat) { this.onBeat = onBeat; this.bpm = 90; this.beats = 4; this.sub = 1; this.accent = true; this.running = false; this.timer = null; }
+  constructor() {
+    this.onBeat = null; this.onBar = null; this.onBpm = null;
+    Object.assign(this, { bpm: 90, num: 4, den: 4, groups: null, accents: null, sub: 1, swing: false, sound: 'click', volume: .8, countIn: 0,
+      trainer: { on: false, step: 2, every: 4, target: 140 }, mute: { on: false, play: 2, mute: 1 } });
+    this.running = false; this.timer = null; this.out = null; this.noise = null;
+  }
+  ensureOut() {
+    const c = ac(); if (!this.out) { this.out = c.createGain(); this.out.connect(c.destination); }
+    this.out.gain.value = Math.max(0, Math.min(1, this.volume));
+    if (!this.noise) { const n = c.createBuffer(1, Math.floor(c.sampleRate * .12), c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.noise = n; }
+  }
+  // Ein Klick. level: 3 stark, 2 mittel, 1 schwach, 0 Unterteilung
   click(time, level) {
-    const c = ac(), o = c.createOscillator(), g = c.createGain();
-    o.type = 'square';
-    o.frequency.value = level === 2 ? 1760 : level === 1 ? 1175 : 880;
-    const v = level === 2 ? 0.35 : level === 1 ? 0.22 : 0.1;
-    g.gain.setValueAtTime(0, time);
-    g.gain.linearRampToValueAtTime(v, time + 0.001);
-    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.05);
-    o.connect(g).connect(c.destination);
-    o.start(time); o.stop(time + 0.06);
+    const c = ac(), v = [.22, .5, .72, 1][level], g = c.createGain(), kind = this.sound;
+    g.connect(this.out);
+    const tone = (f, dur, vol, type) => { const o = c.createOscillator(), gg = c.createGain(); o.type = type; o.frequency.value = f; gg.gain.setValueAtTime(0, time); gg.gain.linearRampToValueAtTime(vol, time + .001); gg.gain.exponentialRampToValueAtTime(.0001, time + dur); o.connect(gg).connect(g); o.start(time); o.stop(time + dur + .02); };
+    if (kind === 'hat') {
+      const s = c.createBufferSource(), hp = c.createBiquadFilter(), gg = c.createGain(); s.buffer = this.noise; hp.type = 'highpass'; hp.frequency.value = level === 3 ? 5500 : 7500;
+      gg.gain.setValueAtTime(0, time); gg.gain.linearRampToValueAtTime(.8 * v, time + .0015); gg.gain.exponentialRampToValueAtTime(.0001, time + (level === 3 ? .09 : .035)); s.connect(hp).connect(gg).connect(g); s.start(time); s.stop(time + .11);
+    } else if (kind === 'wood') tone([800, 1000, 1250, 1600][level], .07, .85 * v, 'triangle');
+    else if (kind === 'bell') { const f = [1046, 1319, 1568, 2093][level]; tone(f, .3, .5 * v, 'sine'); tone(f * 2.76, .18, .2 * v, 'sine'); }
+    else if (kind === 'sine') tone([660, 800, 990, 1320][level], .09, .8 * v, 'sine');
+    else tone([800, 1000, 1320, 1760][level], .05, .35 * v, 'square');
   }
   start() {
     if (this.running) return;
-    const c = ac();
-    this.running = true; this.tick = 0; this.next = c.currentTime + 0.08;
+    const c = ac(); this.ensureOut(); this.running = true; this.bar = 0; this.pulse = 0; this.subIdx = 0; this.next = c.currentTime + .1;
     const look = () => {
       if (!this.running) return;
       const c = ac();
-      while (this.next < c.currentTime + 0.12) {
-        const perBar = this.beats * this.sub, t = this.tick % perBar, beat = Math.floor(t / this.sub), onBeat = t % this.sub === 0;
-        const level = onBeat ? (beat === 0 && this.accent ? 2 : 1) : 0;
-        this.click(this.next, level);
-        if (onBeat) { const at = this.next, b = beat; setTimeout(() => this.running && this.onBeat && this.onBeat(b), Math.max(0, (at - c.currentTime) * 1000)); }
-        this.next += 60 / this.bpm / this.sub;
-        this.tick++;
+      while (this.next < c.currentTime + .12) {
+        const N = this.num, info = meterInfo(N, this.den), acc = this.accents && this.accents.length === N ? this.accents : defaultAccents(N, this.den, this.groups);
+        const counting = this.bar < this.countIn, rb = this.bar - this.countIn, m = this.mute, muted = !counting && m.on && (rb % (m.play + m.mute)) >= m.play;
+        const at = this.next, delay = Math.max(0, (at - c.currentTime) * 1000);
+        if (this.subIdx === 0) {
+          if (this.pulse === 0) {
+            const t = this.trainer;
+            if (!counting && t.on && rb > 0 && rb % t.every === 0) { const nb = t.step >= 0 ? Math.min(t.target, this.bpm + t.step) : Math.max(t.target, this.bpm + t.step); if (nb !== this.bpm) { this.bpm = nb; setTimeout(() => this.running && this.onBpm && this.onBpm(nb), delay); } }
+            const bar = rb, cnt = counting; setTimeout(() => this.running && this.onBar && this.onBar(bar, cnt), delay);
+          }
+          const level = acc[this.pulse]; if (!muted && level > 0) this.click(at, level);
+          const p = this.pulse, info2 = { bar: rb, counting, muted, level }; setTimeout(() => this.running && this.onBeat && this.onBeat(p, info2), delay);
+        } else if (!muted) this.click(at, 0);
+        const pulseSec = 60 / this.bpm / info.perBeat, subs = this.swing ? 2 : this.sub;
+        this.next += this.swing ? (this.subIdx === 0 ? pulseSec * 2 / 3 : pulseSec / 3) : pulseSec / subs;
+        this.subIdx++; if (this.subIdx >= subs) { this.subIdx = 0; this.pulse++; if (this.pulse >= N) { this.pulse = 0; this.bar++; } }
       }
       this.timer = setTimeout(look, 25);
     };
