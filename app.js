@@ -7,7 +7,7 @@ import { songs as songDb, files as fileDb, settings, uid, persist, usage, export
 import { PD_SONGS } from './songs.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.14';
+const APP_VERSION = '1.0.15';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
