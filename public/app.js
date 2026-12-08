@@ -2,7 +2,7 @@
 'use strict';
 import * as M from './music.js';
 import { chordSvg, chordMidis } from './diagram.js';
-import { strum, refTone, Metronome, Tuner, PolyTuner, ac } from './audio.js';
+import { strum, refTone, Metronome, Tuner, PolyTuner, ac, audioMode } from './audio.js';
 import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js';
 import { PD_SONGS } from './songs.js';
 import { detectBeats } from './beats.js';
@@ -747,6 +747,7 @@ async function showPlayer(s) {
   const enterWl = () => {
     if (wl || !fullBuf || !canLoop()) return; const c = ac(), sr = fullBuf.sampleRate, s0 = Math.max(0, Math.round(A * sr)), s1 = Math.min(fullBuf.length, Math.round(B * sr)), len = s1 - s0;
     if (len < sr * .05) return;
+    audioMode('playback'); // hörbar auch bei stummem Klingelschalter
     const rb = c.createBuffer(fullBuf.numberOfChannels, len, sr); for (let k = 0; k < fullBuf.numberOfChannels; k++) rb.copyToChannel(fullBuf.getChannelData(k).subarray(s0, s1), k);
     const src = c.createBufferSource(); src.buffer = rb; src.loop = true; src.connect(c.destination);
     const lead = .04, t = a.currentTime, inside = t >= A && t < B, off = inside ? ((t + lead - A) % (len / sr)) : 0, when = c.currentTime + lead;
