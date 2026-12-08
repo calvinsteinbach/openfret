@@ -1,6 +1,6 @@
 """Baut die PWA nach dist/pwa (für GitHub Pages oder jeden statischen Webserver).
 Alles läuft im Browser, Daten bleiben auf dem Gerät. Pfade sind relativ, damit die App auch unter /openfret/ läuft."""
-import json, os, re, shutil
+import json, os, re, shutil, subprocess
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PUB, OUT = os.path.join(ROOT, 'public'), os.path.join(ROOT, 'dist', 'pwa')
 
@@ -8,7 +8,13 @@ def main():
     if os.path.isdir(OUT): shutil.rmtree(OUT)
     shutil.copytree(PUB, OUT)
     html = open(os.path.join(OUT, 'index.html'), encoding='utf-8').read()
-    ver = re.search(r'style\.css\?v=(\d+)', html).group(1)
+    ver = build_number() or re.search(r'style\.css\?v=(\d+)', html).group(1)
+    # Versionsnummer automatisch: Cache-Nummer ?v=N und angezeigte Version 1.0.N
+    html = re.sub(r'\?v=\d+', f'?v={ver}', html)
+    app = os.path.join(OUT, 'app.js'); js = open(app, encoding='utf-8').read()
+    js, n = re.subn(r"const APP_VERSION = '[^']*'", f"const APP_VERSION = '1.0.{ver}'", js)
+    assert n == 1, 'APP_VERSION nicht gefunden'
+    open(app, 'w', encoding='utf-8').write(js)
     html = html.replace('</body>', '<script src="./pwa.js" defer></script>\n</body>', 1)
     open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8').write(html)
     open(os.path.join(OUT, 'pwa.js'), 'w', encoding='utf-8').write(PWA_JS)
@@ -17,6 +23,19 @@ def main():
     open(os.path.join(OUT, 'sw.js'), 'w', encoding='utf-8').write(SW_JS.replace('__V__', ver).replace('__FILES__', json.dumps(files)))
     open(os.path.join(OUT, '.nojekyll'), 'w').write('')
     print('PWA fertig:', OUT, 'Version', ver)
+
+def build_number():
+    """Anzahl der Commits bis zum gebauten Stand. Steigt mit jeder Änderung auf main, niemand muss von Hand hochzählen.
+    Ohne Git (z. B. aus einem Zip) gilt die Nummer aus index.html. Ein flacher Klon (GitHub Actions holt nur den
+    letzten Commit) würde falsch zählen: dann wird der Verlauf nachgeladen, und klappt das nicht, bricht der Build ab."""
+    try:
+        run = lambda *a: subprocess.run(['git', *a], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+        if run('rev-parse', '--is-shallow-repository') == 'true':
+            try: run('fetch', '--quiet', '--unshallow')
+            except subprocess.CalledProcessError as e: raise SystemExit('Git-Verlauf unvollständig und nicht nachladbar: ' + e.stderr.strip())
+        return run('rev-list', '--count', 'HEAD')
+    except (OSError, subprocess.CalledProcessError):
+        return None
 
 PWA_JS = """// Offline nutzbar machen und Daten vor dem Aufräumen durch den Browser schützen.
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
