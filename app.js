@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.29';
+const APP_VERSION = '1.0.30';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1236,9 +1236,10 @@ async function viewTuner() {
     [[CC - 1, 1], [CC, 1], [CC + 1, 1], [CC, 2]].forEach(([c, r]) => dot(c, r, '#4be36a', live ? .9 : .35)); // Zielmarke ▼
     if (live) {
       for (let r = 3; r <= 9; r++) dot(CC + 1, r, '#ff7a2e', .55); // schwach orange Begleitspur rechts der Mittellinie, wie beim Clip
-      if (ok) for (let c = 1; c <= 11; c++) if (c !== CC) dot(c, 6, '#4be36a', .8); // gestimmt: Mittellinie und Querreihe ergeben ein Kreuz
-      for (let r = 4; r <= 8; r++) dot(cc, r, col, 1); // senkrechte Reihe
-      for (let c = Math.min(cc, CC); c <= Math.max(cc, CC); c++) dot(c, 6, col, .55); // Spur zur Mitte
+      // Zeiger: die waagrechte Linie dreht sich um die Mitte. Rot gefüllt ist der überstrichene Keil (wie beim Clip), grün der Zeiger selbst.
+      const tilt = Math.max(-50, Math.min(50, sCents)) / 50 * 0.6, rowAt = c => 6 - Math.round((c - CC) * tilt);
+      for (let c = 1; c <= 11; c++) { const rr = rowAt(c); for (let r = Math.min(rr, 6); r <= Math.max(rr, 6); r++) if (r !== rr) dot(c, r, '#ff4a2e', .55); }
+      for (let c = 1; c <= 11; c++) dot(c, rowAt(c), '#4be36a', 1);
       const nm = M.noteName(sNote % 12, { german: S.german, flat: false }), acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '';
       GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(14 + k, 3 + r, '#ff4a2e', 1)));
       if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(19 + k, 3 + r, '#ff4a2e', 1)));
