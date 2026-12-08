@@ -328,6 +328,12 @@ function initLens() {
 
 // ---------- Songs: Liste ----------
 let listState = { q: '', filter: 'all' };
+const KI = {
+  song: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
+  pdf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
+  img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg>',
+  track: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h2M8 8v8M12 4v16M16 8v8M20 12h-2"/></svg>',
+};
 async function viewSongs() {
   setTop(`<h1>Songs</h1>
     <button class="btn icon" id="imp" aria-label="Importieren" title="Importieren">${I.upload}</button>
@@ -343,7 +349,7 @@ async function viewSongs() {
     </div>
     ${own ? '' : `<div class="card" style="margin-top:14px;padding:14px">
       <b>Deine Sammlung importieren</b>
-      <p class="help" style="margin:6px 0 10px">Tabs und Songs als Text oder ChordPro, PDFs, Bilder, Backing Tracks und ZIP-Dateien. Gleich benannte Dateien werden zusammengelegt, zum Beispiel <code>Song.txt</code> und <code>Song - Backing Track.mp3</code>. Alles bleibt nur auf diesem Gerät.</p>
+      <p class="help" style="margin:6px 0 12px">Text, ChordPro, PDF, Bilder, Backing Tracks oder eine ZIP-Datei. Alles bleibt auf diesem Gerät.</p>
       <button class="btn pri" id="imp2">${I.upload} Dateien importieren</button></div>`}
     <div class="card" style="margin-top:14px"><ul class="list" id="ls"></ul></div>`;
   if ($('#imp2')) $('#imp2').onclick = () => importSheet();
@@ -359,7 +365,9 @@ async function viewSongs() {
       if (!q) return true;
       return (s.title + ' ' + (s.artist || '') + ' ' + (s.text || '') + ' ' + (s.tags || []).join(' ')).toLowerCase().includes(q);
     });
+    const ico = s => s.kind === 'pdf' ? KI.pdf : s.kind === 'image' ? KI.img : !(s.text || '').trim() && (s.tracks || []).length ? KI.track : KI.song;
     $('#ls').innerHTML = res.length ? res.map(s => `<li><a class="item" href="#/song/${encodeURIComponent(s.id)}">
+      <span class="kt k-${s.kind === 'pdf' ? 'pdf' : s.kind === 'image' ? 'img' : !(s.text || '').trim() && (s.tracks || []).length ? 'track' : 'song'}">${ico(s)}</span>
       <div class="txt"><div class="t">${s.fav ? '★ ' : ''}${esc(s.title)}</div><div class="s">${esc(s.artist || '')}
         ${s.kind === 'pdf' ? '<span class="badge">PDF</span>' : ''}${s.kind === 'image' ? '<span class="badge">Bild</span>' : ''}
         ${s.hasTab ? '<span class="badge">Tab</span>' : ''}${(s.tracks || []).length ? '<span class="badge a">Track</span>' : ''}
@@ -1311,14 +1319,14 @@ async function viewMetronome() {
   main.innerHTML = `<div class="metro">
     <div class="bpm num" id="bpm">${S.bpm}</div><div class="bpm-name" id="bn"></div>
     <div class="beats" id="bt"></div>
-    <div class="row" style="justify-content:center;flex-wrap:nowrap"><button class="btn" data-d="-5">−5</button><button class="btn" data-d="-1">−1</button>
-      <input type="range" id="sl" min="30" max="260" value="${S.bpm}" class="grow"><button class="btn" data-d="1">+1</button><button class="btn" data-d="5">+5</button></div>
-    <div class="row" style="justify-content:center;margin-top:14px">
-      <label class="row small">Takt <select class="inp" id="be" style="width:auto">${[1, 2, 3, 4, 5, 6, 7, 9, 12].map(n => `<option${n === S.beats ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label class="row small">Unterteilung <select class="inp" id="sb" style="width:auto">${[[1, 'Viertel'], [2, 'Achtel'], [3, 'Triolen'], [4, 'Sechzehntel']].map(([v, l]) => `<option value="${v}"${v === S.sub ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <button class="btn${S.accentBeat ? ' on' : ''}" id="acb">Betonung auf 1</button>
-    </div>
-    <div class="row" style="margin-top:18px;flex-wrap:nowrap"><button class="btn big grow" id="tap">Tippen</button><button class="btn pri big grow" id="ss">${metro.running ? 'Stopp' : 'Start'}</button></div>
+    <div class="mslide"><button class="btn" data-d="-5">−5</button><button class="btn" data-d="-1">−1</button>
+      <input type="range" id="sl" min="30" max="260" value="${S.bpm}"><button class="btn" data-d="1">+1</button><button class="btn" data-d="5">+5</button></div>
+    <div class="card mset"><ul class="list">
+      <li class="set"><div class="l">Takt</div><select class="inp" id="be">${[1, 2, 3, 4, 5, 6, 7, 9, 12].map(n => `<option${n === S.beats ? ' selected' : ''}>${n}</option>`).join('')}</select></li>
+      <li class="set"><div class="l">Unterteilung</div><select class="inp" id="sb">${[[1, 'Viertel'], [2, 'Achtel'], [3, 'Triolen'], [4, 'Sechzehntel']].map(([v, l]) => `<option value="${v}"${v === S.sub ? ' selected' : ''}>${l}</option>`).join('')}</select></li>
+      <li class="set"><div class="l">Betonung auf 1</div><button class="sw${S.accentBeat ? ' on' : ''}" id="acb" role="switch" aria-checked="${!!S.accentBeat}" aria-label="Betonung auf 1"><i></i></button></li>
+    </ul></div>
+    <div class="mact"><button class="btn big" id="tap">Tippen</button><button class="btn pri big" id="ss">${metro.running ? 'Stopp' : 'Start'}</button></div>
     <p class="help" style="margin-top:10px">Tippen: im Takt mehrmals antippen, das Tempo wird übernommen.</p></div>`;
   const setBpm = v => { v = Math.max(30, Math.min(260, Math.round(v))); metro.bpm = v; save({ bpm: v }); $('#bpm').textContent = v; $('#sl').value = v; $('#bn').textContent = TEMPO_NAMES.find(([m]) => v < m)[1]; };
   const drawBeats = () => { $('#bt').innerHTML = Array.from({ length: metro.beats }, (_, i) => `<span class="${i === 0 && metro.accent ? 'acc' : ''}"></span>`).join(''); };
@@ -1328,7 +1336,7 @@ async function viewMetronome() {
   $('#sl').oninput = e => setBpm(+e.target.value);
   $('#be').onchange = e => { metro.beats = +e.target.value; save({ beats: metro.beats }); drawBeats(); };
   $('#sb').onchange = e => { metro.sub = +e.target.value; save({ sub: metro.sub }); };
-  $('#acb').onclick = () => { metro.accent = !metro.accent; save({ accentBeat: metro.accent }); $('#acb').classList.toggle('on', metro.accent); drawBeats(); };
+  $('#acb').onclick = () => { metro.accent = !metro.accent; save({ accentBeat: metro.accent }); $('#acb').classList.toggle('on', metro.accent); $('#acb').setAttribute('aria-checked', !!metro.accent); drawBeats(); };
   $('#ss').onclick = () => { if (metro.running) { metro.stop(); keepAwake(false); } else { ac(); metro.start(); keepAwake(true); } $('#ss').textContent = metro.running ? 'Stopp' : 'Start'; };
   let taps = [];
   $('#tap').onclick = () => {
