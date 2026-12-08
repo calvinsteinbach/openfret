@@ -458,7 +458,7 @@ html{scrollbar-width:none}
 
 /* ---------- Neutrale graue Flächen wie bei iOS, dazu eine bunte Zweitpalette ---------- */
 :root{--bg:light-dark(#f2f2f7,#000);--card:light-dark(#fff,#1c1c1e);--card2:light-dark(#fff,#2c2c2e);--mut:light-dark(#6c6c70,#98989f);--sep:light-dark(#e5e5ea,#38383a);--fill:light-dark(rgba(118,118,128,.12),rgba(118,118,128,.24));--glass:light-dark(rgba(255,255,255,.72),rgba(44,44,46,.72));
---cb:light-dark(#0a7aff,#409cff);--cg:light-dark(#1fa34a,#32d74b);--co:light-dark(#f08a00,#ff9f0a);--cr:light-dark(#e5304e,#ff453a);--ct:light-dark(#0f9fc4,#64d2ff);--cp:light-dark(#8e44d6,#bf5af2)}
+--cb:light-dark(#0d74ce,#70b8ff);--cg:light-dark(#218358,#3dd68c);--co:light-dark(#cc4e00,#ff802b);--cr:light-dark(#ce2c31,#ff9592);--ct:light-dark(#107d98,#4ccce6);--cp:light-dark(#8145b5,#d19dff)} /* Radix Colors, Stufe 11 (Text und Symbole mit geprüftem Kontrast) */
 .kt,.item .kt,.recent .rc .kt{background:color-mix(in srgb,var(--k,var(--acc)) 15%,transparent);color:var(--k,var(--acc))}
 .kt.k-song{--k:var(--acc)}.kt.k-pdf{--k:var(--cr)}.kt.k-img{--k:var(--cg)}.kt.k-track{--k:var(--co)}
 .tabs a[data-t=songs].on{color:var(--cb)}.tabs a[data-t=chords].on{color:var(--co)}.tabs a[data-t=tuner].on{color:var(--cg)}.tabs a[data-t=metronome].on{color:var(--cr)}.tabs a[data-t=more].on{color:var(--cp)}
