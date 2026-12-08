@@ -1,3 +1,5 @@
+<img width="1280" height="640" alt="OpenFret Social Preview" src="public/og.png" />
+
 # OpenFret
 
 **play guitar. not subscriptions.** Gitarren- und Ukulele-App ohne Werbung, ohne Abo, ohne Konto.
@@ -13,39 +15,51 @@ OpenFret ist eine Web-App (PWA). Kein App Store, keine Anmeldung.
 
 **Android:** Link in **Chrome** öffnen, Menü (drei Punkte) → **„Zum Startbildschirm hinzufügen“** oder **„App installieren“**.
 
+Danach OpenFret vom Startbildschirm öffnen. Die Startsongs sind schon da, eigene Songs kommen über das Import-Symbol dazu.
+
+**Datenschutz:** Alles bleibt **nur auf deinem Gerät** im Speicher der App. Es gibt keinen Server, kein Konto und
+keine Werbung. Auch der Entwickler sieht nichts. Das Mikrofon wird nur im Stimmgerät benutzt, nichts wird aufgenommen
+oder gesendet.
+
+**Sicherung:** Mehr → Sicherung, mit oder ohne Dateien (PDFs, Bilder, Backing Tracks). Wer OpenFret vom
+Home-Bildschirm löscht oder das Handy wechselt, spielt die Sicherung im neuen OpenFret über **Sicherung einspielen**
+wieder ein.
+
 ## Funktionen
 
-- **Songbuch:** Songs mit Akkorden über dem Text, als ChordPro (`[Am]Text`) oder klassisch mit Akkordzeilen über dem Text.
-  Transponieren, Capo, Auto-Scroll, Schriftgröße, Griffbilder aller Akkorde im Song, Akkord antippen zum Anhören.
-- **Tabs:** werden im Text automatisch erkannt und sauber dargestellt, für Gitarre (6 Saiten) und Ukulele (4 Saiten).
-- **Eigene Sammlung importieren:** Text, ChordPro, PDF, Bilder und Audio. Gleich benannte Dateien werden ein Song,
-  Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`). Ganze Ordner gehen auch.
-- **Backing-Track-Player:** Loop A bis B, Tempo 50 bis 125 Prozent ohne Tonhöhenänderung.
-- **Akkord-Bibliothek:** über 2.000 Griffe für Gitarre und Ukulele, mehrere Varianten, zum Anhören.
-- **Stimmgerät:** über das Mikrofon, Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch.
-- **Metronom:** 30 bis 260 BPM, Takt, Unterteilung, Betonung, Tippen.
-- **Startsongs:** 28 gemeinfreie Lieder und Übungen, mit selbst geschriebenen Akkorden und Tabs.
-- Deutsche (H/B) oder internationale Akkordnamen, Linkshänder-Griffbilder, hell und dunkel.
-
-**Datenschutz:** Alles bleibt **nur auf deinem Gerät** (IndexedDB im Browser). Es gibt keinen Server, kein Konto und
-keine Werbung. Das Mikrofon wird nur im Stimmgerät benutzt, nichts wird aufgenommen oder gesendet.
-
-**Sicherung:** Mehr → Sicherung. Mit oder ohne Dateien (PDFs, Backing Tracks).
+- Songbuch mit Akkorden über dem Text, als ChordPro (`[Am]Text`) oder klassisch mit Akkordzeilen. Transponieren, Capo, Auto-Scroll, Schriftgröße, Griffbilder aller Akkorde im Song, Akkord antippen zum Anhören
+- Tabs werden im Text automatisch erkannt und sauber dargestellt, für Gitarre (6 Saiten) und Ukulele (4 Saiten)
+- Eigene Sammlung importieren: Text, ChordPro, PDF, Bilder und Audio, auch ganze Ordner. Gleich benannte Dateien werden ein Song, Audio wird zum Backing Track (zum Beispiel `Song.txt` und `Song - Backing Track.mp3`)
+- Backing-Track-Player mit Loop A bis B und Tempo 50 bis 125 Prozent ohne Tonhöhenänderung
+- Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, zum Anhören
+- Stimmgerät über das Mikrofon: Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
+- Metronom von 30 bis 260 BPM mit Takt, Unterteilung, Betonung und Tippen
+- 28 gemeinfreie Startsongs und Übungen mit selbst geschriebenen Akkorden und Tabs
+- Deutsche (H/B) oder internationale Akkordnamen, Linkshänder-Griffbilder
+- Fünf Akzentfarben, hell und dunkel, iOS-Look
 
 ## Eigene Tabs und Backing Tracks
 
-Deine Sammlung gehört **nicht** ins Repository. Songtexte, Tabs und Aufnahmen bekannter Songs sind meist urheberrechtlich
-geschützt, und eine veröffentlichte PWA ist für jeden mit dem Link abrufbar. Importiere sie stattdessen in der App
-(Songs → Import-Symbol). Sie liegen dann nur auf dem Gerät.
+Deine Sammlung gehört **nicht** ins Repository. Songtexte, Tabs und Aufnahmen bekannter Songs sind meist
+urheberrechtlich geschützt, und eine veröffentlichte PWA ist für jeden mit dem Link abrufbar. Importiere sie
+stattdessen in der App (Songs → Import-Symbol). Sie liegen dann nur auf deinem Gerät.
+
+## In English
+
+OpenFret is a guitar and ukulele app without ads, subscriptions or accounts. It runs as a web app (PWA) on iPhone,
+Android and desktop: open the link above and add it to your home screen. It has a songbook with chords and tabs,
+import for your own collection (text, ChordPro, PDF, images, backing tracks), a chord library, a tuner and a
+metronome. Everything stays on your device, there are no network requests for your data. The app is in German for
+now. Free for personal and noncommercial use, see [License](#lizenz).
 
 ## Aufbau des Repositorys
 
 | Ordner | Inhalt |
 |---|---|
-| `public/` | Die App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
+| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Klang, Stimmgerät, Metronom), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
 | `data/chords-db/` | Akkorddaten von chords-db (MIT) |
 | `tools/build_chords.py` | Baut `public/chords.json` aus `data/chords-db` |
-| `tools/build_pwa.py` | Baut die PWA mit Service Worker nach `dist/pwa` |
+| `tools/build_pwa.py` | Baut die PWA mit Service Worker nach `dist/pwa`, die Versionsnummer ergibt sich aus der Anzahl der Commits |
 | `tools/make_icons.py` | Zeichnet die App-Symbole |
 | `.github/workflows/pwa.yml` | Baut die PWA bei jedem Push auf `main` und veröffentlicht sie auf dem Branch `gh-pages` |
 
@@ -59,5 +73,20 @@ im Browser `http://localhost:8000` öffnen. Ohne Framework, ohne npm.
 
 ## Lizenz
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md). Für private und nichtkommerzielle Nutzung frei. Beiträge nur mit [CLA](CLA.md),
-siehe [CONTRIBUTING.md](CONTRIBUTING.md).
+Copyright © 2026 Calvin Steinbach. Der Code ist öffentlich (source available) und steht unter der
+[PolyForm Noncommercial License 1.0.0](LICENSE.md).
+
+Warum keine klassische Open-Source-Lizenz? OpenFret soll für alle Privatleute kostenlos bleiben. Die Lizenz verhindert
+nur, dass jemand den Code nimmt und daraus wieder eine App mit Abo oder Werbung macht.
+
+- **Erlaubt:** private Nutzung, Lernen, Hobbyprojekte und Nutzung durch gemeinnützige Organisationen, Schulen und Behörden,
+  auch mit eigenen Änderungen.
+- **Nicht erlaubt:** kommerzielle Nutzung, zum Beispiel die App oder Teile davon verkaufen, in ein kostenpflichtiges
+  Produkt einbauen oder mit Werbung oder Abo anbieten.
+- **Kommerzielle Lizenz:** auf Anfrage bei Calvin Steinbach.
+
+Pull Requests sind willkommen. Dafür musst du dem [Contributor License Agreement](CLA.md) zustimmen, siehe
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+Die Lizenz gilt für den Code von OpenFret. Für die eingebundenen Daten und Bibliotheken gelten deren eigene Lizenzen
+(siehe „Quellen und Lizenzen“).
