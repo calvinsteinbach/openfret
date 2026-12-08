@@ -248,6 +248,7 @@ async function renderPdf(blob, box, isGone) {
 }
 
 // ---------- Router ----------
+const hue = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 5; }; // stabile Farbe je Song
 let cleanup = null;
 const routes = {
   songs: viewSongs, song: viewSong, edit: viewEdit, chords: viewChords, tuner: viewTuner, metronome: viewMetronome, more: viewMore,
@@ -406,13 +407,13 @@ async function viewSongs() {
     });
     const ico = s => s.kind === 'pdf' ? KI.pdf : s.kind === 'image' ? KI.img : !(s.text || '').trim() && (s.tracks || []).length ? KI.track : KI.song;
     const rcs = !q && f === 'all' ? Object.entries(rc).sort((a, b) => b[1] - a[1]).map(([id]) => all.find(x => x.id === id)).filter(Boolean).slice(0, 3) : [];
-    $('#rc').innerHTML = rcs.length ? `<div class="h2">Zuletzt geöffnet</div><div class="recent">${rcs.map(x => `<a class="rc" href="#/song/${encodeURIComponent(x.id)}"><span class="kt k-${x.kind === 'pdf' ? 'pdf' : x.kind === 'image' ? 'img' : 'song'}">${x.kind === 'pdf' ? KI.pdf : x.kind === 'image' ? KI.img : KI.song}</span><span class="t">${esc(x.title)}</span></a>`).join('')}</div>` : '';
+    $('#rc').innerHTML = rcs.length ? `<div class="h2">Zuletzt geöffnet</div><div class="recent">${rcs.map(x => `<a class="rc" href="#/song/${encodeURIComponent(x.id)}"><span class="kt k-${x.kind === 'pdf' ? 'pdf' : x.kind === 'image' ? 'img' : 'song hc' + hue(x.id)}">${x.kind === 'pdf' ? KI.pdf : x.kind === 'image' ? KI.img : KI.song}</span><span class="t">${esc(x.title)}</span></a>`).join('')}</div>` : '';
     $('#ls').innerHTML = res.length ? res.map(s => `<li class="sw-li" data-id="${esc(s.id)}"><div class="sw-act"><button data-sa="fav" class="sa-fav">${s.fav ? 'Favorit weg' : '★ Favorit'}</button><button data-sa="del" class="sa-del">${s.builtin ? 'Ausblenden' : 'Löschen'}</button></div><a class="item" href="#/song/${encodeURIComponent(s.id)}">
-      <span class="kt k-${s.kind === 'pdf' ? 'pdf' : s.kind === 'image' ? 'img' : !(s.text || '').trim() && (s.tracks || []).length ? 'track' : 'song'}">${ico(s)}</span>
+      <span class="kt k-${s.kind === 'pdf' ? 'pdf' : s.kind === 'image' ? 'img' : !(s.text || '').trim() && (s.tracks || []).length ? 'track' : 'song hc' + hue(s.id)}">${ico(s)}</span>
       <div class="txt"><div class="t">${s.fav ? '★ ' : ''}${esc(s.title)}</div><div class="s">${esc(s.artist || '')}
-        ${s.kind === 'pdf' ? '<span class="badge">PDF</span>' : ''}${s.kind === 'image' ? '<span class="badge">Bild</span>' : ''}
-        ${s.hasTab ? '<span class="badge">Tab</span>' : ''}${(s.tracks || []).length ? '<span class="badge a">Track</span>' : ''}
-        ${s.instrument === 'ukulele' ? '<span class="badge">Ukulele</span>' : ''}${s.builtin ? '<span class="badge">Start</span>' : ''}</div></div>
+        ${s.kind === 'pdf' ? '<span class="badge b-r">PDF</span>' : ''}${s.kind === 'image' ? '<span class="badge b-g">Bild</span>' : ''}
+        ${s.hasTab ? '<span class="badge b-g">Tab</span>' : ''}${(s.tracks || []).length ? '<span class="badge b-o">Track</span>' : ''}
+        ${s.instrument === 'ukulele' ? '<span class="badge b-t">Ukulele</span>' : ''}${s.builtin ? '<span class="badge b-p">Start</span>' : ''}</div></div>
       </a></li>`).join('') : `<li class="empty">${q ? 'Nichts gefunden.' : 'Hier ist noch nichts.'}</li>`;
     // Wischen nach links zeigt Favorit und Löschen
     $$('#ls .sw-li').forEach(li => {
