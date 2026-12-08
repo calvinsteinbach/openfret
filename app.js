@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.26';
+const APP_VERSION = '1.0.27';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1220,8 +1220,9 @@ async function viewTuner() {
   const GL = { A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110', C: '01110 10001 10000 10000 10000 10001 01110', D: '11110 10001 10001 10001 10001 10001 11110',
     E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000', G: '01110 10001 10000 10111 10001 10001 01110', H: '10001 10001 10001 11111 10001 10001 10001' };
   const SM = { '#': '101 111 101 111 101', b: '100 100 110 101 110' };
-  // Waagrecht: links die Note, rechts die Skala. Die Punktreihe steht senkrecht und wandert nach rechts (zu hoch) oder links (zu tief).
-  const SC = 22, SR = 11, CC = 15, SSTEP = 10; // Spalten, Zeilen, Mittelspalte, Cent pro Spalte
+  // Waagrecht, wie das um 90° gedrehte Display des Polytune Clip: links die Skala mit Zielmarke ▼ oben, rechts die Note.
+  // Die senkrechte Punktreihe wandert nach rechts (zu hoch) oder links (zu tief).
+  const SC = 23, SR = 11, CC = 6, SSTEP = 10; // Spalten, Zeilen, Mittelspalte (Skala Spalten 1 bis 11), Cent pro Spalte
   let sNote = null, sCents = 0, sSeen = 0;
   const drawSingle = () => {
     const cv = $('#pcs'); if (!cv) return; const w = cv.clientWidth || 340, pitch = w / SC, h = pitch * SR, d = Math.min(2, window.devicePixelRatio || 1);
@@ -1230,15 +1231,15 @@ async function viewTuner() {
     const dot = (c, r, col, a = 1) => { g.beginPath(); g.arc((c + .5) * pitch, (r + .5) * pitch, pitch * .3, 0, 7); if (col) { g.shadowColor = col; g.shadowBlur = pitch * .7; g.fillStyle = col; g.globalAlpha = a; } else { g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.1)'; g.globalAlpha = 1; } g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; };
     for (let r = 0; r < SR; r++) for (let c = 0; c < SC; c++) dot(c, r, null);
     const live = sNote != null && performance.now() - sSeen < 1500, ok = live && Math.abs(sCents) < SSTEP / 2, col = ok ? '#4be36a' : '#ff4a2e';
-    const cc = live ? Math.max(CC - 5, Math.min(CC + 5, CC + Math.round(sCents / SSTEP))) : CC; // Skala: Spalten 10 bis 20, Mitte 15
-    for (let r = 1; r <= 7; r++) dot(CC, r, '#4be36a', ok ? 1 : .3); // Mittellinie
-    [[CC, 9], [CC - 1, 10], [CC, 10], [CC + 1, 10]].forEach(([c, r]) => dot(c, r, '#4be36a', live ? .9 : .35)); // Zielmarke ▲
+    const cc = live ? Math.max(CC - 5, Math.min(CC + 5, CC + Math.round(sCents / SSTEP))) : CC;
+    for (let r = 3; r <= 9; r++) dot(CC, r, '#4be36a', ok ? 1 : .3); // Mittellinie
+    [[CC - 1, 1], [CC, 1], [CC + 1, 1], [CC, 2]].forEach(([c, r]) => dot(c, r, '#4be36a', live ? .9 : .35)); // Zielmarke ▼
     if (live) {
-      for (let r = 2; r <= 6; r++) dot(cc, r, col, 1); // senkrechte Reihe
-      for (let c = Math.min(cc, CC); c <= Math.max(cc, CC); c++) dot(c, 4, col, .55); // Spur zur Mitte
+      for (let r = 4; r <= 8; r++) dot(cc, r, col, 1); // senkrechte Reihe
+      for (let c = Math.min(cc, CC); c <= Math.max(cc, CC); c++) dot(c, 6, col, .55); // Spur zur Mitte
       const nm = M.noteName(sNote % 12, { german: S.german, flat: false }), acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '';
-      GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(1 + k, 1 + r, col, 1)));
-      if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(7 + k, 1 + r, col, 1)));
+      GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(14 + k, 3 + r, col, 1)));
+      if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(19 + k, 3 + r, col, 1)));
     }
   };
   const onPitch = (midi, rms) => {
