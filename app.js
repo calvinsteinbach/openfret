@@ -7,7 +7,7 @@ import { songs as songDb, files as fileDb, settings, uid, persist, usage, export
 import { PD_SONGS } from './songs.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.12';
+const APP_VERSION = '1.0.13';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -56,9 +56,11 @@ function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const own = async (f, type) => new Blob([await f.arrayBuffer()], { type: type || f.type || '' });
 function pick({ accept = '', multiple = false, dir = false } = {}) {
   return new Promise(res => {
-    const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = multiple;
+    const i = document.createElement('input'); i.type = 'file'; if (!isIOS) i.accept = accept; i.multiple = multiple;
     if (dir) { i.webkitdirectory = true; i.setAttribute('webkitdirectory', ''); }
     i.style.cssText = 'position:fixed;left:-9999px;opacity:0'; document.body.appendChild(i);
     i.onchange = () => { res([...i.files]); setTimeout(() => i.remove(), 1000); }; i.oncancel = () => { res([]); i.remove(); }; i.click();
@@ -180,14 +182,14 @@ async function importFiles(list) {
   for (const items of groups.values()) {
     const docs = items.filter(i => i.kind !== 'audio'), tracks = items.filter(i => i.kind === 'audio');
     const trackIds = [];
-    for (const t of tracks) { const id = uid(); await fileDb.put({ id, name: t.f.name, type: t.f.type || 'audio/mpeg', size: t.f.size, blob: t.f }); trackIds.push(id); nTracks++; }
+    for (const t of tracks) { const id = uid(); await fileDb.put({ id, name: t.f.name, type: t.f.type || 'audio/mpeg', size: t.f.size, blob: await own(t.f, t.f.type || 'audio/mpeg') }); trackIds.push(id); nTracks++; }
     const mk = async d => {
       const nm = titleFromName(d.f.name), song = { id: uid(), createdAt: Date.now(), tracks: [], fav: false, source: d.path };
       if (d.kind === 'text') {
         const text = await d.f.text(); const p = M.parseSong(text);
         Object.assign(song, { kind: 'chordpro', text, title: p.meta.title || nm.title, artist: p.meta.artist || nm.artist, instrument: guessInstrument(text, d.path) });
       } else {
-        const id = uid(); await fileDb.put({ id, name: d.f.name, type: d.f.type || (d.kind === 'pdf' ? 'application/pdf' : 'image/*'), size: d.f.size, blob: d.f });
+        const id = uid(); await fileDb.put({ id, name: d.f.name, type: d.f.type || (d.kind === 'pdf' ? 'application/pdf' : 'image/*'), size: d.f.size, blob: await own(d.f, d.f.type || (d.kind === 'pdf' ? 'application/pdf' : '')) });
         Object.assign(song, { kind: d.kind, fileId: id, title: nm.title, artist: nm.artist, instrument: guessInstrument('', d.path) });
       }
       return song;
@@ -381,8 +383,8 @@ function importSheet() {
   sheet(`<div class="row"><h3 class="grow" style="color:var(--ink);font-size:20px">Importieren</h3><button class="btn ghost sm" data-close>Schließen</button></div>
     <p class="help">Unterstützt: Text und ChordPro (<code>.txt</code>, <code>.cho</code>, <code>.crd</code>, <code>.pro</code>, <code>.tab</code>), <code>.pdf</code>, Bilder und Audio (<code>.mp3</code>, <code>.m4a</code>, <code>.wav</code>, <code>.ogg</code>, <code>.flac</code>).
     Dateien mit gleichem Namen werden ein Song, Audio wird dabei zum Backing Track. Guitar-Pro-Dateien gehen noch nicht.</p>
-    <div class="drop" id="drop">Dateien hierher ziehen</div>
-    <div class="row" style="margin-top:12px"><button class="btn pri grow" id="pf">Dateien wählen</button><button class="btn grow" id="pd">Ganzen Ordner</button></div>
+    <div class="drop" id="drop">${isIOS ? 'Auf dem iPhone: mehrere Dateien auf einmal markieren oder eine ZIP-Datei wählen' : 'Dateien hierher ziehen'}</div>
+    <div class="row" style="margin-top:12px"><button class="btn pri grow" id="pf">Dateien wählen</button>${isIOS ? '' : '<button class="btn grow" id="pd">Ganzen Ordner</button>'}</div>
     <p class="help" id="st" style="min-height:20px;margin-top:10px"></p>`, (el, close) => {
     const run = async list => {
       if (!list.length) return;
@@ -395,7 +397,7 @@ function importSheet() {
       } catch (e) { $('#st', el).textContent = 'Import fehlgeschlagen: ' + e.message; }
     };
     $('#pf', el).onclick = async () => run(await pick({ multiple: true, accept: [...TEXT_EXT, 'pdf', 'zip', ...AUDIO_EXT, ...IMG_EXT].map(e => '.' + e).join(',') + ',audio/*' }));
-    $('#pd', el).onclick = async () => run(await pick({ multiple: true, dir: true }));
+    if ($('#pd', el)) $('#pd', el).onclick = async () => run(await pick({ multiple: true, dir: true }));
     const d = $('#drop', el);
     d.ondragover = e => { e.preventDefault(); d.classList.add('over'); };
     d.ondragleave = () => d.classList.remove('over');
@@ -601,7 +603,7 @@ function songMenu(s) {
     $('#m-tr', el).onclick = async () => {
       const fl = await pick({ accept: AUDIO_EXT.map(e => '.' + e).join(',') + ',audio/*', multiple: true }); if (!fl.length) return;
       const ids = [];
-      for (const f of fl) { const id = uid(); await fileDb.put({ id, name: f.name, type: f.type || 'audio/mpeg', size: f.size, blob: f }); ids.push(id); }
+      for (const f of fl) { const id = uid(); await fileDb.put({ id, name: f.name, type: f.type || 'audio/mpeg', size: f.size, blob: await own(f, f.type || 'audio/mpeg') }); ids.push(id); }
       const cur = await getSong(s.id); cur.tracks = [...(cur.tracks || []), ...ids]; await saveSong(cur); close(); persist(); route();
     };
     if ($('#m-sw', el)) $('#m-sw', el).onclick = async () => { const cur = await getSong(s.id); [cur.title, cur.artist] = [cur.artist || '', cur.title || '']; await saveSong(cur); close(); persist(); route(); };

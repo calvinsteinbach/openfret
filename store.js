@@ -23,7 +23,7 @@ async function tx(store, mode, fn) {
     let out; const r = fn(s);
     if (r) r.onsuccess = () => { out = r.result; };
     t.oncomplete = () => res(out);
-    t.onerror = t.onabort = () => rej(t.error);
+    t.onerror = t.onabort = () => rej(t.error || new Error('Speichern abgebrochen (Speicher voll oder gesperrt?)'));
   });
 }
 export const songs = {
@@ -33,10 +33,14 @@ export const songs = {
   del: id => tx('songs', 'readwrite', s => s.delete(id)),
   clear: () => tx('songs', 'readwrite', s => s.clear()),
 };
+// Dateien werden als ArrayBuffer abgelegt: iOS-Safari bricht beim Speichern von Blobs in IndexedDB oft ab.
+// Ältere Einträge mit Blob werden weiter gelesen.
+const toRec = async f => { if (!(f.blob instanceof Blob)) return f; const { blob, ...r } = f; return { ...r, buf: await blob.arrayBuffer(), type: f.type || blob.type }; };
+const fromRec = r => (r && r.buf ? { ...r, blob: new Blob([r.buf], { type: r.type || '' }) } : r);
 export const files = {
-  all: () => tx('files', 'readonly', s => s.getAll()),
-  get: id => tx('files', 'readonly', s => s.get(id)),
-  put: f => tx('files', 'readwrite', s => s.put(f)),
+  all: async () => (await tx('files', 'readonly', s => s.getAll())).map(fromRec),
+  get: async id => fromRec(await tx('files', 'readonly', s => s.get(id))),
+  put: async f => { const r = await toRec(f); return tx('files', 'readwrite', s => s.put(r)); },
   del: id => tx('files', 'readwrite', s => s.delete(id)),
   clear: () => tx('files', 'readwrite', s => s.clear()),
 };
