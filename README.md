@@ -34,7 +34,7 @@ wieder ein.
 - ZIP-Dateien lassen sich direkt importieren (werden in der App entpackt)
 - Backing-Track-Player mit Looper-Deck wie in DJ-Software: gezoomte Wellenform zum Spulen, Übersicht, IN/OUT/Reloop, ÷2 und ×2, Auto-Loop, vier Cue-Marken, Tempo-Regler 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training, Pause zwischen den Runden, BPM-Raster per Tippen, benannte Loops pro Song
 - Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, zum Anhören
-- Stimmgerät über das Mikrofon: Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
+- Stimmgerät über das Mikrofon, auch als Polytune (alle Saiten gleichzeitig): Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G …), Ukulele, Bass, chromatisch
 - Metronom von 30 bis 260 BPM mit Takt, Unterteilung, Betonung und Tippen
 - 28 gemeinfreie Startsongs und Übungen mit selbst geschriebenen Akkorden und Tabs
 - Deutsche (H/B) oder internationale Akkordnamen, Linkshänder-Griffbilder

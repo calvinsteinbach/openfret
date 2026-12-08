@@ -137,3 +137,57 @@ export class Tuner {
     this.stream = null; this.hist = [];
   }
 }
+
+// ---------- Polytune: alle Saiten gleichzeitig stimmen ----------
+// Spektrum mit 32768 Punkten (1,3 Hz pro Bin), pro Saite werden die ersten Obertöne an der Sollfrequenz gesucht.
+// Die Abweichung kommt aus den gefundenen Spitzen (Parabel-Interpolation), gewichtet nach Pegel über dem Grundrauschen.
+export class PolyTuner {
+  constructor(getFreqs, onFrame) { this.getFreqs = getFreqs; this.onFrame = onFrame; this.stream = null; this.raf = 0; this.state = []; }
+  async start() {
+    const c = ac();
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = c.createMediaStreamSource(this.stream);
+    const an = this.an = c.createAnalyser(); an.fftSize = 32768; an.smoothingTimeConstant = 0.35; an.minDecibels = -120; an.maxDecibels = -10;
+    src.connect(an); this.db = new Float32Array(an.frequencyBinCount); this.sr = c.sampleRate;
+    const loop = () => { this.frame(); this.raf = requestAnimationFrame(loop); };
+    loop();
+  }
+  frame() {
+    const db = this.db, sr = this.sr, hz = sr / this.an.fftSize, n = db.length;
+    this.an.getFloatFrequencyData(db);
+    const freqs = this.getFreqs(), now = performance.now();
+    const med = (lo, hi) => { const a = []; for (let i = lo; i <= hi; i += 2) a.push(db[i]); a.sort((x, y) => x - y); return a[a.length >> 1]; };
+    // Töne, die mit einem Ton einer anderen Saite (bis zum 5. Oberton) auf unter 4 Bins zusammenfallen, werden nicht benutzt
+    // (3. Oberton von E2 und Grundton H3, 4. Oberton von E2 und Grundton e4). Dort überlagern sich beide Saiten und verfälschen die Messung.
+    const res = [];
+    freqs.forEach((f0, i) => {
+      const found = [], clash = [];
+      for (let k = 1; k <= 4; k++) {
+        const fk = f0 * k; if (fk > 3000) break;
+        let hit = false;
+        for (let j = 0; j < freqs.length && !hit; j++) if (j !== i) for (let kk = 1; kk <= 5; kk++) if (Math.abs(fk - freqs[j] * kk) < 4 * hz) { hit = true; break; }
+        if (hit) { clash.push(k); continue; }
+        const lo = Math.max(2, Math.floor(fk * Math.pow(2, -60 / 1200) / hz)), hi = Math.min(n - 3, Math.ceil(fk * Math.pow(2, 60 / 1200) / hz));
+        if (hi <= lo) continue;
+        let pi = lo; for (let q = lo; q <= hi; q++) if (db[q] > db[pi]) pi = q;
+        if (pi === lo || pi === hi) continue; // kein echter Gipfel im Fenster
+        const floor = med(Math.max(2, Math.floor(fk * 0.8 / hz)), Math.min(n - 3, Math.ceil(fk * 1.25 / hz))), prom = db[pi] - floor;
+        const a = db[pi - 1], b = db[pi], d = db[pi + 1], den = a - 2 * b + d, delta = den < 0 ? 0.5 * (a - d) / den : 0;
+        found.push({ k, prom, amp: db[pi], cents: 1200 * Math.log2((pi + delta) * hz / fk) });
+      }
+      const strong = found.filter(x => x.prom > 14 && x.amp > -90), f1 = strong.find(x => x.k === 1 && x.prom > 16);
+      const active = !!f1 || strong.length >= 2 || (strong.length === 1 && strong[0].prom > 24);
+      let cents = null;
+      if (active) { let sw = 0, sc = 0; for (const x of strong) { const w = x.prom * x.k * x.k; sw += w; sc += w * x.cents; } cents = sc / sw; }
+      res.push({ active, cents });
+    });
+    this.state = res.map((r, i) => {
+      const s = this.state[i] || { cents: 0, seen: 0, live: false };
+      if (r.active) { s.cents = s.live ? s.cents * 0.55 + r.cents * 0.45 : r.cents; s.seen = now; s.live = true; }
+      else if (now - s.seen > 1500) s.live = false;
+      return { cents: s.cents, seen: s.seen, live: s.live, fresh: r.active };
+    });
+    this.onFrame(this.state);
+  }
+  stop() { cancelAnimationFrame(this.raf); if (this.stream) this.stream.getTracks().forEach(t => t.stop()); this.stream = null; this.state = []; }
+}

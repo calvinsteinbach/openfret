@@ -2,7 +2,7 @@
 'use strict';
 import * as M from './music.js';
 import { chordSvg, chordMidis } from './diagram.js';
-import { strum, refTone, Metronome, Tuner, ac } from './audio.js';
+import { strum, refTone, Metronome, Tuner, PolyTuner, ac } from './audio.js';
 import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js';
 import { PD_SONGS } from './songs.js';
 
@@ -254,7 +254,7 @@ async function route() {
   const tab = { song: 'songs', edit: 'songs' }[name] || (routes[name] ? name : 'songs');
   $$('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.t === tab));
   curTab = tab; placeLens();
-  if (name !== 'song') hidePlayer();
+  if (name === 'tuner') pausePlayer(); // Stimmgerät: Wiedergabe anhalten, sonst hört das Mikrofon den Track mit
   main.onclick = null;
   $$('.sheet-bg').forEach(x => x.remove());
   main.innerHTML = '';
@@ -609,9 +609,10 @@ function songMenu(s) {
     if ($('#m-sw', el)) $('#m-sw', el).onclick = async () => { const cur = await getSong(s.id); [cur.title, cur.artist] = [cur.artist || '', cur.title || '']; await saveSong(cur); close(); persist(); route(); };
     if ($('#m-ex', el)) $('#m-ex', el).onclick = () => { download(new Blob([s.text], { type: 'text/plain' }), (s.title || 'song').replace(/[\\/:*?"<>|]/g, '_') + '.cho'); close(); };
     if ($('#m-pr', el)) $('#m-pr', el).onclick = () => { close(); setTimeout(() => window.print(), 100); };
-    if ($('#m-rs', el)) $('#m-rs', el).onclick = async () => { const o = await songDb.get(s.id); for (const t of o?.tracks || []) await fileDb.del(t); await songDb.del(s.id); close(); route(); };
+    if ($('#m-rs', el)) $('#m-rs', el).onclick = async () => { if (playerSongId === s.id) hidePlayer(); const o = await songDb.get(s.id); for (const t of o?.tracks || []) await fileDb.del(t); await songDb.del(s.id); close(); route(); };
     $('#m-del', el).onclick = async () => {
       if (!confirm(s.builtin ? 'Startsong ausblenden? Du kannst ihn unter Mehr wieder einblenden.' : 'Song und seine Dateien löschen?')) return;
+      if (playerSongId === s.id) hidePlayer();
       if (s.builtin) await songDb.put({ id: s.id, deleted: true });
       else { for (const t of s.tracks || []) await fileDb.del(t); if (s.fileId) await fileDb.del(s.fileId); await songDb.del(s.id); }
       close(); nav('#/songs');
@@ -623,6 +624,7 @@ function songMenu(s) {
 let audioEl = null, playerUrl = null, playerStop = null;
 function hidePlayer() {
   if (playerStop) { playerStop(); playerStop = null; }
+  playerKey = playerSongId = playerPause = null;
   if (audioEl) { audioEl.pause(); audioEl = null; }
   if (playerUrl) { URL.revokeObjectURL(playerUrl); playerUrl = null; }
   $$('.deck').forEach(d => d.remove()); document.body.classList.remove('deck-open');
@@ -640,11 +642,16 @@ async function peaksOf(blob) {
 }
 const RATES = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25];
 const CUE_COL = ['#ff453a', '#30d158', '#0a84ff', '#ffd60a'];
+let playerKey = null, playerSongId = null, playerPause = null;
+function pausePlayer() { if (playerPause) playerPause(); }
 async function showPlayer(s) {
-  hidePlayer();
+  // Der Player läuft beim Wechsel zwischen Songs und Tabs weiter. Neu aufgebaut wird nur für einen anderen Song mit Backing Track.
+  const key = s.id + ':' + (s.tracks || []).join(',');
+  if (!(s.tracks || []).length || key === playerKey) return;
   const tracks = [];
   for (const id of s.tracks || []) { const f = await fileDb.get(id); if (f) tracks.push(f); }
   if (!tracks.length) return;
+  hidePlayer(); playerKey = key; playerSongId = s.id;
   const p = $('#player'); p.hidden = false; document.body.classList.add('has-player');
   let idx = 0, A = null, B = null, rate = 1, loopOn = false, gap = 0, train = false, rounds = 0, peaks = null, inGap = null, gone = false, raf = 0, zoom = 8, deck = null;
   let loops = [...(s.loops || [])], meta = JSON.parse(JSON.stringify(s.deck || {}));
@@ -838,6 +845,7 @@ async function showPlayer(s) {
   a.addEventListener('pause', () => { $('#pp') && ($('#pp').innerHTML = I.play); syncDeck(); });
   a.addEventListener('ended', () => { if (loopOn && canLoop()) { wrap(); if (!inGap) a.play(); } });
   playerStop = () => { gone = true; cancelAnimationFrame(raf); cancelGap(); };
+  playerPause = () => pause();
   load(); raf = requestAnimationFrame(tick);
 }
 
@@ -943,14 +951,17 @@ async function viewTuner() {
   setTop(`<h1>Stimmen</h1>`);
   const tun = TUNINGS[S.tuning] ? S.tuning : 'guitar-standard';
   main.innerHTML = `<div style="margin-top:14px"><select class="inp" id="tu">${Object.entries(TUNINGS).map(([k, [l]]) => `<option value="${k}"${k === tun ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
-    <div class="tuner">
-      <div class="note num" id="nn"><span style="color:var(--ter);font-weight:300">–</span></div>
-      <div class="hz num" id="hz">Mikrofon starten und eine Saite anschlagen</div>
-      <div class="meter" id="mt"><div class="zone"></div>${[-50, -25, 0, 25, 50].map(c => `<div class="tick" style="left:${50 + c}%"></div>`).join('')}<div class="needle" id="nd"></div></div>
-      <div class="scale"><span>−50</span><span>tief</span><span>0</span><span>hoch</span><span>+50 Cent</span></div>
-      <div class="strings" id="ss"></div>
+    <div class="tuner" id="tn">
+      <div class="seg" id="tm" style="margin:12px auto 0;max-width:320px"><button data-m="poly">Polytune</button><button data-m="single">Einzeln</button></div>
+      <div class="poly" id="py"></div>
+      <div class="hz num poly" id="pst" style="margin-top:10px">Alle Saiten zusammen anschlagen</div>
+      <div class="note num single" id="nn"><span style="color:var(--ter);font-weight:300">–</span></div>
+      <div class="hz num single" id="hz">Mikrofon starten und eine Saite anschlagen</div>
+      <div class="meter single" id="mt"><div class="zone"></div>${[-50, -25, 0, 25, 50].map(c => `<div class="tick" style="left:${50 + c}%"></div>`).join('')}<div class="needle" id="nd"></div></div>
+      <div class="scale single"><span>−50</span><span>tief</span><span>0</span><span>hoch</span><span>+50 Cent</span></div>
+      <div class="strings single" id="ss"></div>
       <button class="btn pri big" id="go" style="margin-top:18px">Mikrofon starten</button>
-      <p class="help" style="margin-top:10px">Saite antippen spielt den Zielton. Das Mikrofon wird nur hier benutzt, nichts wird aufgenommen oder gesendet. Kammerton ${S.a4} Hz, änderbar unter Mehr.</p>
+      <p class="help" style="margin-top:10px">Polytune: alle Saiten auf einmal anschlagen, jede Saite zeigt ihre Abweichung. Einzeln: eine Saite nach der anderen. Saite antippen spielt den Zielton. Das Mikrofon wird nur hier benutzt, nichts wird aufgenommen oder gesendet. Kammerton ${S.a4} Hz, änderbar unter Mehr.</p>
     </div>`;
   const off = 12 * Math.log2(440 / S.a4);
   let target = null;
@@ -960,10 +971,40 @@ async function viewTuner() {
     $('#ss').innerHTML = notes.map((n, i) => { const m = nameToMidi(n); return `<button data-m="${m}" data-i="${i}">${esc(M.noteName(m % 12, { german: S.german, flat: false }))}<small>${n}</small></button>`; }).join('');
   };
   drawStrings();
-  $('#tu').onchange = e => { save({ tuning: e.target.value }); target = null; drawStrings(); };
+  let tuner = null, lastSeen = 0;
+  const notesNow = () => TUNINGS[$('#tu').value][1];
+  const modeNow = () => notesNow().length >= 2 && S.tunerMode !== 'single' ? 'poly' : 'single';
+  const freqsNow = () => notesNow().map(n => S.a4 * Math.pow(2, (nameToMidi(n) - 69) / 12));
+  const drawPoly = () => {
+    const nt = notesNow(); $('#py').style.gridTemplateColumns = `repeat(${Math.max(1, nt.length)},1fr)`;
+    $('#py').innerHTML = nt.map((n, i) => { const m = nameToMidi(n); return `<div class="pcol" data-i="${i}"><button class="pn" data-m="${m}">${esc(M.noteName(m % 12, { german: S.german, flat: false }))}<small>${n}</small></button><div class="pm"><div class="pz"></div><i class="pd"></i></div><div class="pc num">–</div></div>`; }).join('');
+  };
+  const applyMode = () => {
+    const md = modeNow(); $('#tn').dataset.mode = md; $$('#tm button').forEach(b => b.classList.toggle('on', b.dataset.m === md));
+    $('#tm').style.display = notesNow().length >= 2 ? '' : 'none'; if (md === 'poly') drawPoly();
+  };
+  const onPoly = st => {
+    const cols = $$('#py .pcol'); let all = st.length > 0;
+    st.forEach((x, i) => {
+      const c = cols[i]; if (!c) return; const cents = Math.max(-50, Math.min(50, x.cents)), ok = Math.abs(x.cents) <= 5;
+      c.className = 'pcol' + (x.live ? (ok ? ' ok' : Math.abs(x.cents) <= 15 ? ' near' : ' far') : '') + (x.live && !x.fresh ? ' old' : '');
+      c.querySelector('.pd').style.top = (x.live ? 50 - cents : 50) + '%';
+      c.querySelector('.pc').textContent = x.live ? (x.cents > 0 ? '+' : '') + Math.round(x.cents) : '–';
+      if (!(x.live && ok)) all = false;
+    });
+    $('#pst').textContent = all ? 'Alle Saiten gestimmt ✓' : st.some(x => x.live) ? 'Weiter drehen, bis jede Saite grün ist' : 'Alle Saiten zusammen anschlagen';
+    $('#pst').style.color = all ? 'var(--ok)' : '';
+  };
+  const startTuner = async () => {
+    tuner = modeNow() === 'poly' ? new PolyTuner(freqsNow, onPoly) : new Tuner(onPitch); await tuner.start(); $('#go').textContent = 'Stoppen'; keepAwake(true);
+  };
+  const restartTuner = async () => { if (!tuner) return; tuner.stop(); tuner = null; try { await startTuner(); } catch { $('#go').textContent = 'Mikrofon starten'; } };
+  $('#tm').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; save({ tunerMode: b.dataset.m }); applyMode(); restartTuner(); };
+  $('#tu').onchange = e => { save({ tuning: e.target.value }); target = null; drawStrings(); applyMode(); restartTuner(); };
+  $('#py').onclick = e => { const b = e.target.closest('.pn'); if (b) refTone(+b.dataset.m - off); };
+  applyMode();
   $('#ss').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; target = +b.dataset.m; $$('#ss button').forEach(x => x.classList.toggle('hit', x === b)); refTone(target - off); };
   const nd = $('#nd'), nn = $('#nn'), hz = $('#hz');
-  let tuner = null, lastSeen = 0;
   const onPitch = (midi, rms) => {
     if (midi == null) { if (performance.now() - lastSeen > 1200) { nd.className = 'needle'; } return; }
     lastSeen = performance.now();
@@ -982,8 +1023,8 @@ async function viewTuner() {
   };
   $('#go').onclick = async () => {
     if (tuner) { tuner.stop(); tuner = null; $('#go').textContent = 'Mikrofon starten'; keepAwake(false); return; }
-    try { tuner = new Tuner(onPitch); await tuner.start(); $('#go').textContent = 'Stoppen'; keepAwake(true); }
-    catch (e) { tuner = null; hz.textContent = 'Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Browsers erlauben.'; }
+    try { await startTuner(); }
+    catch (e) { tuner = null; $('#pst').textContent = hz.textContent = 'Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Browsers erlauben.'; }
   };
   cleanup = () => { if (tuner) tuner.stop(); keepAwake(false); };
 }
