@@ -206,7 +206,7 @@ export class Tuner {
   // Einzel-Stimmgerät: MPM + Oberton-Verfeinerung (pitch.js), Fenster 8192 Werte, ca. 20 Messungen pro Sekunde
   constructor(onPitch) { this.onPitch = onPitch; this.stream = null; this.raf = 0; this.hist = []; this.last = 0; }
   async start() {
-    const c = ac(); audioMode('play-and-record');
+    const c = ac(); audioMode('auto'); // iOS wählt für das Mikrofon selbst, ohne Zwang zum Telefon-Modus
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const src = c.createMediaStreamSource(this.stream);
     this.an = c.createAnalyser(); this.an.fftSize = 8192; this.an.smoothingTimeConstant = 0;
@@ -239,7 +239,7 @@ export class Tuner {
 export class PolyTuner {
   constructor(getFreqs, onFrame) { this.getFreqs = getFreqs; this.onFrame = onFrame; this.stream = null; this.raf = 0; this.state = []; }
   async start() {
-    const c = ac(); audioMode('play-and-record');
+    const c = ac(); audioMode('auto'); // iOS wählt für das Mikrofon selbst, ohne Zwang zum Telefon-Modus
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const src = c.createMediaStreamSource(this.stream);
     const an = this.an = c.createAnalyser(); an.fftSize = 32768; an.smoothingTimeConstant = 0.35; an.minDecibels = -120; an.maxDecibels = -10;
