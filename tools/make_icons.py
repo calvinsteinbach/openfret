@@ -1,35 +1,57 @@
-"""Zeichnet das App-Symbol (Griffbrett mit drei Fingerpunkten, eckig) als SVG und PNG."""
-import os
-from PIL import Image, ImageDraw
+"""Zeichnet das OpenFret-Logo: ein Gitarren-Schalloch als „O“.
+Rosette (Außenring, Mosaikring, Hauptring), im dunklen Loch sechs Saiten, von tief (dick) nach hoch (dünn).
+
+  python3 tools/make_icons.py           schreibt public/icon.svg und gibt das Logo für die App aus (app_logo)
+  python3 tools/make_icons.py --png     erzeugt zusätzlich icon-180/192/512.png (braucht Playwright mit Chromium)
+
+Homescreen-Symbol schwarz-weiß (wie OpenBite), in der App wird das Logo über CSS-Klassen in der Akzentfarbe gefärbt."""
+import math, os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PUB = os.path.join(ROOT, 'public')
-BG, FG, AC = '#111213', '#f2f2f2', '#f39a3d'
+BG, FG = '#111213', '#f2f2f2'
+C, HOLE = 256, 125  # Mitte und Radius des Lochs (Innenkante des Hauptrings)
 
-def shapes(s):
-    u = s / 100
-    out = [('rect', (0, 0, s, s), BG)]
-    x0, x1, y0, y1 = 24 * u, 76 * u, 20 * u, 82 * u
-    out.append(('rect', (x0 - 1 * u, y0 - 5 * u, x1 + 1 * u, y0), FG))  # Sattel
-    for i in range(6):
-        x = x0 + i * (x1 - x0) / 5
-        out.append(('rect', (x - 0.9 * u, y0, x + 0.9 * u, y1), FG))
-    for r in range(1, 5):
-        y = y0 + r * (y1 - y0) / 4
-        out.append(('rect', (x0, y - 0.7 * u, x1, y + 0.7 * u), FG))
-    for si, fr in ((1, 3), (2, 2), (4, 1)):  # C-Dur-Form
-        x = x0 + si * (x1 - x0) / 5; y = y0 + (fr - 0.5) * (y1 - y0) / 4
-        out.append(('rect', (x - 5.5 * u, y - 5.5 * u, x + 5.5 * u, y + 5.5 * u), AC))
+
+def parts():
+    """Liefert (Klasse, SVG-Element) für jede Form. Klassen: dk = Ringe, gz = Mosaik und Saiten."""
+    out = [('dk', f'<circle cx="{C}" cy="{C}" r="196" fill="none" stroke-width="10"/>'),   # Außenring
+           ('dk', f'<circle cx="{C}" cy="{C}" r="140" fill="none" stroke-width="30"/>')]   # Hauptring
+    for i in range(40):  # Mosaikring der Rosette
+        a = 2 * math.pi * i / 40; x, y = C + 171 * math.cos(a), C + 171 * math.sin(a)
+        out.append(('gz', f'<rect x="{x - 8:.1f}" y="{y - 8:.1f}" width="16" height="16" rx="3.5" transform="rotate({math.degrees(a):.1f} {x:.1f} {y:.1f})"/>'))
+    for i, w in enumerate((7, 6.2, 5.4, 4.6, 3.8, 3)):  # Saiten E A D G H E, nur über dem Loch
+        x = C + (i - 2.5) * 24
+        out.append(('gz', f'<rect x="{x - w / 2:.1f}" y="{C - HOLE}" width="{w}" height="{2 * HOLE}" clip-path="url(#ofHole)"/>'))
     return out
 
-def png(size, name):
-    im = Image.new('RGB', (size, size)); d = ImageDraw.Draw(im)
-    for _, box, col in shapes(size): d.rectangle([round(v) for v in box], fill=col)
-    im.save(os.path.join(PUB, name))
 
-def svg():
-    parts = [f'<rect x="{b[0]:.1f}" y="{b[1]:.1f}" width="{b[2]-b[0]:.1f}" height="{b[3]-b[1]:.1f}" fill="{c}"/>' for _, b, c in shapes(100)]
-    open(os.path.join(PUB, 'icon.svg'), 'w').write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' + ''.join(parts) + '</svg>\n')
+CLIP = f'<defs><clipPath id="ofHole"><circle cx="{C}" cy="{C}" r="{HOLE}"/></clipPath></defs>'
+
+
+def icon_svg():
+    body = ''.join(e.replace('/>', f' fill="{FG}"/>') if e.startswith('<rect') else e.replace('/>', f' stroke="{FG}"/>') for _, e in parts())
+    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">{CLIP}<rect width="512" height="512" fill="{BG}"/>{body}</svg>\n'
+
+
+def app_logo():
+    """Logo ohne Hintergrund für die App (Abschluss unter „Mehr“), Farben kommen aus style.css (.alogo .dk/.gz)."""
+    body = ''.join(e.replace('<', f'<', 1).replace(' ', f' class="{k}" ', 1) for k, e in parts())
+    return f'<svg class="alogo" viewBox="52 52 408 408" aria-hidden="true">{CLIP}{body}</svg>'
+
+
+def pngs():
+    from playwright.sync_api import sync_playwright
+    svg = open(os.path.join(PUB, 'icon.svg')).read()
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        for size in (180, 192, 512):
+            pg = b.new_page(viewport={'width': size, 'height': size})
+            pg.set_content(f'<html><body style="margin:0">{svg.replace("<svg ", f"<svg width={size} height={size} ", 1)}</body></html>')
+            pg.screenshot(path=os.path.join(PUB, f'icon-{size}.png'))
+        b.close()
+
 
 if __name__ == '__main__':
-    for s, n in ((180, 'icon-180.png'), (192, 'icon-192.png'), (512, 'icon-512.png')): png(s, n)
-    svg(); print('Symbole fertig')
+    open(os.path.join(PUB, 'icon.svg'), 'w').write(icon_svg())
+    if '--png' in sys.argv: pngs()
+    print(app_logo())
