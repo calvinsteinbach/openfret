@@ -8,7 +8,7 @@ import { PD_SONGS } from './songs.js';
 import { detectBeats } from './beats.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.18';
+const APP_VERSION = '1.0.19';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -985,6 +985,7 @@ async function viewTuner() {
   main.innerHTML = `<div style="margin-top:14px"><select class="inp" id="tu">${Object.entries(TUNINGS).map(([k, [l]]) => `<option value="${k}"${k === tun ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
     <div class="tuner" id="tn">
       <div class="seg" id="tm" style="margin:12px auto 0;max-width:320px"><button data-m="poly">Polytune</button><button data-m="single">Einzeln</button></div>
+      <div class="pt poly" id="ptw"><canvas id="pcv" aria-label="Polytune-Anzeige: eine Spalte pro Saite, Punkte oben bedeuten zu hoch, unten zu tief"></canvas></div>
       <div class="poly" id="py"></div>
       <div class="hz num poly" id="pst" style="margin-top:10px">Alle Saiten zusammen anschlagen</div>
       <div class="note num single" id="nn"><span style="color:var(--ter);font-weight:300">–</span></div>
@@ -1007,26 +1008,54 @@ async function viewTuner() {
   const notesNow = () => TUNINGS[$('#tu').value][1];
   const modeNow = () => notesNow().length >= 2 && S.tunerMode !== 'single' ? 'poly' : 'single';
   const freqsNow = () => notesNow().map(n => S.a4 * Math.pow(2, (nameToMidi(n) - 69) / 12));
+  // Punktmatrix wie beim Polytune-Pedal: pro Saite ein Paar Leuchtpunkte. Mitte grün = gestimmt, höher = zu hoch, tiefer = zu tief (rot).
+  const GLYPH = { A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110', C: '01110 10001 10000 10000 10000 10001 01110', D: '11110 10001 10001 10001 10001 10001 11110',
+    E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000', G: '01110 10001 10000 10111 10001 10001 01110', H: '10001 10001 10001 11111 10001 10001 10001',
+    '#': '01010 01010 11111 01010 11111 01010 01010', b: '10000 10000 10110 11001 10001 11001 10110' };
+  const ROWS = 9, MID = 4, STEP = 6.5; // eine Punktzeile = 6,5 Cent, die Mitte gilt bis ±3 Cent als gestimmt
+  let lastSt = [], focus = -1;
+  const drawMatrix = st => {
+    const cv = $('#pcv'); if (!cv) return; const n = Math.max(1, notesNow().length), cols = n * 3 + 3, rows = 20, w = cv.clientWidth || 320, pitch = w / cols, h = pitch * rows, d = Math.min(2, window.devicePixelRatio || 1);
+    cv.style.height = h + 'px'; if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    const dot = (c, r, col, a = 1) => { const x = (c + .5) * pitch, y = (r + .5) * pitch; g.beginPath(); g.arc(x, y, pitch * .27, 0, 7); if (col) { g.shadowColor = col; g.shadowBlur = pitch * .6; g.fillStyle = col; g.globalAlpha = a; } else { g.shadowBlur = 0; g.fillStyle = 'rgba(255,255,255,.1)'; g.globalAlpha = 1; } g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; };
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) dot(c, r, null);
+    let best = -1; st.forEach((x, i) => { if (x.live && (best < 0 || x.seen > st[best].seen)) best = i; });
+    if (best >= 0) focus = best;
+    st.forEach((x, i) => {
+      if (!x.live) return; const row = Math.max(0, Math.min(ROWS - 1, MID - Math.round(x.cents / STEP))), ok = row === MID, col = ok ? '#b9f43a' : '#ff4a2e', a = x.fresh ? 1 : .55;
+      dot(1 + i * 3, 1 + row, col, a); dot(2 + i * 3, 1 + row, col, a);
+    });
+    if (focus >= 0 && st[focus] && st[focus].live) {
+      const nt = notesNow()[focus], nm = M.noteName(nameToMidi(nt) % 12, { german: S.german, flat: false }), lit = [];
+      const put = (key, c0) => GLYPH[key].split(' ').forEach((row, r) => [...row].forEach((v, k) => v === '1' && lit.push([c0 + k, 11 + r])));
+      const acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '', cw = acc ? 11 : 5, c0 = Math.floor((cols - cw) / 2);
+      put(nm[0], c0); if (acc) put(acc, c0 + 6);
+      const ok = Math.abs(st[focus].cents) < STEP / 2; lit.forEach(([c, r]) => dot(c, r, ok ? '#b9f43a' : '#e8ecf2', .95));
+    }
+  };
   const drawPoly = () => {
     const nt = notesNow(); $('#py').style.gridTemplateColumns = `repeat(${Math.max(1, nt.length)},1fr)`;
-    $('#py').innerHTML = nt.map((n, i) => { const m = nameToMidi(n); return `<div class="pcol" data-i="${i}"><button class="pn" data-m="${m}">${esc(M.noteName(m % 12, { german: S.german, flat: false }))}<small>${n}</small></button><div class="pm"><div class="pz"></div><i class="pd"></i></div><div class="pc num">–</div></div>`; }).join('');
+    $('#py').innerHTML = nt.map((n, i) => { const m = nameToMidi(n); return `<div class="pcol" data-i="${i}"><button class="pn" data-m="${m}">${esc(M.noteName(m % 12, { german: S.german, flat: false }))}<small>${n}</small></button><div class="pc num">–</div></div>`; }).join('');
+    lastSt = []; focus = -1; requestAnimationFrame(() => drawMatrix([]));
   };
   const applyMode = () => {
     const md = modeNow(); $('#tn').dataset.mode = md; $$('#tm button').forEach(b => b.classList.toggle('on', b.dataset.m === md));
     $('#tm').style.display = notesNow().length >= 2 ? '' : 'none'; if (md === 'poly') drawPoly();
   };
   const onPoly = st => {
+    lastSt = st; drawMatrix(st);
     const cols = $$('#py .pcol'); let all = st.length > 0;
     st.forEach((x, i) => {
-      const c = cols[i]; if (!c) return; const cents = Math.max(-50, Math.min(50, x.cents)), ok = Math.abs(x.cents) <= 5;
-      c.className = 'pcol' + (x.live ? (ok ? ' ok' : Math.abs(x.cents) <= 15 ? ' near' : ' far') : '') + (x.live && !x.fresh ? ' old' : '');
-      c.querySelector('.pd').style.top = (x.live ? 50 - cents : 50) + '%';
+      const c = cols[i]; if (!c) return; const ok = Math.abs(x.cents) < STEP / 2;
+      c.className = 'pcol' + (x.live ? (ok ? ' ok' : Math.abs(x.cents) <= 15 ? ' near' : ' far') : '');
       c.querySelector('.pc').textContent = x.live ? (x.cents > 0 ? '+' : '') + Math.round(x.cents) : '–';
       if (!(x.live && ok)) all = false;
     });
-    $('#pst').textContent = all ? 'Alle Saiten gestimmt ✓' : st.some(x => x.live) ? 'Weiter drehen, bis jede Saite grün ist' : 'Alle Saiten zusammen anschlagen';
+    $('#pst').textContent = all ? 'Alle Saiten gestimmt ✓' : st.some(x => x.live) ? 'Rot: noch nicht gestimmt. Höher heißt zu hoch.' : 'Alle Saiten zusammen anschlagen';
     $('#pst').style.color = all ? 'var(--ok)' : '';
   };
+  addEventListener('resize', () => drawMatrix(lastSt));
   const startTuner = async () => {
     tuner = modeNow() === 'poly' ? new PolyTuner(freqsNow, onPoly) : new Tuner(onPitch); await tuner.start(); $('#go').textContent = 'Stoppen'; keepAwake(true);
   };
