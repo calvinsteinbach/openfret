@@ -452,3 +452,6 @@ html{scrollbar-width:none}
 @media(prefers-reduced-motion:reduce){#splash *{animation:none!important;opacity:1}}
 /* Wischaktionen: die Knöpfe sind nur sichtbar, solange gewischt wird (sonst blitzen sie an den runden Ecken durch) */
 .sw-act{visibility:hidden}.sw-li.sw-on .sw-act{visibility:visible}
+
+.lic li{padding:12px 16px;display:flex;flex-direction:column;gap:2px}
+.lic b{font-size:15px}.lic span{font-size:13px;line-height:18px;color:var(--mut)}.lic a{color:var(--acc)}

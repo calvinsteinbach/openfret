@@ -1374,13 +1374,13 @@ async function viewTuner() {
   // Einzel-Stimmgerät im Stil des Polytune Clip: Note oben als Punktschrift, darunter eine Punktreihe mit Zielmarke
   const GL = { A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110', C: '01110 10001 10000 10000 10000 10001 01110', D: '11110 10001 10001 10001 10001 10001 11110',
     E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000', G: '01110 10001 10000 10111 10001 10001 01110', H: '10001 10001 10001 11111 10001 10001 10001' };
-  const SM = { '#': '101 111 101 111 101', b: '100 100 110 101 110' };
+  const SM = { '#': '01010 11111 01010 11111 01010', b: '10000 10000 11100 10010 11100' }; // Kreuz und b, 5 mal 5 Punkte
   // Einzel-Stimmgerät nach dem Vorbild des TC Electronic PolyTune/UniTune Clip (Handbuch 2015):
   //  Hauptanzeige 17 Spalten breit, Zielspalte in der Mitte. Zu tief: LEDs links der Mitte, zu hoch: rechts davon.
   //  Nadel: eine Spalte aus LEDs wandert, bei Treffer leuchten Mittelspalte und Mittelzeile grün.
   //  Strobe: rote LEDs füllen von der Mitte zur Seite, dazu laufen diagonale Segmente, je näher am Ton, desto langsamer.
   //  Nebenanzeige rechts: Notenname (rot). Pfeile oben und unten zeigen die Ausrichtung.
-  const SC = 29, SR = 11, CC = 9, SMID = 5, SSTEP = 6.25; // Spalten, Zeilen (Hauptzeilen 2 bis 8), Mittelspalte, Mittelzeile, Cent pro Spalte
+  const SC = 31, SR = 11, CC = 9, SMID = 5, SSTEP = 6.25; // Spalten, Zeilen (Hauptzeilen 2 bis 8), Mittelspalte, Mittelzeile, Cent pro Spalte
   let sNote = null, sCents = 0, sSeen = 0, sRms = 0, sDisp = 0, sLvl = 0, sAmp = 0, sAnim = 0, sT0 = 0, sPhase = 0, sOk = false;
   const drawSingle = () => {
     const cv = $('#pcs'); if (!cv) return; const w = cv.clientWidth || 340, px = w / SC, py = px * 1.25, h = py * SR, d = Math.min(2, window.devicePixelRatio || 1);
@@ -1409,8 +1409,8 @@ async function viewTuner() {
       } else for (let c = 1; c <= 17; c++) if (c !== CC) dot(c, SMID, G, L * .35);
     }
     const nm = M.noteName(sNote % 12, { german: S.german, flat: false }), acc = nm.length > 1 ? (/[#♯]/.test(nm[1]) ? '#' : 'b') : '', la = L * (.55 + .45 * Math.min(1, sAmp));
-    GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(20 + k, 2 + r, R, la)));
-    if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(26 + k, 2 + r, R, la)));
+    GL[nm[0]].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(19 + k, 2 + r, R, la)));
+    if (acc) SM[acc].split(' ').forEach((rw, r) => [...rw].forEach((v, k) => v === '1' && dot(25 + k, 2 + r, R, la)));
   };
   const animSingle = t => {
     sAnim = requestAnimationFrame(animSingle);
@@ -1621,7 +1621,16 @@ async function viewMore() {
     </div>
     <div class="h2">Zurücksetzen</div>
     <div class="card"><ul class="list"><li class="set"><div class="l">Alle eigenen Songs und Dateien löschen</div><button class="btn sm danger" id="wipe">Löschen</button></li></ul></div>
-    <footer class="about"><svg class="alogo" viewBox="52 52 408 408" aria-hidden="true"><defs><clipPath id="ofHole"><circle cx="256" cy="256" r="125"/></clipPath></defs><circle class="dk" cx="256" cy="256" r="196" fill="none" stroke-width="10"/><circle class="dk" cx="256" cy="256" r="140" fill="none" stroke-width="30"/><rect class="gz" x="193.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="217.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="241.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="265.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="289.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="313.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/></svg><div><b>OpenFret</b><span>frets. not subscriptions</span><small><span id="appVer">Version ${APP_VERSION}</span> · von Calvin Steinbach</small></div><p class="help" style="margin:12px 16px 0;text-align:center">Gitarrentöne: Aufnahmen der University of Iowa (Musical Instrument Samples), frei nutzbar.</p></footer>`;
+    <div class="h2">Lizenzen und Quellen</div>
+    <div class="card"><ul class="list lic">
+      <li><b>OpenFret</b><span>Code unter der PolyForm Noncommercial License 1.0.0, öffentlich auf <a href="https://github.com/calvinsteinbach/openfret" target="_blank" rel="noopener">GitHub</a>.</span></li>
+      <li><b>Gitarrentöne</b><span>Aufnahmen einer Akustikgitarre der University of Iowa Electronic Music Studios (Musical Instrument Samples), frei nutzbar, bereitgestellt über tonejs-instruments.</span></li>
+      <li><b>Akkordgriffe</b><span>chords-db von David Rubert, MIT-Lizenz.</span></li>
+      <li><b>Neuronales Netz</b><span>Beat This! von Foscarin, Schlüter und Widmer (JKU Linz, 2024), MIT-Lizenz. ONNX-Export von OpenMIRLab, ausgeführt mit ONNX Runtime Web (MIT).</span></li>
+      <li><b>PDF-Anzeige</b><span>pdf.js von Mozilla, Apache-Lizenz 2.0.</span></li>
+      <li><b>Startsongs</b><span>Gemeinfreie Texte und Melodien, Akkorde und Tabs für OpenFret geschrieben.</span></li>
+    </ul></div>
+    <footer class="about"><svg class="alogo" viewBox="52 52 408 408" aria-hidden="true"><defs><clipPath id="ofHole"><circle cx="256" cy="256" r="125"/></clipPath></defs><circle class="dk" cx="256" cy="256" r="196" fill="none" stroke-width="10"/><circle class="dk" cx="256" cy="256" r="140" fill="none" stroke-width="30"/><rect class="gz" x="193.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="217.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="241.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="265.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="289.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="313.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/></svg><div><b>OpenFret</b><span>frets. not subscriptions</span><small><span id="appVer">Version ${APP_VERSION}</span> · von Calvin Steinbach</small></div></footer>`;
   const segSet = (sel, fn) => { $(sel).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; $$(sel + ' button').forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset.v); }; };
   segSet('#th', v => { save({ theme: v }); applyTheme(); });
   segSet('#si', v => save({ instrument: v }));
@@ -1663,7 +1672,7 @@ function hideSplash() {
 }
 setTimeout(hideSplash, 6000);
 route().finally(hideSplash);
-setTimeout(() => warm(), 2500); // Gitarrenaufnahmen im Hintergrund laden, damit der erste Anschlag sofort kommt
+setTimeout(() => warm(), 400); // Gitarrenaufnahmen gleich nach dem Start im Hintergrund laden, damit der erste Anschlag sofort kommt
 // Neue Version: nicht mehr mitten im Start neu laden, sondern anbieten
 window.addEventListener('of-audio-blocked', () => toast('Der Ton ist gerade gesperrt. Bitte noch einmal tippen, oder Klingelschalter und Lautstärke prüfen.', 4000));
 window.addEventListener('of-update', () => toast('Neue Version bereit', 12000, { label: 'Neu laden', fn: () => location.reload() }));

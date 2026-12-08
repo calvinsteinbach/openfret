@@ -27,7 +27,7 @@ def main():
     open(os.path.join(OUT, 'pwa.js'), 'w', encoding='utf-8').write(PWA_JS)
     files = ['./', './index.html', f'./style.css?v={ver}', f'./app.js?v={ver}', './pwa.js', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png']
     files += ['./' + f + ('?v=' + ver if f.endswith('.js') and f not in ('pwa.js', 'beatnn-worker.js') else '') for f in sorted(os.listdir(PUB)) if f.endswith(('.js', '.json')) and f != 'app.js' and not f.startswith('pdf')]  # pdf.js (1,4 MB) wird erst beim ersten PDF geladen
-    open(os.path.join(OUT, 'sw.js'), 'w', encoding='utf-8').write(SW_JS.replace('__V__', ver).replace('__FILES__', json.dumps(files)))
+    open(os.path.join(OUT, 'sw.js'), 'w', encoding='utf-8').write(SW_JS.replace('__V__', ver).replace('__FILES__', json.dumps(files)).replace('__SAMPLES__', json.dumps(['./samples/guitar/' + f for f in sorted(os.listdir(os.path.join(PUB, 'samples', 'guitar')))])))
     open(os.path.join(OUT, '.nojekyll'), 'w').write('')
     print('PWA fertig:', OUT, 'Version', ver)
 
@@ -56,7 +56,9 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 SW_JS = """// Service Worker: App-Dateien offline, Updates beim nächsten Start (erst Netz, dann Zwischenspeicher).
 const CACHE = 'openfret-v__V__';
 const FILES = __FILES__;
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
+const SAMPLES = __SAMPLES__;
+// Gitarrenaufnahmen im Hintergrund mit zwischenspeichern. Schlägt eine fehl, ist die Installation trotzdem erfolgreich.
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES).then(() => Promise.all(SAMPLES.map(u => c.add(u).catch(() => {}))))).then(() => self.skipWaiting())); });
 // Nur die eigenen App-Caches (openfret-v…) aufräumen. Heruntergeladene Modelle (openfret-nn-…) bleiben erhalten.
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('openfret-v') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
