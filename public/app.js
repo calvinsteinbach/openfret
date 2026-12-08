@@ -1487,6 +1487,7 @@ async function viewMetronome() {
   const setStatus = (txt) => { const e = $('#mst'); if (e) e.textContent = txt; };
   metro.onBeat = (p, inf) => {
     const sp = $$('#bt .mp'), b = sp[p]; if (b) { b.classList.add('lit'); setTimeout(() => b.classList.remove('lit'), 120); }
+    const bt = $('#bt'); if (bt) bt.classList.toggle('silent', !!inf.muted); // stummer Takt: Anzeige gedimmt, der Takt läuft sichtbar weiter
     setStatus(inf.counting ? `Vorzähler · Schlag ${p + 1}` : `Takt ${inf.bar + 1} · Schlag ${p + 1}${inf.muted ? ' · stumm' : ''}`);
   };
   metro.onBpm = nb => { $('#bpm') && ($('#bpm').textContent = nb); const u = unit(), tm = tempoMarking(nb * u.q); $('#mu') && ($('#mu').innerHTML = `<b>${u.sym}</b> = ${nb} <span class="mut">· ${u.word}</span>`); $('#bn') && ($('#bn').innerHTML = `${tm.name} <small>${tm.lo}–${tm.hi > 900 ? '' : tm.hi} ♩</small>`); $('#sl') && ($('#sl').value = nb); };

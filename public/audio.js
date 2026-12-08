@@ -109,7 +109,10 @@ export class Metronome {
   }
   start() {
     if (this.running) return;
-    const c = ac(); this.ensureOut(); this.running = true; this.bar = 0; this.pulse = 0; this.subIdx = 0; this.next = c.currentTime + .1;
+    const c = ac(); this.ensureOut(); this.running = true;
+    // Stiller Dauerton: hält den Audio-Ausgang auf dem iPhone wach, sonst wird der erste Klick nach einem stummen Takt leiser oder später
+    try { this.keep = c.createOscillator(); const kg = c.createGain(); kg.gain.value = 0.00002; this.keep.frequency.value = 40; this.keep.connect(kg).connect(c.destination); this.keep.start(); } catch {}
+    this.bar = 0; this.pulse = 0; this.subIdx = 0; this.next = c.currentTime + .1;
     const look = () => {
       if (!this.running) return;
       const c = ac();
@@ -134,7 +137,7 @@ export class Metronome {
     };
     look();
   }
-  stop() { this.running = false; clearTimeout(this.timer); }
+  stop() { this.running = false; clearTimeout(this.timer); try { if (this.keep) { this.keep.stop(); this.keep.disconnect(); this.keep = null; } } catch {} }
 }
 
 // ---------- Stimmgerät ----------

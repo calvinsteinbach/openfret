@@ -426,3 +426,4 @@ html{scrollbar-width:none}
 .sigs+.card .set{flex-wrap:wrap}.sigs+.card .l{flex:1 0 100%}
 .metro.again{animation:none}
 .mp,.mset .seg button,.stp button,.sw,.sw i{-webkit-tap-highlight-color:transparent}
+.mpulses.silent .mp{opacity:.35}.mpulses .mp{transition:opacity .15s,transform .08s,background .08s}
