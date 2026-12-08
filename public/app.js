@@ -709,21 +709,33 @@ async function decodeTrack(blob) {
 }
 const RATES = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25];
 const CUE_COL = ['#ff453a', '#30d158', '#0a84ff', '#ffd60a'];
-let playerKey = null, playerSongId = null, playerPause = null;
+let playerKey = null, playerSongId = null, playerPause = null, playerPending = null;
 function pausePlayer() { if (playerPause) playerPause(); }
 async function showPlayer(s) {
   // Der Player läuft beim Wechsel zwischen Songs und Tabs weiter. Neu aufgebaut wird nur für einen anderen Song mit Backing Track.
   const key = s.id + ':' + (s.tracks || []).join(',');
-  if (!(s.tracks || []).length || key === playerKey) return;
+  if (!(s.tracks || []).length || key === playerKey || key === playerPending) return;
+  playerPending = key;
   const tracks = [];
-  for (const id of s.tracks || []) { const f = await fileDb.get(id); if (f) tracks.push(f); }
-  if (!tracks.length) return;
+  try { for (const id of s.tracks || []) { const f = await fileDb.get(id); if (f) tracks.push(f); } } finally { if (playerPending === key) playerPending = null; }
+  if (!tracks.length || key === playerKey) return;
   hidePlayer(); playerKey = key; playerSongId = s.id;
   const p = $('#player'); p.hidden = false; document.body.classList.add('has-player');
   let idx = 0, A = null, B = null, rate = 1, loopOn = false, gap = 0, train = false, rounds = 0, peaks = null, inGap = null, gone = false, raf = 0, zoom = 8, deck = null, gridOpen = false, gridDrag = false, nnBusy = null, nnHave = {};
   let loops = [...(s.loops || [])], meta = JSON.parse(JSON.stringify(s.deck || {}));
-  const a = audioEl = new Audio(); a.preload = 'metadata';
+  const a = audioEl = new Audio(); a.preload = 'auto';
   if ('preservesPitch' in a) a.preservesPitch = true; else if ('webkitPreservesPitch' in a) a.webkitPreservesPitch = true;
+  // a.play() kann abgelehnt werden (iOS verlangt eine Berührung, schnelles Pausieren, Laden). Ablehnungen werden behandelt statt zu verpuffen.
+  let playRetry = 0;
+  const playEl = () => {
+    const pr = a.play(); if (!pr || !pr.catch) return;
+    pr.catch(e => {
+      if (gone || !e) return;
+      if (e.name === 'NotAllowedError') toast('Zum Starten bitte Play antippen');
+      else if (e.name !== 'AbortError' && playRetry++ < 2) setTimeout(() => { if (!gone && a.paused && !wl) playEl(); }, 250);
+    });
+  };
+  const applyRate = () => { a.defaultPlaybackRate = rate; a.playbackRate = rate; }; // iOS setzt das Tempo beim Laden und nach Pausen gern zurück
   const dur = () => isFinite(a.duration) ? a.duration : 0;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const ft = t => { t = Math.max(0, t || 0); return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
@@ -782,10 +794,12 @@ async function showPlayer(s) {
   const gridEdit = fn => { if (!hasGrid() && fn !== 'bpm') { toast('Erst ein Raster setzen (TAP oder Erkennung)'); return false; } return true; };
   const saveGrid = () => { saveDeck(); renderDeck(); };
   const load = () => {
-    if (playerUrl) URL.revokeObjectURL(playerUrl); playerUrl = URL.createObjectURL(tracks[idx].blob); a.src = playerUrl; a.playbackRate = rate;
+    if (wl) { try { wl.src.stop(); } catch {} wl = null; } fullBuf = null; bufP = null;
+    if (playerUrl) URL.revokeObjectURL(playerUrl); playerUrl = URL.createObjectURL(tracks[idx].blob); a.src = playerUrl; applyRate();
     A = B = null; loopOn = false; peaks = null; rounds = 0; draw();
     const my = idx;
-    decodeTrack(tracks[idx].blob).then(async d => {
+    decP = decodeTrack(tracks[idx].blob);
+    decP.then(async d => {
       if (gone || my !== idx) return; peaks = d.peaks; ovCache = null; paintAll();
       if (hasGrid()) return; // schon erkannt oder von Hand gesetzt
       nnHave = { final0: await nnHas('final0'), small0: await nnHas('small0') };
@@ -796,22 +810,24 @@ async function showPlayer(s) {
   const setRate = r => { rate = clamp(Math.round(r * 100) / 100, .25, 2); a.playbackRate = rate; syncDeck(); const rt = $('#rt'); if (rt) { if (![...rt.options].some(o => +o.value === rate)) draw(); else rt.value = rate; } };
   // Nahtlose Schleife: Der Loop-Abschnitt wird als AudioBuffer abgespielt (loop = true, samplegenau). Das normale Audio-Element
   // hängt beim Zurückspringen kurz, vor allem bei MP3 auf dem iPhone. Bei einem anderen Tempo als 100 % bleibt das Audio-Element.
-  let wl = null, fullBuf = null, bufP = null, abKey = '', abSince = 0, lastPh = 0;
+  let decP = null, wl = null, fullBuf = null, bufP = null, abKey = '', abSince = 0, lastPh = 0;
   const cur = () => { if (!wl) return a.currentTime; const c = ac().currentTime, ph = (((c - wl.t0) % wl.len) + wl.len) % wl.len; return wl.A + ph; };
   const playing = () => !!wl || !a.paused;
   const ensureBuf = () => bufP || (bufP = (async () => {
+    if (decP) await decP.catch(() => {}); // erst fertig dekodieren (Wellenform), nie zwei Dekodierungen gleichzeitig: spart Speicher auf dem iPhone
     const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext, c = new Ctx(2, 1, 44100), data = await tracks[idx].blob.arrayBuffer();
     fullBuf = await new Promise((ok, no) => { const r = c.decodeAudioData(data, ok, no); if (r && r.then) r.then(ok, no); });
     return fullBuf;
   })().catch(() => { bufP = null; fullBuf = null; }));
   const exitWl = (resume = true) => {
     if (!wl) return; const t = cur(); try { wl.src.stop(); wl.src.disconnect(); } catch {} wl = null;
-    a.currentTime = clamp(t, 0, dur()); if (resume) a.play().catch(() => {});
+    a.currentTime = clamp(t, 0, dur()); if (resume) playEl();
   };
   const enterWl = () => {
     if (wl || !fullBuf || !canLoop()) return; const c = ac(), sr = fullBuf.sampleRate, s0 = Math.max(0, Math.round(A * sr)), s1 = Math.min(fullBuf.length, Math.round(B * sr)), len = s1 - s0;
     if (len < sr * .05) return;
     audioMode('playback'); // hörbar auch bei stummem Klingelschalter
+    c.onstatechange = () => { if (wl && c.state !== 'running') { c.resume().catch(() => {}); setTimeout(() => { if (wl && ac().state !== 'running') exitWl(true); }, 800); } };
     const rb = c.createBuffer(fullBuf.numberOfChannels, len, sr); for (let k = 0; k < fullBuf.numberOfChannels; k++) rb.copyToChannel(fullBuf.getChannelData(k).subarray(s0, s1), k);
     const src = c.createBufferSource(); src.buffer = rb; src.loop = true; src.connect(c.destination);
     const lead = .04, t = a.currentTime, inside = t >= A && t < B, off = inside ? ((t + lead - A) % (len / sr)) : 0, when = c.currentTime + lead;
@@ -829,15 +845,15 @@ async function showPlayer(s) {
     if (wl) { const ph = cur() - wl.A; if (ph < lastPh - wl.len / 2) { rounds++; syncDeck(); } lastPh = ph; }
   };
   const updateIcons = () => { const p = $('#pp'); if (p) p.innerHTML = playing() ? I.pause : I.play; syncDeck(); };
-  const seek = t => { const was = !!wl; if (wl) exitWl(false); a.currentTime = clamp(t, 0, dur()); if (was) a.play().catch(() => {}); };
-  const play = () => { ac(); cancelGap(); if (loopOn && canLoop() && (cur() < A - .05 || cur() >= B)) seek(A); a.play(); };
+  const seek = t => { const was = !!wl; if (wl) exitWl(false); a.currentTime = clamp(t, 0, dur()); if (was) playEl(); };
+  const play = () => { ac(); cancelGap(); if (loopOn && canLoop() && (cur() < A - .05 || cur() >= B)) seek(A); playEl(); };
   const pause = () => { cancelGap(); if (wl) { exitWl(false); } a.pause(); updateIcons(); };
   const toggle = () => !playing() ? play() : pause();
   const cancelGap = () => { if (inGap) { clearTimeout(inGap); inGap = null; } };
   const wrap = () => {
     rounds++;
     if (train && rate < 1 && rounds % 2 === 0) setRate(Math.min(1, rate + .05));
-    if (gap > 0) { a.pause(); seek(A); inGap = setTimeout(() => { inGap = null; if (!gone) a.play(); }, gap * 1000); } else seek(A);
+    if (gap > 0) { a.pause(); seek(A); inGap = setTimeout(() => { inGap = null; if (!gone) playEl(); }, gap * 1000); } else seek(A);
     syncDeck();
   };
   // Loop-Bedienung wie am DJ-Pult
@@ -957,7 +973,7 @@ async function showPlayer(s) {
 
   // ---------- Deck ----------
   const openDeck = () => { if (deck) return; ensureBuf(); deck = document.createElement('div'); deck.className = 'deck'; document.body.appendChild(deck); document.body.classList.add('deck-open'); renderDeck(); };
-  const closeDeck = () => { if (deck) { deck.remove(); deck = null; } document.body.classList.remove('deck-open'); draw(); };
+  const closeDeck = () => { if (deck) { deck.remove(); deck = null; } document.body.classList.remove('deck-open'); if (!wl) { fullBuf = null; bufP = null; } draw(); };
   const loopInfo = () => {
     const b = beat(); if (!canLoop()) return 'kein Loop'; const len = B - A;
     return `${ft(A)} → ${ft(B)} · ${b ? (len / b).toFixed(len / b % 1 ? 1 : 0) + ' Beats' : len.toFixed(1) + ' s'}${loopOn && rounds ? ' · Runde ' + rounds : ''}`;
@@ -1099,11 +1115,33 @@ async function showPlayer(s) {
     paintAll();
   };
 
-  a.addEventListener('loadedmetadata', () => { const sk = $('#sk'); if (sk) sk.max = dur(); $('#dur') && ($('#dur').textContent = fmtTime(dur())); });
-  a.addEventListener('play', () => { updateIcons(); keepAwake(true); });
+  a.addEventListener('loadedmetadata', () => { applyRate(); const sk = $('#sk'); if (sk) sk.max = dur(); $('#dur') && ($('#dur').textContent = fmtTime(dur())); });
+  a.addEventListener('canplay', applyRate);
+  let recovered = false;
+  a.addEventListener('playing', () => { recovered = false; playRetry = 0; applyRate(); });
+  a.addEventListener('error', () => { // Datei neu anbinden, einmal pro Störung
+    if (gone || recovered) return; recovered = true; const t = a.currentTime || 0;
+    if (playerUrl) URL.revokeObjectURL(playerUrl); playerUrl = URL.createObjectURL(tracks[idx].blob); a.src = playerUrl; a.currentTime = t; toast('Wiedergabe neu verbunden');
+  });
+  // In den Hintergrund: die Schleife über Web Audio wird dort von iOS angehalten, das Audio-Element läuft weiter
+  const onVis = () => { if (document.hidden && wl) exitWl(true); };
+  document.addEventListener('visibilitychange', onVis);
+  // Sperrbildschirm und Kontrollzentrum: Titel und Tasten
+  if ('mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: s.title || 'OpenFret', artist: s.artist || 'OpenFret' });
+      navigator.mediaSession.setActionHandler('play', () => play()); navigator.mediaSession.setActionHandler('pause', () => pause());
+      navigator.mediaSession.setActionHandler('seekbackward', () => seek(cur() - 10)); navigator.mediaSession.setActionHandler('seekforward', () => seek(cur() + 10));
+    } catch {}
+  }
+  a.addEventListener('play', () => { applyRate(); updateIcons(); keepAwake(true); });
   a.addEventListener('pause', () => updateIcons());
-  a.addEventListener('ended', () => { if (loopOn && canLoop()) { wrap(); if (!inGap) a.play(); } });
-  playerStop = () => { gone = true; cancelAnimationFrame(raf); cancelGap(); if (wl) { try { wl.src.stop(); } catch {} wl = null; } fullBuf = null; bufP = null; };
+  a.addEventListener('ended', () => { if (loopOn && canLoop()) { wrap(); if (!inGap) playEl(); } });
+  playerStop = () => {
+    gone = true; cancelAnimationFrame(raf); cancelGap(); document.removeEventListener('visibilitychange', onVis);
+    if (wl) { try { wl.src.stop(); } catch {} wl = null; } fullBuf = null; bufP = null;
+    if ('mediaSession' in navigator) { try { ['play', 'pause', 'seekbackward', 'seekforward'].forEach(k => navigator.mediaSession.setActionHandler(k, null)); navigator.mediaSession.metadata = null; } catch {} }
+  };
   playerPause = () => pause();
   load(); raf = requestAnimationFrame(tick);
 }
