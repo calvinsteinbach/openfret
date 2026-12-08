@@ -23,8 +23,47 @@ function pluckBuffer(midi, kind = 'steel') {
   buf.copyToChannel(data, 0); cache.set(key, buf);
   return buf;
 }
+// ---------- Echte Gitarrenaufnahmen ----------
+// 37 Einzeltöne einer Akustikgitarre (D2 bis D5), Aufnahmen der University of Iowa (Musical Instrument Samples, frei nutzbar),
+// über tonejs-instruments. Jeder Ton ist auf 6 Sekunden gekürzt. Die Stimmung jeder Aufnahme wurde nachgemessen und wird beim Abspielen
+// ausgeglichen (samples.json), damit der Referenzton im Stimmgerät genau stimmt. Zwischentöne entstehen durch kleine Tonhöhenverschiebung.
+const GBASE = new URL('./samples/guitar/', import.meta.url).href;
+const GNAMES = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
+let gSamples = null, gLoading = null;
+export function loadGuitar() {
+  if (gSamples) return Promise.resolve(gSamples);
+  if (gLoading) return gLoading;
+  gLoading = (async () => {
+    const c = ac(), meta = await (await fetch(GBASE + 'samples.json')).json(), out = new Map(), names = Object.keys(meta);
+    const one = async n => {
+      try {
+        const r = await fetch(GBASE + n + '.mp3'); if (!r.ok) return;
+        const ab = await r.arrayBuffer(), raw = await new Promise((ok, no) => { const p = c.decodeAudioData(ab, ok, no); if (p && p.then) p.then(ok, no); });
+        const len = Math.min(raw.length, Math.floor(raw.sampleRate * 6)), buf = c.createBuffer(1, len, raw.sampleRate), d = raw.getChannelData(0).subarray(0, len), o = buf.getChannelData(0), fade = Math.floor(raw.sampleRate * .5);
+        for (let i = 0; i < len; i++) o[i] = d[i] * (len - i < fade ? (len - i) / fade : 1);
+        out.set(meta[n].m, { buf, cents: meta[n].cents || 0, gain: Math.max(.4, Math.min(1.6, .14 / (meta[n].rms || .14))) });
+      } catch {}
+    };
+    // vier gleichzeitig laden, das schont den Speicher
+    let k = 0; await Promise.all([0, 1, 2, 3].map(async () => { while (k < names.length) await one(names[k++]); }));
+    gSamples = out.size ? out : null; return gSamples;
+  })().catch(() => { gLoading = null; return null; });
+  return gLoading;
+}
+function playSample(midi, when, gain, pan) {
+  const c = ac(); let best = null, bd = 1e9;
+  for (const k of gSamples.keys()) { const d = Math.abs(k - midi); if (d < bd) { bd = d; best = k; } }
+  const s = gSamples.get(best), src = c.createBufferSource(), g = c.createGain(), out = getBus().input, t = c.currentTime + when;
+  src.buffer = s.buf; src.playbackRate.value = Math.pow(2, ((midi - best) * 100 - s.cents) / 1200); // Verschiebung zum gewünschten Ton und Ausgleich der gemessenen Verstimmung
+  g.gain.value = gain * s.gain;
+  if (c.createStereoPanner && pan) { const p = c.createStereoPanner(); p.pan.value = pan; src.connect(g).connect(p).connect(out); } else src.connect(g).connect(out);
+  src.start(t); return src;
+}
+export function warmGuitar() { return loadGuitar(); }
+
 // Töne im Hintergrund vorberechnen, damit der erste Anschlag ohne Verzögerung kommt
 export function warm(midis, kind = 'steel') {
+  if (kind === 'steel') loadGuitar();
   const todo = [...new Set(midis)].filter(m => !cache.has(kind + ':' + m));
   const step = () => { const m = todo.shift(); if (m == null) return; try { pluckBuffer(m, kind); } catch {} setTimeout(step, 0); };
   setTimeout(step, 0);
@@ -47,6 +86,7 @@ function getBus() {
 
 // Eine Saite anzupfen. opts: kind ('steel' oder 'nylon'), pan (-1 bis 1), detune (Cent)
 export function pluck(midi, when = 0, gain = 0.5, opts = {}) {
+  if ((opts.kind || 'steel') === 'steel') { if (gSamples) return playSample(midi, when, gain, opts.pan); loadGuitar(); } // Aufnahmen noch nicht geladen: kurz das Modell nutzen
   const c = ac(), src = c.createBufferSource(), g = c.createGain(), out = getBus().input;
   src.buffer = pluckBuffer(midi, opts.kind || 'steel');
   if (opts.detune) src.detune.value = opts.detune;

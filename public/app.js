@@ -2,7 +2,7 @@
 'use strict';
 import * as M from './music.js';
 import { chordSvg, chordMidis } from './diagram.js';
-import { strum, warm, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js';
+import { strum, warm, warmGuitar, refTone, Metronome, Tuner, PolyTuner, ac, audioMode, meterInfo, defaultAccents, tempoMarking, beatUnit, SOUNDS } from './audio.js';
 import { songs as songDb, files as fileDb, settings, uid, persist, usage, exportBackup, importBackup } from './store.js';
 import { PD_SONGS } from './songs.js';
 import { detectBeats } from './beats.js';
@@ -1214,6 +1214,7 @@ async function viewEdit(id) {
 const COMMON = [['major', 'Dur'], ['minor', 'Moll'], ['7', '7'], ['maj7', 'maj7'], ['m7', 'm7'], ['sus2', 'sus2'], ['sus4', 'sus4'], ['add9', 'add9'], ['6', '6'], ['m6', 'm6'], ['9', '9'], ['dim', 'dim'], ['dim7', 'dim7'], ['aug', 'aug'], ['7sus4', '7sus4'], ['m7b5', 'm7b5']];
 let chordState = null;
 async function viewChords() {
+  warmGuitar();
   await chordDbReady;
   chordState = chordState || { inst: S.instrument, root: 0, suf: 'major' };
   const cs = chordState;
@@ -1278,6 +1279,7 @@ const TUNINGS = {
 const nameToMidi = n => { const m = /^([A-G])(#|b)?(-?\d)$/.exec(n); return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };
 
 async function viewTuner() {
+  warmGuitar(); // Gitarrenaufnahmen für den Referenzton im Hintergrund laden
   setTop(`<h1>Stimmen</h1>`);
   const tun = TUNINGS[S.tuning] ? S.tuning : 'guitar-standard';
   main.innerHTML = `<div style="margin-top:14px"><select class="inp" id="tu">${Object.entries(TUNINGS).map(([k, [l]]) => `<option value="${k}"${k === tun ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
@@ -1612,7 +1614,7 @@ async function viewMore() {
     </div>
     <div class="h2">Zurücksetzen</div>
     <div class="card"><ul class="list"><li class="set"><div class="l">Alle eigenen Songs und Dateien löschen</div><button class="btn sm danger" id="wipe">Löschen</button></li></ul></div>
-    <footer class="about"><svg class="alogo" viewBox="52 52 408 408" aria-hidden="true"><defs><clipPath id="ofHole"><circle cx="256" cy="256" r="125"/></clipPath></defs><circle class="dk" cx="256" cy="256" r="196" fill="none" stroke-width="10"/><circle class="dk" cx="256" cy="256" r="140" fill="none" stroke-width="30"/><rect class="gz" x="193.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="217.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="241.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="265.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="289.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="313.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/></svg><div><b>OpenFret</b><span>play guitar. not subscriptions</span><small><span id="appVer">Version ${APP_VERSION}</span> · von Calvin Steinbach</small></div></footer>`;
+    <footer class="about"><svg class="alogo" viewBox="52 52 408 408" aria-hidden="true"><defs><clipPath id="ofHole"><circle cx="256" cy="256" r="125"/></clipPath></defs><circle class="dk" cx="256" cy="256" r="196" fill="none" stroke-width="10"/><circle class="dk" cx="256" cy="256" r="140" fill="none" stroke-width="30"/><rect class="gz" x="193.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="217.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="241.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="265.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="289.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/><rect class="gz" x="313.5" y="131" width="5" height="250" clip-path="url(#ofHole)"/></svg><div><b>OpenFret</b><span>play guitar. not subscriptions</span><small><span id="appVer">Version ${APP_VERSION}</span> · von Calvin Steinbach</small></div><p class="help" style="margin:12px 16px 0;text-align:center">Gitarrentöne: Aufnahmen der University of Iowa (Musical Instrument Samples), frei nutzbar.</p></footer>`;
   const segSet = (sel, fn) => { $(sel).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; $$(sel + ' button').forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset.v); }; };
   segSet('#th', v => { save({ theme: v }); applyTheme(); });
   segSet('#si', v => save({ instrument: v }));
