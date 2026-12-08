@@ -9,7 +9,7 @@ import { detectBeats } from './beats.js';
 import { MODELS, nnHas, nnDownload, nnRemove, nnDetect, mb } from './nn.js';
 
 // Angezeigte Version (Mehr, ganz unten). Setzt tools/build_pwa.py beim Veröffentlichen automatisch auf 1.0.<Anzahl Commits>.
-const APP_VERSION = '1.0.35';
+const APP_VERSION = '1.0.36';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -263,7 +263,10 @@ async function route() {
   $$('.sheet-bg').forEach(x => x.remove());
   main.innerHTML = '';
   window.scrollTo(0, 0);
-  await fn(...args);
+  try { await fn(...args); }
+  catch (e) { // statt eines leeren Bildschirms: Fehler zeigen und Neu laden anbieten
+    console.error(e); main.innerHTML = `<div class="card" style="margin-top:18px;padding:16px"><b>Hier ist etwas schiefgegangen</b><p class="help" style="margin:8px 0 12px">${esc(String((e && e.message) || e))}</p><button class="btn pri" id="rl2">Neu laden</button></div>`; $('#rl2').onclick = () => location.reload();
+  }
 }
 function renderTabs() {
   const t = [['songs', 'Songs', I.songs], ['chords', 'Akkorde', I.chords], ['tuner', 'Stimmen', I.tuner], ['metronome', 'Metronom', I.metro], ['more', 'Mehr', I.more]];
@@ -1372,7 +1375,7 @@ async function viewMore() {
   const u = await usage();
   const own = (await songDb.all()).filter(s => !s.deleted);
   const hidden = (await songDb.all()).filter(s => s.deleted).length;
-  const fl = await fileDb.all();
+  const fl = { length: await fileDb.count() }; // nur zählen: die Dateien selbst (viele MB) werden hier nicht geladen
   const mb = b => (b / 1048576).toFixed(1).replace('.', ',') + ' MB';
   main.innerHTML = `
     <div class="h2">Darstellung</div>

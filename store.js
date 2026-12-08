@@ -39,6 +39,7 @@ const toRec = async f => { if (!(f.blob instanceof Blob)) return f; const { blob
 const fromRec = r => (r && r.buf ? { ...r, blob: new Blob([r.buf], { type: r.type || '' }) } : r);
 export const files = {
   all: async () => (await tx('files', 'readonly', s => s.getAll())).map(fromRec),
+  count: () => tx('files', 'readonly', s => s.count()), // nur zählen, ohne die Dateien zu laden
   get: async id => fromRec(await tx('files', 'readonly', s => s.get(id))),
   put: async f => { const r = await toRec(f); return tx('files', 'readwrite', s => s.put(r)); },
   del: id => tx('files', 'readwrite', s => s.delete(id)),

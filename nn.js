@@ -10,7 +10,10 @@ export const MODELS = {
 const CACHE = 'openfret-nn-v1';
 const key = id => new Request(new URL(`./nn/${MODELS[id].file}`, location.href).href);
 export const mb = b => (b / 1048576).toFixed(b > 20e6 ? 0 : 1).replace('.', ',') + ' MB';
-export async function nnHas(id) { try { return !!(await (await caches.open(CACHE)).match(key(id))); } catch { return false; } }
+// Mit Zeitlimit: in manchen Browsern (privater Modus, gesperrter Speicher) hängt die Cache-API, dann darf die App nicht warten
+export async function nnHas(id) {
+  try { return await Promise.race([(async () => !!(await (await caches.open(CACHE)).match(key(id))))(), new Promise(r => setTimeout(() => r(false), 1500))]); } catch { return false; }
+}
 export async function nnRemove(id) { try { await (await caches.open(CACHE)).delete(key(id)); } catch {} }
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 
