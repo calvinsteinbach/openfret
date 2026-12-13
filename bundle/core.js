@@ -2995,6 +2995,31 @@ function createPitchAnalyzer() {
 		}
 		return Math.sqrt(re * re + im * im);
 	}
+	/** Größte DFT-Stärke in ±25 Cent um f. */
+	function peakMag(w, sr, f) {
+		let m = 0;
+		for (const c of [
+			-25,
+			-12,
+			0,
+			12,
+			25
+		]) m = Math.max(m, dftMag(w, sr, f * Math.pow(2, c / 1200)));
+		return m;
+	}
+	/**
+	* Oktavfehler nach oben (tiefe Saiten mit schwachem Grundton): Liegt zwischen den Obertönen von f0 jeweils ein Ton
+	* bei 1,5 · f0 und 2,5 · f0, dann ist f0 selbst der zweite Oberton und die Grundfrequenz liegt bei f0 / 2.
+	*/
+	function octaveDown(x, sr, f0, minF) {
+		const half = f0 / 2;
+		if (half < minF || f0 * 2.5 > 3200) return f0;
+		const n = x.length;
+		const w = new Float32Array(n);
+		for (let i = 0; i < n; i++) w[i] = at(x, i) * (.5 - .5 * Math.cos(2 * Math.PI * i / (n - 1)));
+		const m1 = peakMag(w, sr, f0);
+		return Math.min(peakMag(w, sr, f0 * 1.5), peakMag(w, sr, f0 * 2.5)) > .3 * m1 ? half : f0;
+	}
 	function refine(x, sr, f0) {
 		const n = x.length;
 		const w = new Float32Array(n);
@@ -3065,13 +3090,13 @@ function createPitchAnalyzer() {
 			rms
 		};
 		const r = mpm(x, sr, opts.minF, opts.maxF);
-		if (!r || r.clarity < (opts.minClarity ?? .8)) return {
+		if (!r || r.clarity < (opts.minClarity ?? .7)) return {
 			f: 0,
 			clarity: r ? r.clarity : 0,
 			rms
 		};
 		return {
-			f: refine(x, sr, r.f),
+			f: refine(x, sr, octaveDown(x, sr, r.f, opts.minF ?? 30)),
 			clarity: r.clarity,
 			rms
 		};
@@ -3087,9 +3112,16 @@ var analyzePitch = shared.analyzePitch;
 var mpm = shared.mpm;
 // src/audio/dsp/polyphonic.ts
 var at$1 = (a, i) => a[i] ?? 0;
-/** Misst, welche Saiten klingen und wie weit sie neben der Sollfrequenz liegen. db ist das Pegelspektrum in dB. */
-function analyzeSpectrum(db, sampleRate, fftSize, freqs) {
-	const hz = sampleRate / fftSize;
+var MAX_HARMONIC = 8;
+var MAX_HZ = 3e3;
+/** Zwei Töne näher als so viele Cent gelten als dieselbe Spitze (Suchfenster ist ±60 Cent, daher zählt nur echtes Zusammenfallen). */
+var COLLIDE_CENTS = 50;
+/** Suchfenster um jeden Oberton (± Cent). */
+var WINDOW_CENTS = 60;
+/** Obertöne anderer Saiten, die als Störer zählen (höhere sind zu schwach). */
+var COLLIDE_HARMONIC = 5;
+/** Spitzen einer Saite an ihren Obertönen. skip(fk) gibt true für Töne, die mit einer anderen Saite zusammenfallen. */
+function findPeaks(db, hz, f0, skip) {
 	const n = db.length;
 	const median = (lo, hi) => {
 		const a = [];
@@ -3097,61 +3129,80 @@ function analyzeSpectrum(db, sampleRate, fftSize, freqs) {
 		a.sort((x, y) => x - y);
 		return at$1(a, a.length >> 1);
 	};
-	const res = [];
-	freqs.forEach((f0, i) => {
-		const found = [];
-		for (let k = 1; k <= 4; k++) {
-			const fk = f0 * k;
-			if (fk > 3e3) break;
-			let hit = false;
-			for (let j = 0; j < freqs.length && !hit; j++) if (j !== i) {
-				for (let kk = 1; kk <= 5; kk++) if (Math.abs(fk - at$1(freqs, j) * kk) < 4 * hz) {
-					hit = true;
-					break;
-				}
-			}
-			if (hit) continue;
-			const lo = Math.max(2, Math.floor(fk * Math.pow(2, -.05) / hz));
-			const hi = Math.min(n - 3, Math.ceil(fk * Math.pow(2, .05) / hz));
-			if (hi <= lo) continue;
-			let pi = lo;
-			for (let q = lo; q <= hi; q++) if (at$1(db, q) > at$1(db, pi)) pi = q;
-			if (pi === lo || pi === hi) continue;
-			const floor = median(Math.max(2, Math.floor(fk * .8 / hz)), Math.min(n - 3, Math.ceil(fk * 1.25 / hz)));
-			const prom = at$1(db, pi) - floor;
-			const a = at$1(db, pi - 1);
-			const b = at$1(db, pi);
-			const d = at$1(db, pi + 1);
-			const den = a - 2 * b + d;
-			const delta = den < 0 ? .5 * (a - d) / den : 0;
-			found.push({
-				k,
-				prom,
-				amp: b,
-				cents: 1200 * Math.log2((pi + delta) * hz / fk)
-			});
-		}
-		const strong = found.filter((x) => x.prom > 14 && x.amp > -90);
-		const f1 = strong.find((x) => x.k === 1 && x.prom > 16);
-		const first = strong[0];
-		const active = !!f1 || strong.length >= 2 || strong.length === 1 && first !== void 0 && first.prom > 24;
-		let cents = null;
-		if (active) {
-			let sw = 0;
-			let sc = 0;
-			for (const x of strong) {
-				const w = x.prom * x.k * x.k;
-				sw += w;
-				sc += w * x.cents;
-			}
-			cents = sc / sw;
-		}
-		res.push({
-			active,
-			cents
+	const found = [];
+	for (let k = 1; k <= MAX_HARMONIC; k++) {
+		const fk = f0 * k;
+		if (fk > MAX_HZ) break;
+		if (skip(fk)) continue;
+		const lo = Math.max(2, Math.floor(fk * Math.pow(2, -.05) / hz));
+		const hi = Math.min(n - 3, Math.ceil(fk * Math.pow(2, WINDOW_CENTS / 1200) / hz));
+		if (hi <= lo) continue;
+		let pi = lo;
+		for (let q = lo; q <= hi; q++) if (at$1(db, q) > at$1(db, pi)) pi = q;
+		if (pi === lo || pi === hi) continue;
+		const floor = median(Math.max(2, Math.floor(fk * .8 / hz)), Math.min(n - 3, Math.ceil(fk * 1.25 / hz)));
+		const a = at$1(db, pi - 1);
+		const b = at$1(db, pi);
+		const d = at$1(db, pi + 1);
+		const den = a - 2 * b + d;
+		const delta = den < 0 ? .5 * (a - d) / den : 0;
+		found.push({
+			k,
+			prom: b - floor,
+			amp: b,
+			cents: 1200 * Math.log2((pi + delta) * hz / fk)
 		});
+	}
+	return found;
+}
+function judge(found) {
+	const strong = found.filter((x) => x.prom > 14 && x.amp > -95);
+	if (!(strong.length >= 2)) return {
+		active: false,
+		cents: null
+	};
+	const sorted = strong.map((x) => x.cents).sort((x, y) => x - y);
+	const med = at$1(sorted, sorted.length >> 1);
+	const good = strong.filter((x) => Math.abs(x.cents - med) < 25);
+	let sw = 0;
+	let sc = 0;
+	for (const x of good) {
+		const w = x.prom * Math.min(x.k, 4) ** 2;
+		sw += w;
+		sc += w * x.cents;
+	}
+	return {
+		active: true,
+		cents: sc / sw
+	};
+}
+/**
+* Misst, welche Saiten klingen und wie weit sie neben der Sollfrequenz liegen. db ist das Pegelspektrum in dB.
+* Zwei Durchgänge: Zuerst zählen nur Töne, die keine andere Saite überdeckt (Grundton und Obertöne anderer Saiten).
+* Danach dürfen klingende Saiten auch Töne benutzen, die nur mit stillen Saiten zusammenfallen. So bekommt die tiefe
+* E-Saite beim Einzelstimmen alle ihre Obertöne, obwohl h und e1 darüber liegen.
+*/
+function analyzeSpectrum(db, sampleRate, fftSize, freqs) {
+	const hz = sampleRate / fftSize;
+	const collides = (i, fk, maxH, only) => {
+		for (let j = 0; j < freqs.length; j++) {
+			if (j === i || only && !only.has(j)) continue;
+			const shift = only?.get(j) ?? 0;
+			for (let kk = 1; kk <= maxH; kk++) {
+				const base = at$1(freqs, j) * kk;
+				const near = only ? 65 : COLLIDE_CENTS;
+				if (Math.abs(1200 * Math.log2(fk / base)) < near) return true;
+				if (only && Math.abs(1200 * Math.log2(fk / base) - shift) < near) return true;
+			}
+		}
+		return false;
+	};
+	const strict = freqs.map((f0, i) => judge(findPeaks(db, hz, f0, (fk) => collides(i, fk, COLLIDE_HARMONIC))));
+	const loud = /* @__PURE__ */ new Map();
+	strict.forEach((r, i) => {
+		if (r.active && r.cents !== null) loud.set(i, r.cents);
 	});
-	return res;
+	return freqs.map((f0, i) => judge(findPeaks(db, hz, f0, (fk) => collides(i, fk, MAX_HARMONIC, loud))));
 }
 /**
 * Glättet die Messungen über die Zeit: ruhig bei kleinen Schwankungen, schnell bei großen Sprüngen. Eine Saite gilt
@@ -3772,7 +3823,7 @@ var MicSession = class {
 		} catch {}
 	}
 };
-/** Chromatisch: MPM mit Oberton-Verfeinerung, Fenster 8192 Werte, rund 20 Messungen pro Sekunde. */
+/** Chromatisch: MPM mit Oberton-Verfeinerung, Fenster 16384 Werte (tiefe Saiten brauchen viele Perioden), rund 20 Messungen pro Sekunde. */
 var ChromaticTuner = class extends MicSession {
 	onPitch;
 	hist = [];
@@ -3783,7 +3834,7 @@ var ChromaticTuner = class extends MicSession {
 		this.onPitch = onPitch;
 	}
 	async start() {
-		const session = await this.open(8192, 0);
+		const session = await this.open(16384, 0);
 		if (!session) return;
 		const { c, analyser } = session;
 		const buf = new Float32Array(analyser.fftSize);
@@ -3795,7 +3846,7 @@ var ChromaticTuner = class extends MicSession {
 			const r = analyzePitch(buf, c.sampleRate, {
 				minF: 30,
 				maxF: 1400,
-				minRms: .0015
+				minRms: .001
 			});
 			if (r.f > 0) {
 				this.hist = pushHistory(this.hist, freqToMidi(r.f));
@@ -4733,8 +4784,8 @@ var DEFAULTS = {
 		mute: 1
 	}
 };
-var clamp$1 = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-var clampBpm = (v) => clamp$1(Math.round(v), 20, 300);
+var clamp$2 = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+var clampBpm = (v) => clamp$2(Math.round(v), 20, 300);
 /** Einstellungen aus dem gespeicherten Stand der App aufbauen. */
 function createSettings(saved) {
 	const m = saved.metro ?? {};
@@ -4788,35 +4839,35 @@ var STEPPERS = {
 		...s,
 		trainer: {
 			...s.trainer,
-			step: clamp$1(s.trainer.step + dir, -20, 20) || dir
+			step: clamp$2(s.trainer.step + dir, -20, 20) || dir
 		}
 	}),
 	tre: (s, dir) => ({
 		...s,
 		trainer: {
 			...s.trainer,
-			every: clamp$1(s.trainer.every + dir, 1, 32)
+			every: clamp$2(s.trainer.every + dir, 1, 32)
 		}
 	}),
 	trt: (s, dir) => ({
 		...s,
 		trainer: {
 			...s.trainer,
-			target: clamp$1(s.trainer.target + dir * 5, 20, 300)
+			target: clamp$2(s.trainer.target + dir * 5, 20, 300)
 		}
 	}),
 	mup: (s, dir) => ({
 		...s,
 		mute: {
 			...s.mute,
-			play: clamp$1(s.mute.play + dir, 1, 16)
+			play: clamp$2(s.mute.play + dir, 1, 16)
 		}
 	}),
 	mum: (s, dir) => ({
 		...s,
 		mute: {
 			...s.mute,
-			mute: clamp$1(s.mute.mute + dir, 1, 16)
+			mute: clamp$2(s.mute.mute + dir, 1, 16)
 		}
 	})
 };
@@ -4862,7 +4913,7 @@ function reduce(ms, action) {
 		};
 		case "beats": return {
 			...ms,
-			num: clamp$1(ms.num + action.delta, 1, 24),
+			num: clamp$2(ms.num + action.delta, 1, 24),
 			groups: null
 		};
 		case "toggleTrainer": {
@@ -5720,34 +5771,7 @@ function tuningMidis(id) {
 	return (TUNINGS[id] ?? TUNINGS["guitar-standard"])[1].map(nameToMidi);
 }
 // src/features/tuner/display.ts
-/** Punktmatrix-Anzeige des Stimmgeräts: Zeichensätze und Maße (reine Daten und Rechenhilfen). */
-/** Buchstaben als 5 mal 7 Punkte, Zeilen durch Leerzeichen getrennt. */
-var GLYPH = {
-	A: "01110 10001 10001 11111 10001 10001 10001",
-	B: "11110 10001 10001 11110 10001 10001 11110",
-	C: "01110 10001 10000 10000 10000 10001 01110",
-	D: "11110 10001 10001 10001 10001 10001 11110",
-	E: "11111 10000 10000 11110 10000 10000 11111",
-	F: "11111 10000 10000 11110 10000 10000 10000",
-	G: "01110 10001 10000 10111 10001 10001 01110",
-	H: "10001 10001 10001 11111 10001 10001 10001"
-};
-/** Kreuz und b, 5 mal 5 Punkte */
-var ACCIDENTAL = {
-	"#": "01010 11111 01010 11111 01010",
-	b: "10000 10000 11100 10010 11100"
-};
-var STEP = 6.5;
-var SSTEP = 6.25;
-/** Eine Zeile Punktschrift als Liste der leuchtenden Spalten. */
-var litColumns = (row) => [...row].flatMap((v, k) => v === "1" ? [k] : []);
-/** Zeile der Polyphon-Anzeige für eine Abweichung (Cent): Mitte = gestimmt, darüber zu hoch. */
-function polyRow(cents, ok) {
-	let row = Math.max(0, Math.min(14, 7 - Math.round(cents / STEP)));
-	if (ok) row = 7;
-	else if (row === 7) row = 7 - Math.sign(cents || 1);
-	return row;
-}
+/** Rechenhilfen der Stimmgerät-Anzeige: Haltezone, Zielnote, Abweichung. */
 /** Haltezone: einmal grün, bleibt grün bis 5,5 Cent; neu erst unter 3,2 Cent. */
 var isInTune = (cents, wasInTune) => Math.abs(cents) < (wasInTune ? 5.5 : 3.2);
 /** Die Zielnote zu einem gespielten Ton: gewählte Saite, sonst die nächste Saite, weit weg der nächste Halbton. */
@@ -5759,6 +5783,593 @@ function pickGoal(midi, notes, target) {
 }
 /** Abweichung in Cent, auf ±50 begrenzt. */
 var centsFrom = (midi, goal) => Math.max(-50, Math.min(50, (midi - goal) * 100));
+// src/features/tuner/motion.ts
+/** Feder mit Dämpfung (leichtes Überschwingen). Rechnet in kleinen Schritten, damit lange Bildpausen nichts sprengen. */
+function springStep(s, target, dt, stiffness = 190, damping = 17) {
+	const steps = Math.max(1, Math.ceil(dt / .008));
+	const h = dt / steps;
+	for (let i = 0; i < steps; i++) {
+		s.v += (stiffness * (target - s.x) - damping * s.v) * h;
+		s.x += s.v * h;
+	}
+}
+/** Weich auf einen Wert zulaufen, unabhängig von der Bildrate. */
+var approach = (x, target, rate, dt) => x + (target - x) * (1 - Math.exp(-rate * dt));
+var clamp$1 = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+var lerp = (a, b, t) => a + (b - a) * t;
+/** Farbton (HSL) zur Abweichung: grün bis 5 Cent, über Gelb bei 20 Cent nach Rot ab 45 Cent. */
+function tuneHue(cents) {
+	const a = Math.abs(cents);
+	if (a <= 5) return 135;
+	if (a <= 20) return lerp(135, 48, (a - 5) / 15);
+	return lerp(48, 2, clamp$1((a - 20) / 25, 0, 1));
+}
+var tuneColor = (cents, alpha = 1, light = 58) => `hsla(${tuneHue(cents).toFixed(0)},92%,${light}%,${alpha.toFixed(3)})`;
+/** Funken aus einem Punkt: gleichmäßig im Winkelbereich, mit Streuung in Tempo und Lebensdauer. */
+function burst(sparks, x, y, count, speed, hues, from = 0, to = Math.PI * 2, random = Math.random) {
+	for (let i = 0; i < count; i++) {
+		const a = lerp(from, to, random());
+		const s = speed * (.35 + .65 * random());
+		sparks.push({
+			x,
+			y,
+			vx: Math.cos(a) * s,
+			vy: Math.sin(a) * s,
+			life: 0,
+			max: .7 + random() * .9,
+			size: 1.2 + random() * 2.4,
+			hue: hues[Math.floor(random() * hues.length)] ?? 135
+		});
+	}
+	if (sparks.length > 400) sparks.splice(0, sparks.length - 400);
+}
+/** Funken bewegen, mit Schwerkraft und Luftwiderstand. Abgelaufene werden entfernt. */
+function stepSparks(sparks, dt, gravity = 90) {
+	for (let i = sparks.length - 1; i >= 0; i--) {
+		const p = sparks[i];
+		if (!p) continue;
+		p.life += dt;
+		if (p.life >= p.max) {
+			sparks.splice(i, 1);
+			continue;
+		}
+		p.vx *= Math.exp(-1.6 * dt);
+		p.vy = p.vy * Math.exp(-1.6 * dt) + gravity * dt;
+		p.x += p.vx * dt;
+		p.y += p.vy * dt;
+	}
+}
+/** Kleiner Verlauf: neue Punkte vorn, ältere werden schwächer; nur die letzten max. */
+function pushTrail(trail, item, max) {
+	trail.unshift(item);
+	if (trail.length > max) trail.length = max;
+}
+// src/features/tuner/scene-poly.ts
+/**
+* Polyphon-Szene: eine schwingende Saite je Spalte. Ein leuchtender Punkt gleitet je nach Abweichung nach oben (zu hoch)
+* oder unten (zu tief), zieht einen Schweif und rastet in der grünen Zone mit einer Welle ein. Pfeile zeigen die Richtung.
+* Sind alle Saiten gestimmt, gibt es ein Funkenfeuerwerk.
+*/
+function createPolyScene(random = Math.random) {
+	let cols = [];
+	let time = 0;
+	let allOkFor = 0;
+	let fired = false;
+	let party = 0;
+	let width = 320;
+	let height = 280;
+	const sparks = [];
+	const mk = () => ({
+		pos: {
+			x: 0,
+			v: 0
+		},
+		level: 0,
+		ok: 0,
+		wasOk: false,
+		wasLive: false,
+		phase: random() * 6,
+		trail: [],
+		trailT: 0,
+		ripples: []
+	});
+	const geo = () => {
+		const top = 26;
+		const bot = height - 26;
+		return {
+			top,
+			bot,
+			mid: (top + bot) / 2,
+			half: (bot - top) / 2 - 6
+		};
+	};
+	return {
+		get celebrating() {
+			return party > 0;
+		},
+		update(dt, input, ok) {
+			time += dt;
+			while (cols.length < input.length) cols.push(mk());
+			if (cols.length > input.length) cols = cols.slice(0, input.length);
+			const n = Math.max(1, input.length);
+			const cw = width / n;
+			const { mid } = geo();
+			let all = input.length > 0;
+			input.forEach((inp, i) => {
+				const c = cols[i];
+				if (!c) return;
+				if (inp.live) {
+					if (!c.wasLive) {
+						c.pos.x = inp.cents;
+						c.pos.v = 0;
+					}
+					springStep(c.pos, clamp$1(inp.cents, -60, 60), dt, 150, 16);
+				} else springStep(c.pos, 0, dt, 40, 12);
+				const target = inp.live ? clamp$1(1 - inp.age / 1500, .2, 1) : 0;
+				c.level = approach(c.level, target, target > c.level ? 22 : 3, dt);
+				const isOk = inp.live && ok[i] === true;
+				c.ok = approach(c.ok, isOk ? 1 : 0, 7, dt);
+				if (isOk && !c.wasOk) {
+					c.ripples.push({
+						r: 4,
+						a: 1
+					});
+					burst(sparks, (i + .5) * cw, mid, 14, 110, [
+						128,
+						140,
+						90
+					], 0, Math.PI * 2, random);
+				}
+				c.wasOk = isOk;
+				c.wasLive = inp.live;
+				c.phase += dt * (22 - Math.min(10, i * 2.2)) * (.4 + c.level);
+				c.trailT += dt;
+				if (c.trailT > .022) {
+					c.trailT = 0;
+					pushTrail(c.trail, { y: c.pos.x }, 16);
+				}
+				for (const r of c.ripples) {
+					r.r += dt * 70;
+					r.a -= dt * 1.3;
+				}
+				c.ripples = c.ripples.filter((r) => r.a > 0);
+				if (!(inp.live && isOk)) all = false;
+			});
+			if (all) {
+				allOkFor += dt;
+				if (allOkFor > .55 && !fired) {
+					fired = true;
+					party = 2.4;
+					for (let k = 0; k < 4; k++) burst(sparks, width * (.2 + .2 * k), height * .62, 34, 300, [
+						135,
+						100,
+						48,
+						170
+					], -Math.PI * .95, -Math.PI * .05, random);
+				}
+			} else {
+				allOkFor = 0;
+				fired = false;
+			}
+			party = Math.max(0, party - dt);
+			stepSparks(sparks, dt, 220);
+		},
+		draw(g, w, h) {
+			width = w;
+			height = h;
+			const n = Math.max(1, cols.length || 1);
+			const cw = w / n;
+			const { top, bot, mid, half } = geo();
+			g.clearRect(0, 0, w, h);
+			g.lineCap = "round";
+			g.lineJoin = "round";
+			if (party > 0) {
+				const a = Math.min(1, party) * .22;
+				const gr = g.createRadialGradient(w / 2, mid, 0, w / 2, mid, w * .7);
+				gr.addColorStop(0, `hsla(135,90%,55%,${a})`);
+				gr.addColorStop(1, "hsla(135,90%,55%,0)");
+				g.fillStyle = gr;
+				g.fillRect(0, 0, w, h);
+			}
+			cols.forEach((c, i) => {
+				const x = (i + .5) * cw;
+				const thick = 1.1 + (n - 1 - i) / Math.max(1, n - 1) * 2.6;
+				const cents = c.pos.x;
+				const col = tuneColor(cents, 1);
+				g.lineWidth = 1.5;
+				g.strokeStyle = "rgba(255,255,255,.06)";
+				g.beginPath();
+				g.moveTo(x, top);
+				g.lineTo(x, bot);
+				g.stroke();
+				for (const t of [
+					-50,
+					-25,
+					-10,
+					10,
+					25,
+					50
+				]) {
+					const y = mid - t / 50 * half;
+					g.strokeStyle = "rgba(255,255,255,.13)";
+					g.lineWidth = 1;
+					g.beginPath();
+					g.moveTo(x - 5, y);
+					g.lineTo(x + 5, y);
+					g.stroke();
+				}
+				const zh = .1 * half;
+				g.fillStyle = `hsla(135,90%,55%,${.07 + .2 * c.ok})`;
+				g.beginPath();
+				g.roundRect(x - 15, mid - zh, 30, zh * 2, 9);
+				g.fill();
+				g.strokeStyle = `hsla(135,90%,60%,${.25 + .55 * c.ok})`;
+				g.lineWidth = 1.2;
+				g.stroke();
+				const amp = (3 + 8 * c.level) * (1 - .55 * c.ok);
+				const alpha = .22 + .78 * c.level;
+				const draw = (wd, al, a) => {
+					g.lineWidth = wd;
+					g.strokeStyle = c.level < .03 ? `rgba(200,205,215,${al * .5})` : tuneColor(cents, al * alpha);
+					g.beginPath();
+					for (let y = top; y <= bot; y += 6) {
+						const s = (y - top) / (bot - top);
+						const dx = a * Math.sin(Math.PI * s) * Math.sin(c.phase + s * .7) * (c.level < .03 ? 0 : 1);
+						if (y === top) g.moveTo(x + dx, y);
+						else g.lineTo(x + dx, y);
+					}
+					g.stroke();
+				};
+				g.globalCompositeOperation = "lighter";
+				if (c.level > .03) {
+					draw(thick * 5, .1, amp);
+					draw(thick * 2.4, .22, amp);
+				}
+				g.globalCompositeOperation = "source-over";
+				draw(thick, 1, amp);
+				for (const r of c.ripples) {
+					g.strokeStyle = `hsla(135,92%,62%,${r.a * .7})`;
+					g.lineWidth = 2;
+					g.beginPath();
+					g.arc(x, mid, r.r, 0, Math.PI * 2);
+					g.stroke();
+				}
+				const live = c.level > .12;
+				const off = c.pos.x;
+				if (live && Math.abs(off) > 6 && c.ok < .5) {
+					const dir = off > 0 ? 1 : -1;
+					const oy = mid - clamp$1(off, -50, 50) / 50 * half;
+					const dist = Math.abs(oy - mid) - 22;
+					if (dist > 12) for (let k = 0; k < 3; k++) {
+						const ph = (time * 1.6 + k / 3) % 1;
+						const y = oy + dir * (16 + ph * Math.max(0, dist - 10));
+						g.strokeStyle = tuneColor(off, Math.sin(ph * Math.PI) * .8 * c.level);
+						g.lineWidth = 2;
+						g.beginPath();
+						g.moveTo(x - 6, y - dir * 4);
+						g.lineTo(x, y + dir * 3);
+						g.lineTo(x + 6, y - dir * 4);
+						g.stroke();
+					}
+				}
+				if (c.level > .05) {
+					g.globalCompositeOperation = "lighter";
+					c.trail.forEach((t, k) => {
+						const y = mid - clamp$1(t.y, -55, 55) / 50 * half;
+						const f = 1 - k / c.trail.length;
+						g.fillStyle = tuneColor(t.y, .4 * f * c.level);
+						g.beginPath();
+						g.arc(x, y, 2 + 5 * f, 0, Math.PI * 2);
+						g.fill();
+					});
+					g.globalCompositeOperation = "source-over";
+					const oy = mid - clamp$1(cents, -55, 55) / 50 * half;
+					const rad = 8 + 2.5 * c.level + 3 * c.ok * Math.sin(time * 6);
+					const gr = g.createRadialGradient(x, oy, 0, x, oy, rad * 3);
+					gr.addColorStop(0, tuneColor(cents, .55 * c.level));
+					gr.addColorStop(1, `hsla(${tuneHue(cents).toFixed(0)},92%,58%,0)`);
+					g.fillStyle = gr;
+					g.beginPath();
+					g.arc(x, oy, rad * 3, 0, Math.PI * 2);
+					g.fill();
+					g.fillStyle = col;
+					g.beginPath();
+					g.arc(x, oy, rad, 0, Math.PI * 2);
+					g.fill();
+					g.fillStyle = `rgba(255,255,255,${.55 * c.level})`;
+					g.beginPath();
+					g.arc(x - rad * .3, oy - rad * .3, rad * .32, 0, Math.PI * 2);
+					g.fill();
+				}
+			});
+			g.globalCompositeOperation = "lighter";
+			for (const p of sparks) {
+				const f = 1 - p.life / p.max;
+				g.fillStyle = `hsla(${p.hue},95%,62%,${f * .9})`;
+				g.beginPath();
+				g.arc(p.x, p.y, p.size * (.4 + f), 0, Math.PI * 2);
+				g.fill();
+			}
+			g.globalCompositeOperation = "source-over";
+		}
+	};
+}
+// src/features/tuner/scene-single.ts
+/**
+* Szene des chromatischen Stimmgeräts. Ein Zifferblatt mit Federnadel und Kometenschweif, in der Mitte der Notenname.
+* Der Strobe-Modus zeigt drei Ringe, die sich je nach Abweichung drehen und bei gestimmtem Ton stehen bleiben, wie bei
+* einem echten Strobe-Stimmgerät. Beim Einrasten läuft eine Welle über die Anzeige und es sprühen Funken.
+*/
+var SWEEP = 112 * Math.PI / 180;
+var angleOf = (cents) => -Math.PI / 2 + clamp$1(cents, -55, 55) / 50 * SWEEP;
+function createSingleScene(random = Math.random) {
+	const needle = {
+		x: 0,
+		v: 0
+	};
+	const trail = [];
+	let trailT = 0;
+	let lvl = 0;
+	let amp = 0;
+	let okAmt = 0;
+	let wasOk = false;
+	let time = 0;
+	let wasPresent = false;
+	let phase = 0;
+	let speed = 0;
+	let input = {
+		note: null,
+		cents: 0,
+		present: false,
+		level: 0,
+		ok: false,
+		strobe: false
+	};
+	let shown = null;
+	let swap = 1;
+	let lastKey = "";
+	const ripples = [];
+	const sparks = [];
+	let geoW = 340;
+	let geoH = 300;
+	const geo = () => {
+		const R = Math.min(geoW * .43, geoH * .58);
+		return {
+			cx: geoW / 2,
+			cy: R + 28,
+			R
+		};
+	};
+	return {
+		heightFor: (w) => Math.round(Math.min(w * .43, 190) * 1.95 + 36),
+		update(dt, inp) {
+			input = inp;
+			time += dt;
+			if (inp.note) {
+				const key = `${inp.note.letter}${inp.note.acc}${inp.note.octave}`;
+				if (key !== lastKey) {
+					swap = 0;
+					lastKey = key;
+				}
+				shown = inp.note;
+			}
+			swap = approach(swap, 1, 12, dt);
+			if (inp.present) {
+				if (!wasPresent) {
+					needle.x = inp.cents;
+					needle.v = 0;
+				}
+				springStep(needle, inp.cents, dt, 220, 19);
+			}
+			wasPresent = inp.present;
+			lvl = approach(lvl, inp.present ? 1 : 0, inp.present ? 22 : 2.4, dt);
+			amp = approach(amp, inp.present ? clamp$1(inp.level * 14, 0, 1) : 0, 8, dt);
+			const ok = inp.present && inp.ok;
+			okAmt = approach(okAmt, ok ? 1 : 0, 7, dt);
+			if (ok && !wasOk) {
+				ripples.push({
+					r: 0,
+					a: 1
+				});
+				const { cx, cy, R } = geo();
+				burst(sparks, cx, cy - R * .92, 26, 190, [
+					135,
+					120,
+					160,
+					60
+				], -Math.PI * .9, -Math.PI * .1, random);
+			}
+			wasOk = ok;
+			const want = ok ? 0 : clamp$1(inp.cents, -50, 50) * .11;
+			speed = approach(speed, inp.present ? want : 0, 6, dt);
+			phase += speed * dt;
+			trailT += dt;
+			if (trailT > .018) {
+				trailT = 0;
+				pushTrail(trail, { c: needle.x }, 22);
+			}
+			for (const r of ripples) {
+				r.r += dt * 1.4;
+				r.a -= dt * 1.2;
+			}
+			while (ripples.length && (ripples[0]?.a ?? 1) <= 0) ripples.shift();
+			stepSparks(sparks, dt, 60);
+		},
+		draw(g, w, h) {
+			geoW = w;
+			geoH = h;
+			const { cx, cy, R } = geo();
+			g.clearRect(0, 0, w, h);
+			g.lineCap = "round";
+			const live = lvl > .03;
+			const cents = needle.x;
+			const colA = (a, l = 58) => tuneColor(cents, a, l);
+			const glow = g.createRadialGradient(cx, cy, R * .1, cx, cy, R * 1.25);
+			glow.addColorStop(0, colA(.16 * lvl + .1 * okAmt));
+			glow.addColorStop(1, `hsla(${tuneHue(cents).toFixed(0)},90%,55%,0)`);
+			g.fillStyle = glow;
+			g.fillRect(0, 0, w, h);
+			g.lineWidth = 5;
+			for (let c = -50; c < 50; c++) {
+				const a0 = angleOf(c);
+				const a1 = angleOf(c + 1.15);
+				const near = Math.max(0, 1 - Math.abs(c - cents) / 14);
+				g.strokeStyle = tuneColor(c, .1 + .55 * near * lvl + .35 * (Math.abs(c) < 5 ? okAmt : 0), 55);
+				g.beginPath();
+				g.arc(cx, cy, R + 9, a0, a1);
+				g.stroke();
+			}
+			for (let c = -50; c <= 50; c += 5) {
+				const a = angleOf(c);
+				const len = c === 0 ? 22 : c % 10 === 0 ? 14 : 8;
+				const near = Math.max(0, 1 - Math.abs(c - cents) / 9) * lvl;
+				g.strokeStyle = near > .05 ? tuneColor(c, .35 + .65 * near) : "rgba(255,255,255,.26)";
+				g.lineWidth = c === 0 ? 3 : 2;
+				g.beginPath();
+				g.moveTo(cx + Math.cos(a) * (R - len), cy + Math.sin(a) * (R - len));
+				g.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+				g.stroke();
+			}
+			g.fillStyle = "rgba(255,255,255,.45)";
+			g.font = `600 ${Math.round(R * .15)}px system-ui,sans-serif`;
+			g.textAlign = "center";
+			g.textBaseline = "middle";
+			g.fillText("♭", cx + Math.cos(angleOf(-50)) * (R + 28), cy + Math.sin(angleOf(-50)) * (R + 28));
+			g.fillText("♯", cx + Math.cos(angleOf(50)) * (R + 28), cy + Math.sin(angleOf(50)) * (R + 28));
+			if (input.strobe) {
+				const rings = [
+					{
+						r: R * .8,
+						n: 36,
+						m: 1,
+						wd: R * .085
+					},
+					{
+						r: R * .7,
+						n: 24,
+						m: 2,
+						wd: R * .085
+					},
+					{
+						r: R * .6,
+						n: 16,
+						m: 4,
+						wd: R * .085
+					}
+				];
+				for (const [k, ring] of rings.entries()) {
+					const seg = Math.PI * 2 / ring.n;
+					g.lineWidth = ring.wd;
+					g.lineCap = "butt";
+					const rot = phase * ring.m * (k % 2 ? -1 : 1);
+					const al = (.15 + .7 * lvl) * (.6 + .4 * amp);
+					for (let j = 0; j < ring.n; j++) {
+						const a0 = rot + j * seg;
+						g.strokeStyle = tuneColor(cents, al);
+						g.beginPath();
+						g.arc(cx, cy, ring.r, a0, a0 + seg * .5);
+						g.stroke();
+					}
+				}
+				g.lineCap = "round";
+				g.fillStyle = "rgba(10,10,12,.9)";
+				g.beginPath();
+				g.arc(cx, cy, R * .52, 0, Math.PI * 2);
+				g.fill();
+				g.fillStyle = colA(.4 + .6 * lvl);
+				g.beginPath();
+				g.moveTo(cx, cy - R * .97);
+				g.lineTo(cx - 8, cy - R * 1.1);
+				g.lineTo(cx + 8, cy - R * 1.1);
+				g.closePath();
+				g.fill();
+			} else if (live) {
+				g.globalCompositeOperation = "lighter";
+				for (let k = 1; k < trail.length; k++) {
+					const a = trail[k - 1];
+					const b = trail[k];
+					if (!a || !b) continue;
+					const f = 1 - k / trail.length;
+					g.strokeStyle = tuneColor(b.c, .5 * f * lvl);
+					g.lineWidth = 3 + 11 * f;
+					g.beginPath();
+					g.arc(cx, cy, R * .8, angleOf(a.c), angleOf(b.c), b.c < a.c);
+					g.stroke();
+				}
+				g.globalCompositeOperation = "source-over";
+				const a = angleOf(cents);
+				const r0 = R * .66;
+				const r1 = R * 1;
+				const px = -Math.sin(a);
+				const py = Math.cos(a);
+				g.shadowColor = tuneColor(cents, 1);
+				g.shadowBlur = 14 * lvl;
+				g.fillStyle = colA(lvl);
+				g.beginPath();
+				g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+				g.lineTo(cx + Math.cos(a) * r0 + px * 5, cy + Math.sin(a) * r0 + py * 5);
+				g.lineTo(cx + Math.cos(a) * r0 - px * 5, cy + Math.sin(a) * r0 - py * 5);
+				g.closePath();
+				g.fill();
+				g.shadowBlur = 0;
+				g.fillStyle = "rgba(255,255,255,.85)";
+				g.beginPath();
+				g.arc(cx + Math.cos(a) * (r1 - 3), cy + Math.sin(a) * (r1 - 3), 2.5, 0, Math.PI * 2);
+				g.fill();
+			}
+			for (const rp of ripples) {
+				g.strokeStyle = `hsla(135,92%,62%,${Math.max(0, rp.a) * .6})`;
+				g.lineWidth = 3;
+				g.beginPath();
+				g.arc(cx, cy, R * (.55 + rp.r * .6), 0, Math.PI * 2);
+				g.stroke();
+			}
+			const fs = R * .6;
+			g.textAlign = "center";
+			g.textBaseline = "alphabetic";
+			if (shown && (live || lvl > .01)) {
+				const letter = shown.letter;
+				g.font = `700 ${Math.round(fs)}px system-ui,sans-serif`;
+				const lw = g.measureText(letter).width;
+				const al = (.25 + .75 * lvl) * (.55 + .45 * swap);
+				g.fillStyle = colA(al, 62 + 8 * okAmt);
+				g.shadowColor = tuneColor(cents, .8);
+				g.shadowBlur = (6 + 14 * okAmt) * lvl;
+				const baseY = cy + fs * .2 + (1 - swap) * 8;
+				g.fillText(letter, cx, baseY);
+				g.shadowBlur = 0;
+				g.font = `700 ${Math.round(fs * .38)}px system-ui,sans-serif`;
+				if (shown.acc) g.fillText(shown.acc === "#" ? "♯" : "♭", cx + lw / 2 + fs * .2, baseY - fs * .45);
+				g.font = `600 ${Math.round(fs * .3)}px system-ui,sans-serif`;
+				g.fillStyle = colA(al * .7);
+				g.fillText(String(shown.octave), cx + lw / 2 + fs * .17, baseY + fs * .02);
+				const rc = Math.round(clamp$1(input.cents, -99, 99));
+				g.font = `600 ${Math.round(R * .17)}px system-ui,sans-serif`;
+				g.fillStyle = colA(.9 * lvl);
+				g.fillText(okAmt > .5 ? "gestimmt" : input.strobe ? `${rc > 0 ? "+" : ""}${rc} Cent` : `${rc > 0 ? "+" : ""}${rc} Cent · ${rc > 0 ? "zu hoch" : "zu tief"}`, cx, baseY + (input.strobe ? R * .24 : R * .3));
+			} else {
+				const br = .5 + .5 * Math.sin(time * 1.6);
+				g.strokeStyle = `rgba(255,255,255,${.06 + .07 * br})`;
+				g.lineWidth = 2;
+				g.beginPath();
+				g.arc(cx, cy, R * (.3 + .03 * br), 0, Math.PI * 2);
+				g.stroke();
+				g.fillStyle = `rgba(255,255,255,${.28 + .2 * br})`;
+				g.font = `700 ${Math.round(R * .3)}px system-ui,sans-serif`;
+				g.fillText("♪", cx, cy + R * .1);
+			}
+			g.globalCompositeOperation = "lighter";
+			for (const p of sparks) {
+				const f = 1 - p.life / p.max;
+				g.fillStyle = `hsla(${p.hue},95%,62%,${f * .9})`;
+				g.beginPath();
+				g.arc(p.x, p.y, p.size * (.4 + f), 0, Math.PI * 2);
+				g.fill();
+			}
+			g.globalCompositeOperation = "source-over";
+		}
+	};
+}
 // src/features/tuner/view.ts
 /** Stimmgerät: polyphon und chromatisch, Nadel und Strobe. */
 var tuningNotes = (id) => {
@@ -5773,11 +6384,11 @@ function createTunerView({ audio }) {
 		main.innerHTML = `<div style="margin-top:14px"><select class="inp" id="tu">${Object.entries(TUNINGS).map(([k, [l]]) => `<option value="${k}"${k === tun ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
     <div class="tuner" id="tn">
       <div class="seg" id="tm" style="margin:12px auto 0;max-width:320px"><button data-m="poly">Polyphonic</button><button data-m="single">Chromatic</button></div>
-      <div class="pt poly" id="ptw"><canvas id="pcv" aria-label="Polyphonic-Anzeige: eine Spalte pro Saite, Punkte oben bedeuten zu hoch, unten zu tief"></canvas></div>
+      <div class="pt poly" id="ptw"><canvas id="pcv" aria-label="Polyphonic-Anzeige: eine schwingende Saite pro Spalte, der Punkt oben bedeutet zu hoch, unten zu tief"></canvas></div>
       <div class="poly" id="py"></div>
       <div class="hz num poly" id="pst" style="margin-top:10px">Alle Saiten zusammen anschlagen</div>
       <div class="seg single" id="tv" style="margin:10px auto 0;max-width:260px"><button data-v="needle">Nadel</button><button data-v="strobe">Strobe</button></div>
-      <div class="pt single" id="pts"><canvas id="pcs" aria-label="Stimmgerät: Notenname oben, darunter eine Punktreihe, die bei zu hohem Ton nach oben und bei zu tiefem nach unten wandert"></canvas></div>
+      <div class="pt single" id="pts"><canvas id="pcs" aria-label="Stimmgerät: Zifferblatt mit Nadel und Notenname, die Nadel zeigt nach rechts bei zu hohem und nach links bei zu tiefem Ton"></canvas></div>
       <div class="hz num single" id="hz">Mikrofon starten und eine Saite anschlagen</div>
       <div class="strings single" id="ss"></div>
       <button class="btn pri big" id="go" style="margin-top:12px">Mikrofon starten</button>
@@ -5804,67 +6415,45 @@ function createTunerView({ audio }) {
 		const freqsNow = () => notesNow().map((n) => S.a4 * Math.pow(2, (nameToMidi(n) - 69) / 12));
 		let lastSt = [];
 		const polyOk = [];
-		const drawMatrix = (st) => {
-			const cv = $opt("#pcv");
-			if (!cv) return;
-			const n = Math.max(1, notesNow().length);
-			const cols = n * 3 + 1;
-			const rows = 15;
+		const polyScene = createPolyScene();
+		const fitCanvas = (cv, heightFor) => {
 			const w = cv.clientWidth || 320;
-			const pitch = w / cols;
-			const h = pitch * rows;
+			const h = heightFor(w);
 			const d = Math.min(2, window.devicePixelRatio || 1);
-			const py = $opt("#py");
-			if (py) {
-				py.style.maxWidth = "420px";
-				py.style.margin = "0 auto";
-				py.style.padding = `0 ${10 + pitch / 2}px`;
-				py.style.gap = "0";
-			}
 			cv.style.height = h + "px";
 			if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) {
 				cv.width = Math.round(w * d);
 				cv.height = Math.round(h * d);
 			}
 			const g = cv.getContext("2d");
-			if (!g) return;
+			if (!g) return null;
 			g.setTransform(d, 0, 0, d, 0, 0);
-			g.clearRect(0, 0, w, h);
-			const dot = (c, r, col, a = 1) => {
-				const x = (c + .5) * pitch;
-				const y = (r + .5) * pitch;
-				g.beginPath();
-				g.arc(x, y, pitch * .27, 0, 7);
-				if (col) {
-					g.shadowColor = col;
-					g.shadowBlur = pitch * .6;
-					g.fillStyle = col;
-					g.globalAlpha = a;
-				} else {
-					g.shadowBlur = 0;
-					g.fillStyle = "rgba(255,255,255,.1)";
-					g.globalAlpha = 1;
-				}
-				g.fill();
-				g.shadowBlur = 0;
-				g.globalAlpha = 1;
+			return {
+				g,
+				w,
+				h
 			};
-			for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) dot(c, r, null);
-			for (let c = 0; c < cols; c++) dot(c, 7, "#b9f43a", .4);
-			for (let i = 0; i < n; i++) {
-				dot(1 + i * 3, 7, "#b9f43a", .4);
-				dot(2 + i * 3, 7, "#b9f43a", .4);
+		};
+		const drawMatrix = (dt) => {
+			const cv = $opt("#pcv");
+			if (!cv) return;
+			const f = fitCanvas(cv, (w) => Math.round(Math.min(300, Math.max(220, w * .72))));
+			if (!f) return;
+			const py = $opt("#py");
+			if (py) {
+				py.style.maxWidth = "420px";
+				py.style.margin = "0 auto";
+				py.style.width = f.w + "px";
+				py.style.padding = "0";
+				py.style.gap = "0";
 			}
-			st.forEach((x, i) => {
-				if (!x.live) return;
-				const ok = isInTune(x.cents, polyOk[i] === true);
-				polyOk[i] = ok;
-				const row = polyRow(x.cents, ok);
-				const col = ok ? "#b9f43a" : "#ff4a2e";
-				const a = Math.max(.22, Math.min(1, 1 - (performance.now() - x.seen) / 1500 * .78)) * (ok ? 1 : .7 + .3 * (1 - Math.min(1, Math.abs(x.cents) / 50)));
-				dot(1 + i * 3, row, col, a);
-				dot(2 + i * 3, row, col, a);
-			});
+			const now = performance.now();
+			polyScene.update(dt, lastSt.map((x) => ({
+				cents: x.cents,
+				live: x.live,
+				age: now - x.seen
+			})), polyOk);
+			polyScene.draw(f.g, f.w, f.h);
 		};
 		const drawPoly = () => {
 			const nt = notesNow();
@@ -5877,122 +6466,53 @@ function createTunerView({ audio }) {
 				}))}<small>${n}</small></button><div class="pc num">·</div></div>`;
 			}).join("");
 			lastSt = [];
-			requestAnimationFrame(() => drawMatrix([]));
 		};
 		let sNote = null;
 		let sCents = 0;
 		let sSeen = 0;
 		let sRms = 0;
-		let sDisp = 0;
-		let sLvl = 0;
-		let sAmp = 0;
+		let sOk = false;
 		let sAnim = 0;
 		let sT0 = 0;
-		let sPhase = 0;
-		let sOk = false;
-		const drawSingle = () => {
-			const cv = $opt("#pcs");
-			if (!cv) return;
-			const w = cv.clientWidth || 340;
-			const px = w / 31;
-			const py = px * 1.25;
-			const h = py * 11;
-			const d = Math.min(2, window.devicePixelRatio || 1);
-			cv.style.height = h + "px";
-			if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) {
-				cv.width = Math.round(w * d);
-				cv.height = Math.round(h * d);
-			}
-			const g = cv.getContext("2d");
-			if (!g) return;
-			g.setTransform(d, 0, 0, d, 0, 0);
-			g.clearRect(0, 0, w, h);
-			const dot = (c, r, col, a = 1) => {
-				g.beginPath();
-				g.arc((c + .5) * px, (r + .5) * py, px * (.22 + .08 * Math.min(1, a)), 0, 7);
-				if (col && a > .02) {
-					g.shadowColor = col;
-					g.shadowBlur = px * (.15 + .7 * a);
-					g.fillStyle = col;
-					g.globalAlpha = Math.min(1, a);
-				} else {
-					g.shadowBlur = 0;
-					g.fillStyle = "rgba(255,255,255,.1)";
-					g.globalAlpha = 1;
-				}
-				g.fill();
-				g.shadowBlur = 0;
-				g.globalAlpha = 1;
-			};
-			for (let r = 0; r < 11; r++) for (let c = 0; c < 31; c++) dot(c, r, null);
-			const G = "#4be36a";
-			const R = "#ff4a2e";
-			const L = sLvl;
-			const live = L > .03 && sNote != null;
-			const strobe = S["tunerView"] === "strobe";
-			const dev = Math.max(-8, Math.min(8, sDisp / SSTEP));
-			const nc = 9 + Math.round(dev);
-			const cl = 1 - Math.min(1, Math.abs(sDisp) / 50);
-			for (const [c, r] of [
-				[8, 0],
-				[9, 0],
-				[10, 0],
-				[9, 1]
-			]) dot(c, r, G, live ? .9 : .4);
-			for (const [c, r] of [
-				[9, 9],
-				[8, 10],
-				[9, 10],
-				[10, 10]
-			]) dot(c, r, G, .12);
-			if (!live || sNote == null) return;
-			const ok = sOk;
-			if (!strobe) {
-				if (ok) {
-					for (let c = 1; c <= 17; c++) dot(c, 5, G, L * (.25 + .45 * (1 - Math.abs(c - 9) / 8)));
-					for (let r = 2; r <= 8; r++) dot(9, r, G, L);
-				} else for (let r = 2; r <= 8; r++) dot(nc, r, R, L * (.55 + .45 * cl));
-			} else {
-				for (let r = 2; r <= 8; r++) dot(9, r, G, L * (ok ? 1 : .7));
-				if (!ok) {
-					const a = Math.min(9, nc);
-					const b = Math.max(9, nc);
-					for (let c = a; c <= b; c++) {
-						if (c === 9) continue;
-						for (let r = 2; r <= 8; r++) {
-							const sv = Math.sin(sPhase + c * 1.1 + r * .75);
-							dot(c, r, R, L * (sv > .1 ? .35 + .55 * Math.min(1, Math.abs(dev) / 4) : .08));
-						}
-					}
-					for (let c = 1; c <= 17; c++) {
-						if (c >= a && c <= b) continue;
-						for (let r = 2; r <= 8; r++) if (Math.sin(sPhase + c * 1.1 + r * .75) > .55) dot(c, r, G, L * .14);
-					}
-				} else for (let c = 1; c <= 17; c++) if (c !== 9) dot(c, 5, G, L * .35);
-			}
-			const nm = noteName(sNote % 12, {
+		const singleScene = createSingleScene();
+		const noteLabel = (m) => {
+			if (m == null) return null;
+			const nm = noteName(m % 12, {
 				german: S.german,
 				flat: false
 			});
 			const acc = nm.length > 1 ? /[#♯]/.test(nm[1] ?? "") ? "#" : "b" : "";
-			const la = L * (.55 + .45 * Math.min(1, sAmp));
-			(GLYPH[nm[0] ?? ""] ?? "").split(" ").forEach((rw, r) => litColumns(rw).forEach((k) => dot(19 + k, 2 + r, R, la)));
-			if (acc) (ACCIDENTAL[acc] ?? "").split(" ").forEach((rw, r) => litColumns(rw).forEach((k) => dot(25 + k, 2 + r, R, la)));
+			return {
+				letter: nm[0] ?? "",
+				acc,
+				octave: Math.floor(m / 12) - 1
+			};
 		};
-		const animSingle = (t) => {
-			sAnim = requestAnimationFrame(animSingle);
+		const drawSingle = (dt) => {
+			const cv = $opt("#pcs");
+			if (!cv) return;
+			const f = fitCanvas(cv, singleScene.heightFor);
+			if (!f) return;
+			const present = sNote != null && performance.now() - sSeen < 450;
+			sOk = isInTune(sCents, sOk);
+			singleScene.update(dt, {
+				note: noteLabel(sNote),
+				cents: sCents,
+				present,
+				level: sRms,
+				ok: sOk,
+				strobe: S["tunerView"] === "strobe"
+			});
+			singleScene.draw(f.g, f.w, f.h);
+		};
+		const frame = (t) => {
+			sAnim = requestAnimationFrame(frame);
 			const dt = Math.min(.1, (t - (sT0 || t)) / 1e3);
 			sT0 = t;
 			const tn = $opt("#tn");
-			if (tn && tn.dataset["mode"] !== "single") return;
-			const present = sNote != null && performance.now() - sSeen < 450;
-			sDisp += (sCents - sDisp) * Math.min(1, dt * 14);
-			sLvl += ((present ? 1 : 0) - sLvl) * Math.min(1, dt * (present ? 25 : 2.2));
-			sAmp += ((present ? Math.min(1, sRms * 14) : 0) - sAmp) * Math.min(1, dt * 8);
-			sOk = isInTune(sCents, sOk);
-			sPhase += sCents * .5 * dt;
-			if (sLvl < .02 && !present) sNote = null;
-			drawSingle();
+			if (!tn) return;
+			if (tn.dataset["mode"] === "poly") drawMatrix(dt);
+			else drawSingle(dt);
 		};
 		const applyMode = () => {
 			const md = modeNow();
@@ -6000,11 +6520,13 @@ function createTunerView({ audio }) {
 			$$("#tm button").forEach((b) => b.classList.toggle("on", b.dataset["m"] === md));
 			$("#tm").style.display = notesNow().length >= 2 ? "" : "none";
 			if (md === "poly") drawPoly();
-			else requestAnimationFrame(drawSingle);
 		};
 		const onPoly = (st) => {
 			lastSt = st;
-			drawMatrix(st);
+			st.forEach((x, i) => {
+				if (x.live) polyOk[i] = isInTune(x.cents, polyOk[i] === true);
+				else polyOk[i] = false;
+			});
 			const cols = $$("#py .pcol");
 			let all = st.length > 0;
 			st.forEach((x, i) => {
@@ -6018,7 +6540,6 @@ function createTunerView({ audio }) {
 			$("#pst").textContent = all ? "Alle Saiten gestimmt ✓" : st.some((x) => x.live) ? "Rot: noch nicht gestimmt. Höher heißt zu hoch." : "Alle Saiten zusammen anschlagen";
 			$("#pst").style.color = all ? "var(--os-color-success)" : "";
 		};
-		addEventListener("resize", () => drawMatrix(lastSt));
 		const hz = $("#hz");
 		const onPitch = (midi, rms) => {
 			if (midi == null) return;
@@ -6028,7 +6549,6 @@ function createTunerView({ audio }) {
 			const goal = pickGoal(m, notesNow().map(nameToMidi), target);
 			const cents = centsFrom(m, goal);
 			const hzv = S.a4 * Math.pow(2, (m - 69) / 12);
-			if (sNote == null) sDisp = cents;
 			sNote = goal;
 			sCents = cents;
 			hz.textContent = `${hzv.toFixed(1)} Hz · ${cents > 0 ? "+" : ""}${Math.round(cents)} Cent`;
@@ -6103,8 +6623,7 @@ function createTunerView({ audio }) {
 			drawTv();
 		};
 		drawTv();
-		addEventListener("resize", drawSingle);
-		sAnim = requestAnimationFrame(animSingle);
+		sAnim = requestAnimationFrame(frame);
 		$("#go").onclick = async () => {
 			if (tuner) {
 				tuner.stop();
@@ -8711,4 +9230,4 @@ function startApp(options) {
 		fn: () => location.reload()
 	}));
 }
-export { $, $$, $opt, ACCENTS, ACCENT_NAMES, AUDIO_EXT, BEAT_THIS_BASE, BEAT_THIS_MODELS, BPM_MAX, BPM_MIN, ChromaticTuner, DEFAULTS, I, IMG_EXT, INST, MAX_BEATS, MIN_LOOP, Metronome, PD_SONGS, PolyphonicTuner, S, SIGNATURES, SOUNDS, TABS, TEMPO_MARKS, TEXT_EXT, TUNINGS, accentKey, accentsOf, analyseBeats, analyzePitch, analyzeSpectrum, applyTheme, autoLoopRange, beatUnit, bpmLabel, canLoop, centsFrom, chordLineHtml, chordMidis, chordSvg, clamp, clampBpm, computeLoopOut, createAudioContextProvider, createBeatDetection, createBeatDetector, createBeatThisEngine, createBrowserAi, createBrowserAudio, createChordsView, createCompactView, createController, createDeckView, createEditView, createGridActions, createHoldRepeat, createId, createIdbBinaryStore, createImporter, createLibrary, createLoopControls, createMetronomeView, createModelManager, createMoreView, createPitchAnalyzer, createPlaybackEngine, createPlayerSystem, createSampler, createSettings, createSongView, createSongsView, createState, createTrackData, createTrackRemoval, createTunerView, currentTrack, decodeTrack, defaultAccents, download, dragMarker, engineConfig, enginePosition, esc, fft, filterSongs, fmtTime, freqToMidi, ft, groupKey, groupsOf, guessInstrument, hue, isBeatThisModel, isChord, isChordLine, isDownbeat, isIOS, isInTune, isTabLine, keepAwake, leave, lookupChord, loopInfo, main, makeGrid, markEdited, markRecent, mb, meterInfo, metronomeHtml, midiName, midiToFreq, mpm, nameToMidi, nav, noteName, onLeave, own, paintOverview, paintZoom, pal, parseChord, parseRoot, parseSong, pick, pickGoal, pickMarker, placeLens, polyRow, prefersFlat, pulseHtml, pulseLabel, pulsesHtml, pushHistory, readRecent, recentSongs, reduce, registerTap, reloadSettings, renderPdf, renderTabs, resetOverview, resizedLoopEnd, route, save, setLoopIn, setRoute, setTab, setTop, settings, sheet, signatureSheetHtml, smoothMidi, smoothStrings, songChords, songKeyRoot, songLinesHtml, songMetaLine, sortSongs, startApp, stepperHtml, storage, suffixLabel, summarizePcm, tabsHtml, tapTempo, tempoLines, tempoMarking, titleFromName, toast, trainingRate, transposeChord, tuningMidis, unzip, useSettings };
+export { $, $$, $opt, ACCENTS, ACCENT_NAMES, AUDIO_EXT, BEAT_THIS_BASE, BEAT_THIS_MODELS, BPM_MAX, BPM_MIN, ChromaticTuner, DEFAULTS, I, IMG_EXT, INST, MAX_BEATS, MIN_LOOP, Metronome, PD_SONGS, PolyphonicTuner, S, SIGNATURES, SOUNDS, TABS, TEMPO_MARKS, TEXT_EXT, TUNINGS, accentKey, accentsOf, analyseBeats, analyzePitch, analyzeSpectrum, applyTheme, autoLoopRange, beatUnit, bpmLabel, canLoop, centsFrom, chordLineHtml, chordMidis, chordSvg, clamp, clampBpm, computeLoopOut, createAudioContextProvider, createBeatDetection, createBeatDetector, createBeatThisEngine, createBrowserAi, createBrowserAudio, createChordsView, createCompactView, createController, createDeckView, createEditView, createGridActions, createHoldRepeat, createId, createIdbBinaryStore, createImporter, createLibrary, createLoopControls, createMetronomeView, createModelManager, createMoreView, createPitchAnalyzer, createPlaybackEngine, createPlayerSystem, createSampler, createSettings, createSongView, createSongsView, createState, createTrackData, createTrackRemoval, createTunerView, currentTrack, decodeTrack, defaultAccents, download, dragMarker, engineConfig, enginePosition, esc, fft, filterSongs, fmtTime, freqToMidi, ft, groupKey, groupsOf, guessInstrument, hue, isBeatThisModel, isChord, isChordLine, isDownbeat, isIOS, isInTune, isTabLine, keepAwake, leave, lookupChord, loopInfo, main, makeGrid, markEdited, markRecent, mb, meterInfo, metronomeHtml, midiName, midiToFreq, mpm, nameToMidi, nav, noteName, onLeave, own, paintOverview, paintZoom, pal, parseChord, parseRoot, parseSong, pick, pickGoal, pickMarker, placeLens, prefersFlat, pulseHtml, pulseLabel, pulsesHtml, pushHistory, readRecent, recentSongs, reduce, registerTap, reloadSettings, renderPdf, renderTabs, resetOverview, resizedLoopEnd, route, save, setLoopIn, setRoute, setTab, setTop, settings, sheet, signatureSheetHtml, smoothMidi, smoothStrings, songChords, songKeyRoot, songLinesHtml, songMetaLine, sortSongs, startApp, stepperHtml, storage, suffixLabel, summarizePcm, tabsHtml, tapTempo, tempoLines, tempoMarking, titleFromName, toast, trainingRate, transposeChord, tuningMidis, unzip, useSettings };
