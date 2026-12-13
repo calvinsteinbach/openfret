@@ -671,6 +671,15 @@ export function createTunerView({ audio }: TunerViewDeps) {
       setTuning(f());
     };
 
+    // Scroll-Sperre: das Pedal füllt den Bildschirm, die Seite soll weder scrollen noch am Rand federn (iOS)
+    const root = document.documentElement;
+    root.classList.add("of-noscroll");
+    const noMove = (e: TouchEvent): void => {
+      if (e.cancelable && e.touches.length < 2) e.preventDefault();
+    };
+    document.addEventListener("touchmove", noMove, { passive: false });
+    window.scrollTo(0, 0);
+
     sizePedal();
     window.addEventListener("resize", sizePedal);
     window.visualViewport?.addEventListener("resize", sizePedal);
@@ -693,6 +702,8 @@ export function createTunerView({ audio }: TunerViewDeps) {
       tuner?.stop();
       tuner = null;
       cancelAnimationFrame(sAnim);
+      root.classList.remove("of-noscroll");
+      document.removeEventListener("touchmove", noMove);
       window.removeEventListener("resize", sizePedal);
       window.visualViewport?.removeEventListener("resize", sizePedal);
       void keepAwake(false);

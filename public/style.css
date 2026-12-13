@@ -377,3 +377,5 @@ html{scrollbar-width:none}
 
 /* Das Stimmgerät zeichnet sein Gehäuse selbst */
 .pt,.pt.single{background:none;box-shadow:none;padding:0;border-radius:0;max-width:430px}
+/* Stimmen-Tab: Seite nicht scrollbar (Pedal füllt den Bildschirm) */
+html.of-noscroll,html.of-noscroll body{overflow:hidden;overscroll-behavior:none;height:100%;touch-action:none}
