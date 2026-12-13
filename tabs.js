@@ -1,5 +1,5 @@
 // Tab-Leiste mit Linse (wie OpenBite: federt zum aktiven Tab, lässt sich mit dem Finger ziehen)
-import { $, I, nav } from './ui.js?v=76';
+import { $, I, nav } from './ui.js?v=77';
 
 export function renderTabs() {
   const t = [['songs', 'Songs', I.songs], ['chords', 'Akkorde', I.chords], ['tuner', 'Stimmen', I.tuner], ['metronome', 'Metronom', I.metro], ['more', 'Mehr', I.more]];

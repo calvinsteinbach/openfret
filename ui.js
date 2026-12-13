@@ -1,5 +1,5 @@
 // Gemeinsame Bausteine: Kurzschreibweisen, Symbole, Hinweise, Einstellungen, Dateiauswahl, Dialogblatt
-import { settings } from './store.js?v=76';
+import { settings } from './store.js?v=77';
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];

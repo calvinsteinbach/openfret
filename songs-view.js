@@ -1,9 +1,9 @@
 // Songs: Liste, Suche, Sortierung, Import-Dialog
-import { files as fileDb, persist, songs as songDb } from './store.js?v=76';
-import { AUDIO_EXT, IMG_EXT, importFiles, TEXT_EXT } from './import.js?v=76';
-import { library, saveSong } from './library.js?v=76';
-import { hidePlayer, playerSongId } from './player.js?v=76';
-import { $, $$, esc, hue, I, isIOS, main, nav, pick, route, S, save, setTop, sheet, toast } from './ui.js?v=76';
+import { files as fileDb, persist, songs as songDb } from './store.js?v=77';
+import { AUDIO_EXT, IMG_EXT, importFiles, TEXT_EXT } from './import.js?v=77';
+import { library, saveSong } from './library.js?v=77';
+import { hidePlayer, playerSongId } from './player.js?v=77';
+import { $, $$, esc, hue, I, isIOS, main, nav, pick, route, S, save, setTop, sheet, toast } from './ui.js?v=77';
 
 // ---------- Songs: Liste ----------
 let listState = { q: '', filter: 'all', sort: 'az' };
