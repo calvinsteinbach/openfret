@@ -1,26 +1,10 @@
 // Stimmgerät: polyphonic, chromatic, Nadel und Strobe
 import { ac, audioMode, PolyphonicTuner, refTone, ChromaticTuner, warm } from './audio.js';
 import * as M from './bundle/core.js';
+const { TUNINGS, nameToMidi } = M;
 import { $, $$, esc, keepAwake, main, onLeave, S, save, setTop } from './ui.js';
 
 // ---------- Stimmgerät ----------
-const TUNINGS = {
-  'guitar-standard': ['Gitarre Standard', ['E2', 'A2', 'D3', 'G3', 'B3', 'E4']],
-  'guitar-dropd': ['Gitarre Drop D', ['D2', 'A2', 'D3', 'G3', 'B3', 'E4']],
-  'guitar-half': ['Gitarre Halbton tiefer', ['D#2', 'G#2', 'C#3', 'F#3', 'A#3', 'D#4']],
-  'guitar-whole': ['Gitarre Ganzton tiefer', ['D2', 'G2', 'C3', 'F3', 'A3', 'D4']],
-  'guitar-dadgad': ['Gitarre DADGAD', ['D2', 'A2', 'D3', 'G3', 'A3', 'D4']],
-  'guitar-openg': ['Gitarre Open G', ['D2', 'G2', 'D3', 'G3', 'B3', 'D4']],
-  'guitar-opend': ['Gitarre Open D', ['D2', 'A2', 'D3', 'F#3', 'A3', 'D4']],
-  'guitar-dropc': ['Gitarre Drop C', ['C2', 'G2', 'C3', 'F3', 'A3', 'D4']],
-  'ukulele-standard': ['Ukulele Standard (GCEA)', ['G4', 'C4', 'E4', 'A4']],
-  'ukulele-lowg': ['Ukulele Low G', ['G3', 'C4', 'E4', 'A4']],
-  'ukulele-d': ['Ukulele D-Stimmung (ADF#H)', ['A4', 'D4', 'F#4', 'B4']],
-  'ukulele-baritone': ['Bariton-Ukulele (DGHE)', ['D3', 'G3', 'B3', 'E4']],
-  'bass-standard': ['Bass Standard', ['E1', 'A1', 'D2', 'G2']],
-  'chromatic': ['Chromatisch (alle Töne)', []],
-};
-const nameToMidi = n => { const m = /^([A-G])(#|b)?(-?\d)$/.exec(n); return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };
 
 export async function viewTuner() {
   warm(); // Gitarrenaufnahmen für den Referenzton im Hintergrund laden

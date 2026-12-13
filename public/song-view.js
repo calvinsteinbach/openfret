@@ -1,6 +1,6 @@
 // Song: Ansicht mit Akkorden, Tabs, PDF und Bild, Menü
 import { strum, warm } from './audio.js';
-import { chordMidis, chordSvg } from './diagram.js';
+import { chordMidis, chordSvg } from './bundle/core.js';
 import * as M from './bundle/core.js';
 import { files as fileDb, persist, songs as songDb, uid } from './store.js';
 import { AUDIO_EXT } from './import.js';
