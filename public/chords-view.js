@@ -1,7 +1,7 @@
 // Akkorde: Griffbilder nachschlagen
 import { strum, warm } from './audio.js';
 import { chordMidis, chordSvg } from './diagram.js';
-import * as M from './music.js';
+import * as M from './bundle/core.js';
 import { chordDb, chordDbReady } from './library.js';
 import { $, $$, esc, main, S, setTop } from './ui.js';
 

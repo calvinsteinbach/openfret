@@ -7,7 +7,7 @@ public/: rund 3.700 Zeilen JavaScript ohne Typen. Größte Dateien: songs.js (St
 
 ## Reihenfolge (nach Risiko und Nutzen)
 1. **Bundle-Brücke und erste Funktion** (fertig): isDownbeat ersetzt die Taktrechnung in grid.js.
-2. **Reine Logik nach src/music**: music.js (ChordPro, Transponieren, Akkordnamen), Tuning-Tabellen aus tuner-view.js, tabs.js, loop-math.js. Kein DOM, gut testbar, geringes Risiko. Je Datei: Referenztests zuerst, dann Wechsel.
+2. **Reine Logik nach src/music**: music.js (erledigt), Tuning-Tabellen aus tuner-view.js, tabs.js, loop-math.js. Kein DOM, gut testbar, geringes Risiko. Je Datei: Referenztests zuerst, dann Wechsel.
 3. **Speicher nach src/storage**: store.js mit Repositories und Migrationen. Vor dem Wechsel Tests mit Daten aus dem alten Format und simuliertem Abbruch (AGENTS.md). Höchstes Datenrisiko, deshalb erst nach 2.
 4. **Audio-Kern**: Transport und Mixer aus player/engine.js und audio.js nach src/audio, Metronom-Zeitplanung nach src/audio mit tests/audio.
 5. **KI-Schicht**: nn.js und beatnn-worker.js nach src/ai (ModelManager mit Quelle, Version, Lizenz, Prüfsumme; Worker mit Abbruch und Fortschritt).
@@ -15,6 +15,7 @@ public/: rund 3.700 Zeilen JavaScript ohne Typen. Größte Dateien: songs.js (St
 
 ## Erledigt
 - Gerüst auf aktuellen main-Stand übertragen, check-Skript um alte Tests erweitert.
+- Schritt 2: music.js nach src/music (pitch, chords, transpose, chordpro) in strengem TypeScript. Referenz: tests/golden/music.json, erzeugt aus dem alten Code (1.505 Transponierfälle, 32 Songs, Akkordsuche). Alle sieben Oberflächendateien importieren aus bundle/core.js, public/music.js ist entfernt. Neuer Rauchtest tests/e2e/smoke.mjs (`npm run test:smoke`) öffnet alle Bereiche und meldet JavaScript-Fehler.
 - Schritt 1: Bundle-Pipeline (Vite → build/bundle/core.js → dist/pwa/bundle, im SW-Cache, im Workflow). grid.js nutzt isDownbeat. Zusatztests für gridLines mit Auftakt.
 
 ## Technische Schulden

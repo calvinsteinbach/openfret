@@ -1,3 +1,4 @@
 tests/e2e
 tests/README.md
 tests/unit/*.mjs
+tests/golden

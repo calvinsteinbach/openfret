@@ -1,6 +1,6 @@
 // Stimmgerät: polyphonic, chromatic, Nadel und Strobe
 import { ac, audioMode, PolyphonicTuner, refTone, ChromaticTuner, warm } from './audio.js';
-import * as M from './music.js';
+import * as M from './bundle/core.js';
 import { $, $$, esc, keepAwake, main, onLeave, S, save, setTop } from './ui.js';
 
 // ---------- Stimmgerät ----------

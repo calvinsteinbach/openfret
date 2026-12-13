@@ -1,5 +1,5 @@
 // Song bearbeiten
-import * as M from './music.js';
+import * as M from './bundle/core.js';
 import { persist, uid } from './store.js';
 import { getSong, saveSong } from './library.js';
 import { $, esc, main, nav, S, setTop } from './ui.js';

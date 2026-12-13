@@ -1,5 +1,5 @@
 // Import: Text, ChordPro, PDF, Bilder, Audio und ZIP (auch ganze Ordner)
-import * as M from './music.js';
+import * as M from './bundle/core.js';
 import { files as fileDb, persist, songs as songDb, uid } from './store.js';
 import { own } from './ui.js';
 

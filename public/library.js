@@ -1,5 +1,5 @@
 // Bibliothek: Startsongs und eigene Songs, Akkorddatenbank
-import * as M from './music.js';
+import * as M from './bundle/core.js';
 import { PD_SONGS } from './songs.js';
 import { songs as songDb } from './store.js';
 

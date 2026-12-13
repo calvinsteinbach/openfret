@@ -1,6 +1,6 @@
 // Klang: Akkorde anspielen (gezupfte Saite, Karplus-Strong), Referenztöne, Metronom, Stimmgerät.
 'use strict';
-import { midiToFreq, freqToMidi } from './music.js';
+import { midiToFreq, freqToMidi } from './bundle/core.js';
 import { analyzePitch } from './pitch.js';
 
 let ctx = null;
