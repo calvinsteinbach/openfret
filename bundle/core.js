@@ -5928,7 +5928,46 @@ function pickGoal(midi, notes, target) {
 }
 /** Abweichung in Cent, auf ±50 begrenzt. */
 var centsFrom = (midi, goal) => Math.max(-50, Math.min(50, (midi - goal) * 100));
+var device_layout_default = {
+	chromatic: {
+		"image": [1290, 1320],
+		"device": [
+			.02,
+			.012,
+			.98,
+			.968
+		],
+		"window": [
+			.075,
+			.155,
+			.925,
+			.91
+		],
+		"title": "CHROMATIC TUNER"
+	},
+	polyphonic: {
+		"image": [1290, 980],
+		"device": [
+			.02,
+			.015,
+			.98,
+			.962
+		],
+		"window": [
+			.035,
+			.19,
+			.965,
+			.89
+		],
+		"title": "POLYPHONIC TUNER"
+	}
+};
 // src/features/tuner/device.ts
+/**
+* Das Gehäuse des Stimmgeräts, wie ein echtes Gerät gezeichnet: gebürstetes Graphitmetall mit Fase, Schrauben,
+* Siebdruck-Beschriftung und ein eingelassenes Anzeigefenster mit Glasreflex. Gehäuse und Glas ändern sich nicht
+* und werden einmal pro Größe vorgerendert. Die Szenen zeichnen nur in das Fenster.
+*/
 var rr = (g, x, y, w, h, r) => {
 	g.beginPath();
 	g.roundRect(x, y, w, h, r);
@@ -6087,7 +6126,55 @@ function renderGlass(w, h, d, L) {
 	g.restore();
 	return c;
 }
-function createDevice(title, sub, layout) {
+/** Seitenverhältnis (Höhe / Breite) des Gerätebilds */
+var deviceAspect = (kind) => device_layout_default[kind].image[1] / device_layout_default[kind].image[0];
+/** Fenster des Geräts als Bruchteile von Breite und Höhe: [links, oben, rechts, unten] */
+var deviceWindow = (kind) => device_layout_default[kind].window;
+function loadImage(src) {
+	const img = new Image();
+	img.decoding = "async";
+	img.src = src;
+	return {
+		img,
+		ok: () => img.complete && img.naturalWidth > 0
+	};
+}
+/**
+* Das Gerät aus einem gerenderten Bild (tools/render_tuner.py, Blender): Gehäuse darunter, Szene im Fenster, der
+* Glasreflex additiv darüber. Solange die Bilder nicht geladen sind (oder fehlen), zeichnet das gezeichnete Gerät.
+*/
+function createDevice(kind, base = "./tuner/") {
+	const body = loadImage(`${base}body-${kind}.webp`);
+	const glass = loadImage(`${base}glass-${kind}.webp`);
+	const [fx0, fy0, fx1, fy1] = device_layout_default[kind].window;
+	const fallback = createFallbackDevice("OPENFRET", device_layout_default[kind].title, (w, h) => ({
+		marginX: fx0 * w,
+		top: fy0 * h - 2,
+		bottom: (1 - fy1) * h - 2
+	}));
+	return { draw(g, w, h, scene) {
+		if (!body.ok() || !glass.ok()) return fallback.draw(g, w, h, scene);
+		g.clearRect(0, 0, w, h);
+		g.drawImage(body.img, 0, 0, w, h);
+		const wx = fx0 * w;
+		const wy = fy0 * h;
+		const ww = (fx1 - fx0) * w;
+		const wh = (fy1 - fy0) * h;
+		g.save();
+		g.beginPath();
+		g.roundRect(wx, wy, ww, wh, Math.min(ww, wh) * .03);
+		g.clip();
+		g.translate(wx, wy);
+		scene(g, ww, wh);
+		g.restore();
+		g.save();
+		g.globalCompositeOperation = "lighter";
+		g.globalAlpha = .32;
+		g.drawImage(glass.img, 0, 0, w, h);
+		g.restore();
+	} };
+}
+function createFallbackDevice(title, sub, layout) {
 	let cache = null;
 	return { draw(g, w, h, scene) {
 		const d = g.getTransform().a || 1;
@@ -6524,16 +6611,8 @@ function createTunerView({ audio }) {
 		let lastSt = [];
 		const polyOk = [];
 		const polyScene = createPolyScene();
-		const polyDevice = createDevice("OPENFRET", "POLYPHONIC TUNER", () => ({
-			marginX: 8,
-			top: 44,
-			bottom: 10
-		}));
-		const singleDevice = createDevice("OPENFRET", "CHROMATIC TUNER", (w) => ({
-			marginX: w * .05,
-			top: w * .13,
-			bottom: w * .04
-		}));
+		const polyDevice = createDevice("polyphonic");
+		const singleDevice = createDevice("chromatic");
 		const fitCanvas = (cv, heightFor) => {
 			const w = cv.clientWidth || 320;
 			const h = heightFor(w);
@@ -6555,13 +6634,14 @@ function createTunerView({ audio }) {
 		const drawMatrix = (dt) => {
 			const cv = $opt("#pcv");
 			if (!cv) return;
-			const f = fitCanvas(cv, (w) => Math.round(Math.min(330, Math.max(250, w * .76))));
+			const f = fitCanvas(cv, (w) => Math.round(w * deviceAspect("polyphonic")));
 			if (!f) return;
+			const pw = deviceWindow("polyphonic");
 			const py = $opt("#py");
 			if (py) {
 				py.style.maxWidth = "420px";
 				py.style.margin = "0 auto";
-				py.style.width = f.w + "px";
+				py.style.width = f.w * (pw[2] - pw[0]) + "px";
 				py.style.padding = "0";
 				py.style.gap = "0";
 			}
@@ -6611,7 +6691,7 @@ function createTunerView({ audio }) {
 		const drawSingle = (dt) => {
 			const cv = $opt("#pcs");
 			if (!cv) return;
-			const f = fitCanvas(cv, singleScene.heightFor);
+			const f = fitCanvas(cv, (w) => Math.round(w * deviceAspect("chromatic")));
 			if (!f) return;
 			const present = sNote != null && performance.now() - sSeen < 450;
 			sOk = sHold.update(sCents, present, performance.now());
