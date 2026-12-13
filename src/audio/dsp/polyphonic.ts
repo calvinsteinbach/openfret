@@ -163,6 +163,9 @@ export function analyzeSpectrum(
  * Glättet die Messungen über die Zeit: ruhig bei kleinen Schwankungen, schnell bei großen Sprüngen. Eine Saite gilt
  * noch 1,5 Sekunden nach der letzten Messung als aktiv.
  */
+/** So viele Messungen gehen in den Median ein (bei einer Messung alle 40 ms etwa 0,4 s). */
+const RECENT = 9;
+
 export function smoothStrings(
   previous: readonly StringState[],
   readings: readonly StringReading[],
@@ -179,14 +182,14 @@ export function smoothStrings(
     let { cents, seen, live } = s;
     let recent = s.recent ?? [];
     if (r.active && r.cents !== null) {
-      // nach einer Pause oder bei einem großen Sprung neu beginnen, sonst Median der letzten fünf Werte
+      // nach einer Pause oder bei einem großen Sprung neu beginnen, sonst Median der letzten Werte
       if (!live || Math.abs(r.cents - cents) > 40) recent = [];
-      recent = [...recent, r.cents].slice(-5);
+      recent = [...recent, r.cents].slice(-RECENT);
       const sorted = [...recent].sort((a, b) => a - b);
       const target = sorted[sorted.length >> 1] ?? r.cents;
       if (!live || recent.length === 1) cents = r.cents;
       else {
-        const alpha = Math.min(0.6, 0.12 + Math.abs(target - cents) / 50);
+        const alpha = Math.min(0.5, 0.09 + Math.abs(target - cents) / 60);
         cents += (target - cents) * alpha;
       }
       seen = now;

@@ -157,21 +157,27 @@ export class PolyphonicTuner extends MicSession {
   }
 
   async start(): Promise<void> {
-    const session = await this.open(32768, 0.35);
+    const session = await this.open(32768, 0.55);
     if (!session) return;
     const { c, analyser } = session;
     analyser.minDecibels = -120;
     analyser.maxDecibels = -10;
     const db = new Float32Array(analyser.frequencyBinCount);
+    let lastAnalysis = -Infinity;
     const loop = (): void => {
-      analyser.getFloatFrequencyData(db);
-      const readings = analyzeSpectrum(
-        db,
-        c.sampleRate,
-        analyser.fftSize,
-        this.getFreqs(),
-      );
-      this.state = smoothStrings(this.state, readings, this.deps.now());
+      // Das Spektrum ändert sich zwischen zwei Bildern kaum. Rund alle 40 ms messen, dazwischen nur anzeigen.
+      const now = this.deps.now();
+      if (now - lastAnalysis >= 40) {
+        lastAnalysis = now;
+        analyser.getFloatFrequencyData(db);
+        const readings = analyzeSpectrum(
+          db,
+          c.sampleRate,
+          analyser.fftSize,
+          this.getFreqs(),
+        );
+        this.state = smoothStrings(this.state, readings, now);
+      }
       this.onFrame(this.state);
       this.raf = this.deps.requestFrame(loop);
     };

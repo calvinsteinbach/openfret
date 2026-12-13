@@ -76,3 +76,22 @@ describe("Haltezeit für gestimmt", () => {
     expect(h.update(1, true, 460)).toBe(true);
   });
 });
+
+describe("Polyphon: ruhige Messreihe", () => {
+  it("Zittern der Messwerte wird deutlich kleiner, der Mittelwert bleibt", async () => {
+    const { smoothStrings } = await import("../../src/audio/dsp/polyphonic");
+    let state: ReturnType<typeof smoothStrings> = [];
+    const raw: number[] = [];
+    const out: number[] = [];
+    for (let i = 0; i < 200; i++) {
+      const c = -12 + gauss() * 5;
+      raw.push(c);
+      state = smoothStrings(state, [{ active: true, cents: c }], i * 40);
+      if (i > 20) out.push(state[0]?.cents ?? 0);
+    }
+    expect(std(out)).toBeLessThan(std(raw.slice(21)) * 0.4);
+    expect(
+      Math.abs(out.reduce((a, b) => a + b, 0) / out.length + 12),
+    ).toBeLessThan(2);
+  });
+});
