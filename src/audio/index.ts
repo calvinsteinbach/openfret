@@ -19,3 +19,9 @@ export { createSampler } from "./Sampler";
 export type { Sampler, StrumOptions } from "./Sampler";
 export { ChromaticTuner, PolyphonicTuner } from "./Tuner";
 export type { TunerDeps } from "./Tuner";
+export { createPlaybackEngine } from "./PlaybackEngine";
+export type {
+  PlaybackEngine,
+  PlaybackHooks,
+  PlaybackState,
+} from "./PlaybackEngine";

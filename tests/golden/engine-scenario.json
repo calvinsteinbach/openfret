@@ -1,0 +1,649 @@
+[
+ {
+  "label": "geladen",
+  "cur": 0,
+  "playing": false,
+  "dur": 30,
+  "A": null,
+  "B": null,
+  "loopOn": false,
+  "rounds": 0,
+  "rate": 1,
+  "hooks": [
+   [
+    "durationKnown"
+   ]
+  ],
+  "ops": [
+   [
+    "el.src"
+   ]
+  ],
+  "modes": []
+ },
+ {
+  "label": "Element spielt vor dem Puffer",
+  "cur": 0.5,
+  "playing": true,
+  "dur": 30,
+  "A": null,
+  "B": null,
+  "loopOn": false,
+  "rounds": 0,
+  "rate": 1,
+  "hooks": [
+   [
+    "playState"
+   ],
+   [
+    "audioStarted"
+   ]
+  ],
+  "ops": [
+   [
+    "el.currentTime",
+    0
+   ],
+   [
+    "el.play"
+   ]
+  ],
+  "modes": []
+ },
+ {
+  "label": "Puffer da: wechselt zur Engine",
+  "cur": 0.5,
+  "playing": true,
+  "dur": 30,
+  "A": null,
+  "B": null,
+  "loopOn": false,
+  "rounds": 0,
+  "rate": 1,
+  "hooks": [
+   [
+    "playState"
+   ],
+   [
+    "playState"
+   ]
+  ],
+  "ops": [
+   [
+    "el.pause"
+   ],
+   [
+    "src.start",
+    0.503,
+    0.5,
+    false,
+    0,
+    0
+   ]
+  ],
+  "modes": [
+   "playback"
+  ]
+ },
+ {
+  "label": "Engine spielt 2 s",
+  "cur": 2.497,
+  "playing": true,
+  "dur": 30,
+  "A": null,
+  "B": null,
+  "loopOn": false,
+  "rounds": 0,
+  "rate": 1,
+  "hooks": [],
+  "ops": [],
+  "modes": []
+ },
+ {
+  "label": "Sprung auf 10 s",
+  "cur": 10.997,
+  "playing": true,
+  "dur": 30,
+  "A": null,
+  "B": null,
+  "loopOn": false,
+  "rounds": 0,
+  "rate": 1,
+  "hooks": [
+   [
+    "playState"
+   ]
+  ],
+  "ops": [
+   [
+    "src.stop"
+   ],
+   [
+    "src.start",
+    2.503,
+    10,
+    false,
+    0,
+    0
+   ]
+  ],
+  "modes": [
+   "playback"
+  ]
+ },
+ {
+  "label": "Loop 5 bis 8 gesetzt, Position dahinter",
+  "cur": 5,
+  "playing": true,
+  "dur": 30,
+  "A": 5,
+  "B": 8,
+  "loopOn": true,
+  "rounds": 0,
+  "rate": 1,
+  "hooks": [
+   [
+    "playState"
+   ]
+  ],
+  "ops": [
+   [
+    "src.stop"
+   ],
+   [
+    "src.start",
+    3.503,
+    5,
+    true,
+    5,
+    8
+   ]
+  ],
+  "modes": [
+   "playback"
+  ]
+ },
+ {
+  "label": "7 s im Loop",
+  "cur": 5.997,
+  "playing": true,
+  "dur": 30,
+  "A": 5,
+  "B": 8,
+  "loopOn": true,
+  "rounds": 2,
+  "rate": 1,
+  "hooks": [
+   [
+    "sync"
+   ],
+   [
+    "sync"
+   ]
+  ],
+  "ops": [],
+  "modes": []
+ },
+ {
+  "label": "Sprung aus dem Loop heraus",
+  "cur": 20,
+  "playing": true,
+  "dur": 30,
+  "A": 5,
+  "B": 8,
+  "loopOn": false,
+  "rounds": 2,
+  "rate": 1,
+  "hooks": [
+   [
+    "loopExited"
+   ],
+   [
+    "playState"
+   ]
+  ],
+  "ops": [
+   [
+    "src.stop"
+   ],
+   [
+    "src.start",
+    10.503,
+    20,
+    false,
+    0,
+    0
+   ]
+  ],
+  "modes": [
+   "playback"
+  ]
+ },
+ {
+  "label": "Pause",
+  "cur": 20,
+  "playing": false,
+  "dur": 30,
+  "A": 5,
+  "B": 8,
+  "loopOn": false,
+  "rounds": 2,
+  "rate": 1,
+  "hooks": [
+   [
+    "playState"
+   ]
+  ],
+  "ops": [
+   [
+    "src.stop"
+   ]
+  ],
+  "modes": []
+ },
+ {
+  "label": "toggle spielt",
+  "cur": 20.497,
+  "playing": true,
+  "dur": 30,
+  "A": 5,
+  "B": 8,
+  "loopOn": false,
+  "rounds": 2,
+  "rate": 1,
+  "hooks": [
+   [
+    "playState"
+   ]
+  ],
+  "ops": [
+   [
+    "src.start",
+    10.503,
+    20,
+    false,
+    0,
+    0
+   ]
+  ],
+  "modes": [
+   "playback"
+  ]
+ },
+ {
+  "label": "Loop 12 bis 14 neu",
+  "cur": 12.497,
+  "playing": true,
+  "dur": 30,
+  "A": 12,
+  "B": 14,
+  "loopOn": true,
+  "rounds": 2,
+  "rate": 1,
+  "hooks": [
+   [
+    "playState"
+   ]
+  ],
+  "ops": [
+   [
+    "src.stop"
+   ],
+   [
+    "src.start",
+    11.003,
+    12,
+    true,
+    12,
+    14
+   ]
+  ],
+  "modes": [
+   "playback"
+  ]
+ },
+ {
+  "label": "OUT verschoben",
+  "cur": 12.797,
+  "playing": true,
+  "dur": 30,
+  "A": 12,
+  "B": 16,
+  "loopOn": true,
+  "rounds": 2,
+  "rate": 1,
+  "hooks": [],
+  "ops": [],
+  "modes": []
+ },
+ {
+  "label": "jump im Loop",
+  "cur": 13.297,
+  "playing": true,
+  "dur": 30,
+  "A": 12,
+  "B": 16,
+  "loopOn": true,
+  "rounds": 2,
+  "rate": 1,
+  "hooks": [
+   [
+    "playState"
+   ]
+  ],
+  "ops": [
+   [
+    "src.stop"
+   ],
+   [
+    "src.start",
+    11.803,
+    13,
+    true,
+    12,
+    16
+   ]
+  ],
+  "modes": [
+   "playback"
+  ]
+ },
+ {
+  "label": "Tempo 75 %: Audio-Element",
+  "cur": 13.297,
+  "playing": true,
+  "dur": 30,
+  "A": 12,
+  "B": 16,
+  "loopOn": true,
+  "rounds": 2,
+  "rate": 0.75,
+  "hooks": [
+   [
+    "playState"
+   ],
+   [
+    "audioStarted"
+   ],
+   [
+    "playState"
+   ],
+   [
+    "sync"
+   ],
+   [
+    "rateChanged"
+   ]
+  ],
+  "ops": [
+   [
+    "src.stop"
+   ],
+   [
+    "el.currentTime",
+    13.297
+   ],
+   [
+    "el.play"
+   ]
+  ],
+  "modes": []
+ },
+ {
+  "label": "Element läuft Runden",
+  "cur": 13.8,
+  "playing": true,
+  "dur": 30,
+  "A": 12,
+  "B": 16,
+  "loopOn": true,
+  "rounds": 3,
+  "rate": 0.75,
+  "hooks": [
+   [
+    "sync"
+   ]
+  ],
+  "ops": [
+   [
+    "el.currentTime",
+    12
+   ]
+  ],
+  "modes": []
+ },
+ {
+  "label": "mit Pause zwischen den Runden",
+  "cur": 12.8,
+  "playing": true,
+  "dur": 30,
+  "A": 12,
+  "B": 16,
+  "loopOn": true,
+  "rounds": 4,
+  "rate": 0.8,
+  "hooks": [
+   [
+    "sync"
+   ],
+   [
+    "rateChanged"
+   ],
+   [
+    "playState"
+   ],
+   [
+    "sync"
+   ],
+   [
+    "playState"
+   ],
+   [
+    "audioStarted"
+   ]
+  ],
+  "ops": [
+   [
+    "el.pause"
+   ],
+   [
+    "el.currentTime",
+    12
+   ],
+   [
+    "el.play"
+   ]
+  ],
+  "modes": []
+ },
+ {
+  "label": "Tempo 100 % zurück",
+  "cur": 13.297,
+  "playing": true,
+  "dur": 30,
+  "A": 12,
+  "B": 16,
+  "loopOn": true,
+  "rounds": 4,
+  "rate": 1,
+  "hooks": [
+   [
+    "playState"
+   ],
+   [
+    "playState"
+   ],
+   [
+    "sync"
+   ],
+   [
+    "rateChanged"
+   ]
+  ],
+  "ops": [
+   [
+    "el.pause"
+   ],
+   [
+    "src.start",
+    23.103,
+    12.8,
+    true,
+    12,
+    16
+   ]
+  ],
+  "modes": [
+   "playback"
+  ]
+ },
+ {
+  "label": "Hintergrund",
+  "cur": 13.297,
+  "playing": true,
+  "dur": 30,
+  "A": 12,
+  "B": 16,
+  "loopOn": true,
+  "rounds": 4,
+  "rate": 1,
+  "hooks": [
+   [
+    "playState"
+   ],
+   [
+    "audioStarted"
+   ],
+   [
+    "playState"
+   ]
+  ],
+  "ops": [
+   [
+    "src.stop"
+   ],
+   [
+    "el.currentTime",
+    13.297
+   ],
+   [
+    "el.play"
+   ]
+  ],
+  "modes": []
+ },
+ {
+  "label": "Ende erreicht",
+  "cur": 30,
+  "playing": true,
+  "dur": 30,
+  "A": 12,
+  "B": 16,
+  "loopOn": false,
+  "rounds": 4,
+  "rate": 1,
+  "hooks": [
+   [
+    "playState"
+   ],
+   [
+    "playState"
+   ],
+   [
+    "loopExited"
+   ],
+   [
+    "playState"
+   ]
+  ],
+  "ops": [
+   [
+    "el.pause"
+   ],
+   [
+    "el.currentTime",
+    29.5
+   ],
+   [
+    "src.start",
+    23.603,
+    29.5,
+    false,
+    0,
+    0
+   ]
+  ],
+  "modes": [
+   "playback"
+  ]
+ },
+ {
+  "label": "Tempo begrenzt",
+  "cur": 30,
+  "playing": true,
+  "dur": 30,
+  "A": 12,
+  "B": 16,
+  "loopOn": false,
+  "rounds": 4,
+  "rate": 2,
+  "hooks": [
+   [
+    "playState"
+   ],
+   [
+    "audioStarted"
+   ],
+   [
+    "playState"
+   ],
+   [
+    "sync"
+   ],
+   [
+    "rateChanged"
+   ],
+   [
+    "sync"
+   ],
+   [
+    "rateChanged"
+   ]
+  ],
+  "ops": [
+   [
+    "src.stop"
+   ],
+   [
+    "el.currentTime",
+    30
+   ],
+   [
+    "el.play"
+   ]
+  ],
+  "modes": []
+ },
+ {
+  "label": "abgebaut",
+  "cur": 30,
+  "playing": false,
+  "dur": 30,
+  "A": 12,
+  "B": 16,
+  "loopOn": false,
+  "rounds": 4,
+  "rate": 2,
+  "hooks": [
+   [
+    "playState"
+   ]
+  ],
+  "ops": [
+   [
+    "el.pause"
+   ]
+  ],
+  "modes": []
+ }
+]

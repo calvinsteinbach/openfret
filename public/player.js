@@ -3,11 +3,11 @@
 // Aufbau (Ordner player/):
 //   src/ (über bundle/core.js): loop-math, grid, format, state, loops, grid-actions als TypeScript mit Unit-Tests
 //   track-data.js             liest und speichert die Deck-Daten
-//   engine.js                 Wiedergabe (Web Audio und Audio-Element), kennt kein DOM
+//   src/audio/PlaybackEngine  Wiedergabe (Web Audio und Audio-Element), kennt kein DOM
 //   beat-detection.js         Takt-Erkennung
 //   html.js                   HTML als reine Funktionen, compact-view.js und deck-view.js verbinden es mit dem DOM
 // Diese Datei steckt die Teile zusammen und hält den Lebenszyklus: aufbauen, ans System anbinden, abbauen.
-import { createGridActions, createLoopControls, createState, currentTrack, isDownbeat, makeGrid } from './bundle/core.js';
+import { createGridActions, createLoopControls, createPlaybackEngine, createState, currentTrack, isDownbeat, makeGrid } from './bundle/core.js';
 import { ac, audioMode } from './audio.js';
 import { decodeTrack } from './decode.js';
 import { resetOverview } from './waveform.js';
@@ -16,7 +16,6 @@ import { $, $$, keepAwake, save, toast } from './ui.js';
 import { createBeatDetection } from './player/beat-detection.js';
 import { createCompactView } from './player/compact-view.js';
 import { createDeckView } from './player/deck-view.js';
-import { createEngine } from './player/engine.js';
 import { createTrackData } from './player/track-data.js';
 
 const noop = () => {};
@@ -57,7 +56,7 @@ function buildPlayer(song, tracks, el) {
   const state = createState(song, tracks);
   const data = createTrackData(state);
   const hooks = { notify: toast, playState: noop, sync: noop, rateChanged: noop, loopExited: noop, durationKnown: noop, audioStarted: () => keepAwake(true) };
-  const engine = createEngine({ audio: new Audio(), state, webAudio: { ac, audioMode }, hooks });
+  const engine = createPlaybackEngine({ audio: new Audio(), state, webAudio: { ac, audioMode }, hooks });
   const quantOn = () => settings.get().quant !== false;
   const grid = makeGrid({ md: data.meta, cur: engine.cur, quantOn, isDownbeat });
 
