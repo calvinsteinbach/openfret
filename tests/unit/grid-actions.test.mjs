@@ -121,3 +121,37 @@ test('Verschieben bleibt innerhalb eines Takts (2 s bei 120 BPM)', () => {
   t.a.shift(-200); // 0,1 - 0,2 = -0,1 -> 1,9
   assert.equal(t.meta.off.toFixed(3), '1.900');
 });
+
+test('Takt ändern: dynamisches Grid setzt die Taktanfänge neu, 4 entfernt die Angabe', () => {
+  const beats = Array.from({ length: 13 }, (_, i) => i * 0.5);
+  const t = setup({ bpm: 120, beats });
+  t.meta.downs = [0, 2, 4, 6];
+  t.meta.auto = 'neuronal';
+  t.a.setBeatsPerBar(3);
+  assert.equal(t.meta.bpb, 3);
+  assert.deepEqual(t.meta.downs, [0, 1.5, 3, 4.5, 6]);
+  assert.equal(t.meta.auto, 'neuronal, bearbeitet');
+  assert.equal(t.saved, 1);
+  t.a.setBeatsPerBar(4);
+  assert.equal('bpb' in t.meta, false);
+  assert.deepEqual(t.meta.downs, [0, 2, 4, 6]);
+});
+
+test('Takt ändern: ohne Grid nichts, ungültige Werte werden ignoriert', () => {
+  const t = setup({});
+  t.a.setBeatsPerBar(3);
+  assert.equal(t.meta.bpb, undefined);
+  const u = setup({ bpm: 100 });
+  u.a.setBeatsPerBar(1); u.a.setBeatsPerBar(20);
+  assert.equal(u.meta.bpb, undefined);
+  assert.equal(u.saved, 0);
+});
+
+test('Eins hier meldet und rastet im gewählten Takt', () => {
+  const beats = Array.from({ length: 13 }, (_, i) => i * 0.5);
+  const t = setup({ bpm: 120, beats, cur: 1 });
+  t.meta.bpb = 3;
+  t.a.oneHere();
+  assert.deepEqual(t.meta.downs, [1, 2.5, 4, 5.5]);
+  assert.match(t.notes.at(-1), /3\/4/);
+});

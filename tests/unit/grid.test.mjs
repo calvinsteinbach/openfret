@@ -104,3 +104,26 @@ test('gridLines mit Versatz 0: Takt bei 0, 2, 4 s', () => {
   const { g } = fixed(120, 0);
   assert.deepEqual(g.gridLines(0, 4).filter(l => l.bar).map(l => l.t), [0, 2, 4]);
 });
+
+test('Takt mit drei Schlägen: Taktanfänge im Dreierabstand, 4 bleibt der Standard', () => {
+  const { g, m } = fixed(120, 0);
+  assert.deepEqual(g.gridLines(0, 3.01).map(l => l.bar), [true, false, false, false, true, false, false]);
+  m.bpb = 3;
+  assert.deepEqual(g.gridLines(0, 3.01).map(l => l.bar), [true, false, false, true, false, false, true]);
+  m.bpb = 4;
+  assert.deepEqual(g.gridLines(0, 4.01).map(l => l.bar), [true, false, false, false, true, false, false, false, true]);
+  delete m.bpb;
+  assert.equal(g.gridLines(0, 2.01).filter(l => l.bar).length, 2);
+});
+
+test('Takt mit fünf Schlägen: die Verschiebung des Grids rechnet mit der Taktlänge', () => {
+  const { g, m } = fixed(120, 0.2);
+  m.bpb = 5;
+  g.shiftGrid(3);
+  assert.equal(Math.round(m.off * 1000) / 1000, 0.7); // (0,2 + 3) mod 2,5
+});
+
+test('ungültige Taktangaben fallen auf 4 zurück', () => {
+  const { g, m } = fixed(120, 0);
+  for (const bad of [0, 1, 13, 2.5, NaN, '3']) { m.bpb = bad; assert.equal(g.gridLines(0, 2.01).filter(l => l.bar).length, 2, String(bad)); }
+});

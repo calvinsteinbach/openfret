@@ -3,7 +3,12 @@
  * des Songs ablegen. Die Spuren erscheinen danach in der Spurwahl und lassen sich wie jede andere Spur abspielen,
  * mit eigenem Grid, Cues und Loops.
  */
-import { currentTrack, type PlayerState, type PlayerTrack } from "./state";
+import {
+  currentTrack,
+  type PlayerState,
+  type PlayerTrack,
+  type StemSet,
+} from "./state";
 
 /** Eine getrennte Spur, wie die KI-Schicht sie liefert (zwei Kanäle). */
 export type StereoStem = [Float32Array, Float32Array];
@@ -56,6 +61,17 @@ export interface StemControlDeps {
 const baseName = (name: string): string => name.replace(/\.[^.]+$/, "");
 const message = (e: unknown): string =>
   e instanceof Error ? e.message : String(e);
+
+/** Der Eintrag für den Mixer, wenn alle vier Spuren vorliegen. */
+function stemSetOf(
+  source: string,
+  ids: Record<string, string>,
+): StemSet | null {
+  const { drums, bass, other, vocals } = ids;
+  return drums && bass && other && vocals
+    ? { source, drums, bass, other, vocals }
+    : null;
+}
 
 export function createStemControl(deps: StemControlDeps) {
   const { state } = deps;
@@ -142,9 +158,13 @@ export function createStemControl(deps: StemControlDeps) {
       if (state.gone) return;
       const title = baseName(source.name ?? "Spur");
       const made: PlayerTrack[] = [];
+      const ids: Record<string, string> = {};
       for (const [key, label] of Object.entries(deps.names)) {
         const s = stems[key];
-        if (s) made.push(await store(`${title} · ${label}`, s));
+        if (!s) continue;
+        const tr = await store(`${title} · ${label}`, s);
+        made.push(tr);
+        ids[key] = tr.id;
       }
       // Begleitung ohne Gesang: alles außer dem Gesang addiert
       const rest = Object.entries(stems).filter(([k]) => k !== "vocals");
@@ -168,10 +188,18 @@ export function createStemControl(deps: StemControlDeps) {
       if (song) {
         const have = (song["tracks"] as string[] | undefined) ?? [];
         song["tracks"] = [...have, ...made.map((t) => t.id)];
+        const set = stemSetOf(source.id, ids);
+        if (set)
+          song["stemSets"] = [
+            ...((song["stemSets"] as StemSet[] | undefined) ?? []),
+            set,
+          ];
         await deps.saveSong(song as never);
       }
       deps.persist();
       state.tracks.push(...made);
+      const set = stemSetOf(source.id, ids);
+      if (set) state.stemSets.push(set);
       state.stemBusy = null;
       state.idx = Math.min(idx, state.tracks.length - 1);
       deps.tracksChanged();

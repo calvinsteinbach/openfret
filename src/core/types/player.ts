@@ -2,6 +2,8 @@
 export interface TrackMeta {
   /** Tempo des festen Grids, 0 = kein Grid. */
   bpm: number;
+  /** Schläge pro Takt (Viertel), fehlt = 4. */
+  bpb?: number | undefined;
   /** Zeit der "Eins" beim festen Grid, Sekunden. */
   off: number;
   /** Vier Cue-Marken in Sekunden. */

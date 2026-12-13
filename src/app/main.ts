@@ -91,6 +91,16 @@ export function startApp(options: AppOptions): void {
     formatBytes: (b) =>
       (b / 1048576).toFixed(b > 20e6 ? 0 : 1).replace(".", ",") + " MB",
     removeModel: (id) => nnModels.remove(id),
+    mixer: {
+      decode: (blob) => ai.decodeToStereo44k(blob),
+      makeBuffer: (left, right) => {
+        const buf = audio.ac().createBuffer(2, left.length, STEM_RATE);
+        buf.copyToChannel(left as Float32Array<ArrayBuffer>, 0);
+        buf.copyToChannel(right as Float32Array<ArrayBuffer>, 1);
+        return buf;
+      },
+      labels: STEM_LABELS,
+    },
     stems: {
       separate: (blob, onProgress) =>
         ai.stems.separate(blob, "htdemucs", (p, stage) => onProgress(p, stage)),

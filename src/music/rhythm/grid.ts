@@ -5,8 +5,17 @@
 import { clamp } from "../../core/format";
 import type { TrackMeta } from "../../core/types/player";
 
-/** Das Grid zählt Schläge in Viertelnoten und geht von 4 pro Takt aus. */
-const BEATS_PER_BAR = 4;
+/** Das Grid zählt Schläge in Viertelnoten. Ohne Angabe im Track gelten 4 pro Takt. */
+export const DEFAULT_BEATS_PER_BAR = 4;
+export const MIN_BEATS_PER_BAR = 2;
+export const MAX_BEATS_PER_BAR = 12;
+/** Schläge pro Takt des Tracks, auf den gültigen Bereich begrenzt. */
+export const beatsPerBar = (m: { bpb?: number | undefined }): number =>
+  Number.isInteger(m.bpb) &&
+  (m.bpb ?? 0) >= MIN_BEATS_PER_BAR &&
+  (m.bpb ?? 0) <= MAX_BEATS_PER_BAR
+    ? (m.bpb as number)
+    : DEFAULT_BEATS_PER_BAR;
 
 export interface GridLine {
   readonly t: number;
@@ -140,7 +149,7 @@ export function makeGrid({ md, cur, quantOn, isDownbeat }: GridDeps): Grid {
         k <= Math.floor((t1 - m.off) / b);
         k++
       )
-        out.push({ t: m.off + k * b, bar: isDownbeat(k, BEATS_PER_BAR) });
+        out.push({ t: m.off + k * b, bar: isDownbeat(k, beatsPerBar(m)) });
     }
     return out;
   };
@@ -171,7 +180,7 @@ export function makeGrid({ md, cur, quantOn, isDownbeat }: GridDeps): Grid {
             bs.findIndex((t) => Math.abs(t - firstDown) < 0.002),
           )
         : 0;
-    const bar = BEATS_PER_BAR * c1;
+    const bar = beatsPerBar(m) * c1;
     m.bpm = r2(60 / c1);
     m.off = mod(c0 + c1 * id, bar);
     delete m.beats;
@@ -184,7 +193,7 @@ export function makeGrid({ md, cur, quantOn, isDownbeat }: GridDeps): Grid {
       m.beats = m.beats.map((t) => r3(t + dt));
       m.downs = (m.downs ?? []).map((t) => r3(t + dt));
     } else {
-      m.off = mod(m.off + dt, (BEATS_PER_BAR * 60) / m.bpm);
+      m.off = mod(m.off + dt, (beatsPerBar(m) * 60) / m.bpm);
     }
   };
 
@@ -202,7 +211,7 @@ export function makeGrid({ md, cur, quantOn, isDownbeat }: GridDeps): Grid {
       const tl = m.off + k * p;
       m.bpm = r2(clamp(nb, 20, 300));
       const np = 60 / m.bpm;
-      m.off = mod(tl - k * np, BEATS_PER_BAR * np);
+      m.off = mod(tl - k * np, beatsPerBar(m) * np);
     }
     m.auto = false;
   };

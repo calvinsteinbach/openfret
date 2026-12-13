@@ -235,6 +235,9 @@ img{-webkit-user-drag:none}
 .pcol.near .pn{color:var(--os-color-warning)}
 .pcol.far .pn{color:var(--os-color-danger)}
 .sh-r.s3{grid-template-columns:1.4fr 1.2fr 1fr}
+.sh-r.mx-r{grid-template-columns:minmax(0,7.5em) 1fr 2.6em 2.6em;align-items:center}
+.mx-l{font-size:.82em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mx-r input[type=range]{width:100%;min-width:0}
 .pcol{padding:0 3px}
 .pt.single{max-width:230px;padding:12px 14px;margin:14px auto 8px}
 .tuner[data-mode=single] .hz.single{margin-top:6px}

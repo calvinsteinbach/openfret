@@ -122,5 +122,12 @@ export function createBrowserAi(options: BrowserAiOptions) {
         ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1))
         : 1,
   });
-  return { models, beatThis, detectClassic, stemModels, stems };
+  return {
+    models,
+    beatThis,
+    detectClassic,
+    stemModels,
+    stems,
+    decodeToStereo44k,
+  };
 }

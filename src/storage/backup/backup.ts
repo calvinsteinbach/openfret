@@ -96,8 +96,8 @@ export function createBackupService({
   }
 
   /**
-   * Sicherung einspielen. Erst wird alles geprüft und entschlüsselt, dann geschrieben. Bei einem Fehler davor
-   * bleibt der Bestand unverändert. Vorhandene Einträge mit gleicher Kennung werden überschrieben.
+   * Sicherung einspielen. Erst wird alles geprüft und entschlüsselt, dann geschrieben. Bei einem Fehler davor oder
+   * beim Schreiben bleibt der Bestand unverändert (das Schreiben wird zurückgenommen). Vorhandene Einträge mit gleicher Kennung werden überschrieben.
    */
   async function importBackup(file: Blob): Promise<ImportResult> {
     const doc = parseBackup(await file.text());
@@ -117,9 +117,43 @@ export function createBackupService({
       }
     });
     const songList: StoredSong[] = doc.songs ?? [];
-    for (const f of decoded) await files.put(f);
-    for (const s of songList) await songs.put(s);
-    if (doc.settings) settings.set(doc.settings);
+    // Schreiben mit Rückgängig-Liste: scheitert etwas mittendrin (z. B. Speicher voll), wird der vorherige Stand wiederhergestellt
+    const undo: (() => Promise<unknown>)[] = [];
+    const before = settings.get();
+    try {
+      for (const f of decoded) {
+        const prev = await files.get(f.id);
+        await files.put(f);
+        undo.push(prev ? () => files.put(prev) : () => files.del(f.id));
+      }
+      for (const s of songList) {
+        const prev = await songs.get(s.id);
+        await songs.put(s);
+        undo.push(prev ? () => songs.put(prev) : () => songs.del(s.id));
+      }
+      if (doc.settings) settings.set(doc.settings);
+    } catch (e) {
+      let failed = 0;
+      for (const u of undo.reverse()) {
+        try {
+          await u();
+        } catch {
+          failed++;
+        }
+      }
+      try {
+        settings.reset();
+        settings.set(before);
+      } catch {
+        failed++;
+      }
+      const why = e instanceof Error ? e.message : String(e);
+      throw new Error(
+        failed
+          ? `Einspielen fehlgeschlagen (${why}). Das Zurücksetzen gelang nicht vollständig.`
+          : `Einspielen fehlgeschlagen (${why}). Der vorherige Stand ist unverändert.`,
+      );
+    }
     return { songs: songList.length, files: decoded.length };
   }
 

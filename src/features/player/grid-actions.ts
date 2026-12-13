@@ -1,6 +1,7 @@
 /** Beat-Grid bearbeiten: Tempo tippen, verschieben, halbieren, verdoppeln, Taktanfang setzen, löschen. Speichert jede Änderung. */
 import type { TrackMeta } from "../../core/types/player";
 import type { Grid } from "../../music/rhythm/grid";
+import { beatsPerBar } from "../../music/rhythm/grid";
 import { tapTempo } from "../../music/rhythm/loop-math";
 import { markEdited } from "./format";
 import type { PlayerState } from "./state";
@@ -74,6 +75,31 @@ export function createGridActions({
     grid.setBpmKeep(data.meta().bpm * factor);
     commit();
   };
+  /** Schläge pro Takt ändern. Bei dynamischem Grid werden die Taktanfänge ab dem ersten neu gesetzt. */
+  const setBeatsPerBar = (n: number): void => {
+    if (!requireGrid()) return;
+    const m = data.meta();
+    const bpb = Math.round(n);
+    if (bpb < 2 || bpb > 12) return;
+    if (bpb === 4) Reflect.deleteProperty(m, "bpb");
+    else m.bpb = bpb;
+    if (grid.dyn() && m.beats) {
+      const first = m.downs?.[0];
+      const i0 =
+        first === undefined
+          ? 0
+          : Math.max(
+              0,
+              m.beats.findIndex((x) => Math.abs(x - first) < 0.002),
+            );
+      m.downs = m.beats
+        .filter((_, i) => (((i - i0) % bpb) + bpb) % bpb === 0)
+        .map(grid.r3);
+    }
+    m.auto = markEdited(m.auto);
+    notify(`Takt: ${bpb}/4`);
+    commit();
+  };
   /** Das ganze Grid um ms Millisekunden verschieben. */
   const shift = (ms: number): void => {
     if (!requireGrid()) return;
@@ -93,11 +119,12 @@ export function createGridActions({
     const sn = grid.snap(engine.cur());
     if (grid.dyn() && m.beats) {
       const i0 = m.beats.findIndex((x) => x === sn);
+      const n = beatsPerBar(m);
       m.downs = m.beats
-        .filter((_, i) => (((i - i0) % 4) + 4) % 4 === 0)
+        .filter((_, i) => (((i - i0) % n) + n) % n === 0)
         .map(grid.r3);
     } else m.off = sn;
-    notify("Taktanfang gesetzt (4/4)");
+    notify(`Taktanfang gesetzt (${beatsPerBar(m)}/4)`);
     commit();
   };
   /** Den nächsten Beat zur Eins machen. Aus dem Deck: ohne Grid der Hinweis aufs Tippen oder Erkennen. */
@@ -152,6 +179,7 @@ export function createGridActions({
     nudgeBpm,
     scaleBpm,
     shift,
+    setBeatsPerBar,
     beatHere,
     oneHere,
     oneHereInSheet,

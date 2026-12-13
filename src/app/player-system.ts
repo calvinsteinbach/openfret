@@ -6,6 +6,7 @@
 import {
   createPlaybackEngine,
   decodeTrack,
+  encodeWav,
   type AudioContextProvider,
 } from "../audio";
 import type { StoredFile } from "../core/types/storage";
@@ -15,7 +16,9 @@ import {
   createDeckView,
   createGridActions,
   createLoopControls,
+  createMixer,
   createStemControl,
+  createTrackRemoval,
   createState,
   createTrackData,
   currentTrack,
@@ -35,11 +38,16 @@ import { resetOverview } from "../ui/waveform";
 const MAX_BUFFER_BYTES = 210e6;
 // Längste Spur, die getrennt wird (Arbeitsspeicher: Eingang und vier Ergebnisspuren liegen als Fließkomma im Speicher)
 const MAX_STEM_SECONDS = 600;
+// Längste Spur, für die der Mixer angeboten wird (vier Spuren, die Mischung und die WAV-Datei liegen im Arbeitsspeicher)
+const MAX_MIX_SECONDS = 360;
 const noop = (): void => undefined;
 
 export interface PlayerSystemDeps {
   webAudio: Pick<AudioContextProvider, "ac" | "audioMode">;
-  files: { get(id: string): Promise<StoredFile | undefined | null> };
+  files: {
+    get(id: string): Promise<StoredFile | undefined | null>;
+    del(id: string): Promise<void>;
+  };
   settings: { get(): Record<string, unknown> };
   getSong: (id: string) => Promise<LibrarySong | null>;
   saveSong: (song: LibrarySong) => Promise<void>;
@@ -49,6 +57,12 @@ export interface PlayerSystemDeps {
   models: Readonly<Record<string, NeuralModelInfo>>;
   formatBytes(bytes: number): string;
   removeModel(id: string): Promise<void>;
+  /** Mixer für getrennte Spuren */
+  mixer: {
+    decode(blob: Blob): Promise<[Float32Array, Float32Array]>;
+    makeBuffer(left: Float32Array, right: Float32Array): AudioBuffer;
+    labels: Readonly<Record<string, string>>;
+  };
   /** Spurtrennung (HTDemucs) */
   stems: {
     separate: StemControlDeps["separate"];
@@ -222,6 +236,32 @@ export function createPlayerSystem(deps: PlayerSystemDeps) {
       maxSeconds: MAX_STEM_SECONDS,
       duration: () => engine.dur(),
     });
+    const trackRemoval = createTrackRemoval({
+      state,
+      files: deps.files,
+      getSong: deps.getSong as never,
+      saveSong: deps.saveSong as never,
+      persist: deps.persist,
+      loadTrack,
+      tracksChanged: () => compact.draw(),
+    });
+    const mixer = createMixer({
+      state,
+      decode: deps.mixer.decode,
+      apply: (mix) => {
+        if (!mix) engine.restoreSource();
+        else
+          engine.useMix(
+            encodeWav(mix, 44100),
+            deps.mixer.makeBuffer(mix[0], mix[1]),
+          );
+        return Promise.resolve();
+      },
+      changed: () => deck.render(),
+      notify: toast,
+      maxSeconds: MAX_MIX_SECONDS,
+      duration: () => engine.dur(),
+    });
     compact = createCompactView({ el, state, engine, actions });
     deck = createDeckView({
       state,
@@ -238,6 +278,12 @@ export function createPlayerSystem(deps: PlayerSystemDeps) {
       models: deps.models,
       formatBytes: deps.formatBytes,
       removeModel: deps.removeModel,
+      mixer: {
+        control: mixer,
+        labels: deps.mixer.labels,
+        maxMinutes: MAX_MIX_SECONDS / 60,
+      },
+      trackRemoval,
       stems: {
         control: stemControl,
         label: deps.stems.label,
@@ -265,6 +311,7 @@ export function createPlayerSystem(deps: PlayerSystemDeps) {
 
     /** Die gewählte Spur laden: Quelle einhängen, Loop zurücksetzen, dekodieren, Wellenform und Takt erkennen. */
     function loadTrack(): void {
+      void mixer.disable(false); // eine andere Spur: die Mischung der vorigen gilt nicht mehr
       const track = currentTrack(state);
       if (!track.blob) return;
       engine.load(track.blob);

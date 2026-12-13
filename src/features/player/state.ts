@@ -11,8 +11,18 @@ export interface PlayerTrack {
 }
 
 /** Soviel vom gespeicherten Song braucht der Player. */
+/** Eine Trennung in Spuren: die Quelle und die Dateien der vier getrennten Spuren (für den Mixer). */
+export interface StemSet {
+  source: string;
+  drums: string;
+  bass: string;
+  other: string;
+  vocals: string;
+}
+
 export interface PlayerSong {
   readonly id: string;
+  readonly stemSets?: readonly StemSet[];
   readonly loops?: readonly SavedLoop[];
   readonly deck?: Readonly<Record<string, TrackMeta>>;
 }
@@ -49,6 +59,8 @@ export interface PlayerState {
   /** Gespeicherte Loops (alle Spuren). */
   loops: SavedLoop[];
   meta: Record<string, TrackMeta>;
+  /** Getrennte Spuren (Mixer). */
+  stemSets: StemSet[];
   nnBusy: NeuralBusy | null;
   nnHave: Record<string, boolean>;
   /** Spurtrennung läuft oder das Modell wird geladen. */
@@ -82,6 +94,7 @@ export function createState(
       string,
       TrackMeta
     >,
+    stemSets: song.stemSets ? song.stemSets.map((s) => ({ ...s })) : [],
     nnBusy: null,
     nnHave: {},
     stemBusy: null,

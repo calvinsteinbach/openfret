@@ -4,7 +4,7 @@
  */
 import { $, $$, I, save } from "../../ui";
 import { dragMarker, pickMarker } from "../../music/rhythm/loop-math";
-import type { Grid } from "../../music/rhythm/grid";
+import { beatsPerBar, type Grid } from "../../music/rhythm/grid";
 import {
   paintOverview,
   paintZoom,
@@ -17,12 +17,16 @@ import type { GridActions } from "./grid-actions";
 import {
   deckHtml,
   gridSheetHtml,
+  mixerSheetHtml,
   stemsSheetHtml,
   type DeckModel,
   type GridSheetModel,
+  type MixerSheetModel,
   type StemsSheetModel,
 } from "./html";
+import { MIX_KEYS, type Mixer } from "./mixer";
 import type { StemControl } from "./stems";
+import type { TrackRemoval } from "./tracks";
 import type { LoopControls } from "./loops";
 import type { PlayerState } from "./state";
 import type { TrackData } from "./track-data";
@@ -60,6 +64,14 @@ export interface DeckViewDeps {
   formatBytes(bytes: number): string;
   removeModel(id: string): Promise<void>;
   /** Spurtrennung (optional: fehlt sie, gibt es den Knopf nicht) */
+  /** Mixer für getrennte Spuren (optional) */
+  mixer?: {
+    control: Mixer;
+    labels: Readonly<Record<string, string>>;
+    maxMinutes: number;
+  };
+  /** Spur löschen (optional) */
+  trackRemoval?: TrackRemoval;
   stems?: {
     control: StemControl;
     label: string;
@@ -91,10 +103,13 @@ export function createDeckView({
   formatBytes,
   removeModel,
   stems,
+  mixer,
+  trackRemoval,
 }: DeckViewDeps) {
   let deck: HTMLElement | null = null; // das Element des Decks, solange es offen ist
   let gridOpen = false; // Grid-Blatt aufgeklappt
   let stemsOpen = false; // Stems-Blatt aufgeklappt
+  let mixerOpen = false; // Mixer-Blatt aufgeklappt
   let gridDrag = false; // Ziehen in der Wellenform verschiebt das Grid
   let lastPaint = 0;
   const q = (sel: string): HTMLElement => $(sel, deck ?? document);
@@ -124,6 +139,7 @@ export function createDeckView({
       beatCount: m.beats ? m.beats.length : 0,
       bpm: m.bpm,
       drag: gridDrag,
+      bpb: beatsPerBar(m),
       quant: quantOn(),
       models: Object.entries(models).map(([key, v]) => ({
         key,
@@ -164,6 +180,21 @@ export function createDeckView({
       maxMinutes: s ? Math.round(s.maxSeconds / 60) : 0,
     };
   };
+  const mixerModel = (): MixerSheetModel => {
+    const lv = mixer?.control.levels();
+    return {
+      active: !!mixer?.control.isActive(),
+      tooLong: !!mixer?.control.tooLong(),
+      maxMinutes: mixer?.maxMinutes ?? 0,
+      rows: MIX_KEYS.map((k) => ({
+        key: k,
+        label: mixer?.labels[k] ?? k,
+        gain: lv?.[k].gain ?? 1,
+        mute: lv?.[k].mute ?? false,
+        solo: lv?.[k].solo ?? false,
+      })),
+    };
+  };
   const deckModel = (): DeckModel => {
     const m = data.meta();
     const t = engine.cur();
@@ -199,6 +230,10 @@ export function createDeckView({
       loops: data
         .loops()
         .map((l) => ({ id: l.id, name: l.name, aText: ft(l.a) })),
+      mixerAvailable: !!mixer?.control.available(),
+      mixerOpen: mixerOpen && !!mixer?.control.available(),
+      mixerSheet: mixerOpen ? mixerSheetHtml(mixerModel()) : "",
+      canRemoveTrack: !!trackRemoval?.canRemove(),
       stemsAvailable: !!stems,
       stemsOpen,
       stemsSheet: stemsOpen ? stemsSheetHtml(stemsModel()) : "",
@@ -272,6 +307,7 @@ export function createDeckView({
     bindLoopPad();
     bindGrid();
     bindStems();
+    bindMixer();
     bindCues();
     bindSavedLoops();
     bindWaveforms();
@@ -368,6 +404,66 @@ export function createDeckView({
     };
     if (gridOpen) bindGridSheet();
   }
+  function bindMixer(): void {
+    const mxedit = qo("#mxedit");
+    if (mxedit && mixer) {
+      mxedit.onclick = () => {
+        mixerOpen = !mixerOpen;
+        render();
+      };
+      if (mixerOpen) {
+        const ctl = mixer.control;
+        q("#mxx").onclick = () => {
+          mixerOpen = false;
+          render();
+        };
+        const mxs = qo("#mxs");
+        if (mxs) mxs.onclick = () => void ctl.enable();
+        const mxo = qo("#mxo");
+        if (mxo) mxo.onclick = () => void ctl.disable();
+        const mxr = qo("#mxr");
+        if (mxr)
+          mxr.onclick = () => {
+            ctl.reset();
+            render();
+          };
+        all("[data-mg]").forEach(
+          (x) =>
+            (x.oninput = (e) =>
+              ctl.setGain(
+                x.dataset["mg"] as (typeof MIX_KEYS)[number],
+                +(e.target as HTMLInputElement).value,
+              )),
+        );
+        all("[data-mm]").forEach(
+          (x) =>
+            (x.onclick = () => {
+              ctl.toggleMute(x.dataset["mm"] as (typeof MIX_KEYS)[number]);
+              render();
+            }),
+        );
+        all("[data-ms]").forEach(
+          (x) =>
+            (x.onclick = () => {
+              ctl.toggleSolo(x.dataset["ms"] as (typeof MIX_KEYS)[number]);
+              render();
+            }),
+        );
+      }
+    }
+    const dtr = qo("#dtr");
+    if (dtr && trackRemoval)
+      dtr.onclick = async () => {
+        if (
+          !confirm(
+            "Diese Spur vom Gerät löschen? Das lässt sich nicht rückgängig machen.",
+          )
+        )
+          return;
+        await mixer?.control.disable(false);
+        if (await trackRemoval.removeCurrent()) render();
+      };
+  }
   function bindStems(): void {
     const open = qo("#stedit");
     if (!open || !stems) return;
@@ -423,6 +519,11 @@ export function createDeckView({
       render();
       if (gridDrag) notify("In der Wellenform ziehen verschiebt das Grid");
     };
+    all("[data-bpb]").forEach(
+      (x) =>
+        (x.onclick = () =>
+          gridActions.setBeatsPerBar(+(x.dataset["bpb"] ?? 4))),
+    );
     q("#gcl").onclick = () => void detection.reanalyse(gridActions.reset);
     q("#gdel").onclick = gridActions.clear;
     q("#gq").onclick = () => {
