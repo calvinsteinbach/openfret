@@ -63,21 +63,18 @@ await check('Songliste bedienen', '#/songs', `async () => { const q = s => docum
   q('#srt').click(); await w(50); const sortOpen = !!document.querySelector('.sheet [data-so="recent"]'); document.querySelector('.sheet [data-close]').click();
   q('#imp').click(); await w(50); const impOpen = !!document.querySelector('.sheet #pf'); document.querySelector('.sheet [data-close]').click();
   return total >= 20 && found >= 1 && found < total && none && pd === total - own && sortOpen && impOpen && !document.querySelector('.sheet-bg'); }`);
-// Stimmgerät bedienen: Stimmung wechseln, Modus und Anzeige umschalten, Saite antippen (ohne Mikrofon)
+// Stimmgerät bedienen: Stimmung wechseln, Drehregler und Taster am Pedal (ohne Mikrofon)
 await check('Stimmgerät bedienen', '#/tuner', `async () => { const q = s => document.querySelector(s), w = ms => new Promise(r => setTimeout(r, ms));
-  const poly = q('#tn').dataset.mode === 'poly' && document.querySelectorAll('#py .pcol').length === 6;
-  const sel = q('#tu'); sel.value = 'ukulele-standard'; sel.dispatchEvent(new Event('change')); await w(100);
-  const uke = document.querySelectorAll('#py .pcol').length === 4 && document.querySelectorAll('#ss button').length === 4;
-  sel.value = 'chromatic'; sel.dispatchEvent(new Event('change')); await w(100);
-  const chrom = q('#tn').dataset.mode === 'single' && q('#tm').style.display === 'none' && document.querySelectorAll('#ss button').length === 0;
+  const poly = q('#tn').dataset.mode === 'poly' && q('#kn').getAttribute('aria-checked') === 'false';
+  const sel = q('#tu'); sel.value = 'chromatic'; sel.dispatchEvent(new Event('change')); await w(100);
+  const chrom = q('#tn').dataset.mode === 'single' && q('#kn').getAttribute('aria-disabled') === 'true';
   sel.value = 'guitar-standard'; sel.dispatchEvent(new Event('change')); await w(100);
-  q('#tm [data-m="single"]').click(); await w(100); const single = q('#tn').dataset.mode === 'single';
-  q('#tv [data-v="strobe"]').click(); await w(50); const strobe = q('#tv [data-v="strobe"]').classList.contains('on');
-  q('#tv [data-v="needle"]').click();
-  q('#ss [data-i="1"]').click(); await w(100); const hit = q('#ss [data-i="1"]').classList.contains('hit');
-  const canvasOk = q('#pcs').width > 0;
-  q('#tm [data-m="poly"]').click(); await w(100);
-  return poly && uke && chrom && single && strobe && hit && canvasOk && q('#tn').dataset.mode === 'poly'; }`);
+  q('#kn').click(); await w(100); const single = q('#tn').dataset.mode === 'single' && q('#kn').getAttribute('aria-checked') === 'true';
+  q('#vb').click(); await w(50); const strobe = q('#vb').getAttribute('aria-pressed') === 'true';
+  q('#vb').click();
+  q('#kn').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); await w(100);
+  const canvasOk = q('#pcv').width > 0 && !!q('#ft').getAttribute('aria-label');
+  return poly && chrom && single && strobe && canvasOk && q('#tn').dataset.mode === 'poly'; }`);
 // Gitarrenklang: Anschlag laden die Aufnahmen und planen den Ton, ohne Fehler (headless ohne Lautsprecher)
 await check('Gitarrenklang', '#/chords', `async () => { const { createBrowserAudio } = await import('./bundle/core.js'); const a = createBrowserAudio({ samplesUrl: new URL('./samples/guitar/', location.href).href }); a.strum([40, 45, 50, 55, 59, 64]); await new Promise(r => setTimeout(r, 2500)); const c = a.ac(); return c.state === 'running' && (await fetch('./samples/guitar/samples.json')).ok; }`);
 // Metronom startet und stoppt über die App-Schicht

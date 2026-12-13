@@ -23,6 +23,8 @@ interface Col {
 export interface PolyScene {
   update(dt: number, input: readonly PolyInput[], ok: readonly boolean[]): void;
   draw(g: CanvasRenderingContext2D, w: number, h: number): void;
+  /** Notennamen unter den Säulen, eine pro Saite */
+  setLabels(labels: readonly string[]): void;
 }
 
 const ROWS = 15; // Mitte = Index 7, rund 7 Cent pro LED
@@ -35,7 +37,11 @@ export function createPolyScene(): PolyScene {
   let boot = 0;
   let wave = -1; // Lichtwelle über die Lampen, -1 = aus
   let allOk = false;
+  let labels: readonly string[] = [];
   return {
+    setLabels(l) {
+      labels = l;
+    },
     update(dt, input, ok) {
       time += dt;
       boot = Math.min(2, boot + dt / 1.2);
@@ -70,8 +76,12 @@ export function createPolyScene(): PolyScene {
     draw(g, w, h) {
       const n = Math.max(1, cols.length);
       const cw = w / n;
-      const top = h * 0.2;
-      const bot = h - 14;
+      const top = h * 0.17;
+      const bot = h * 0.8;
+      const fs = Math.round(Math.min(cw * 0.34, h * 0.1));
+      g.font = `700 ${fs}px ui-monospace,monospace`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
       const pitch = (bot - top) / (ROWS - 1);
       const r = Math.min(pitch * 0.34, cw * 0.14);
       cols.forEach((c, i) => {
@@ -85,10 +95,21 @@ export function createPolyScene(): PolyScene {
           live ? 0.35 * c.level : 0,
           wave >= 0 ? Math.max(0, 1 - Math.abs(i / n - (wave - 0.3)) * 5) : 0,
         );
+        // Notenname unter der Säule, leuchtet in der Farbe des Zustands
+        const lab = labels[i];
+        if (lab) {
+          g.fillStyle =
+            c.ok > 0.5
+              ? "hsla(135,90%,60%,.95)"
+              : live
+                ? `hsla(${ledHue(c.pos.x)},95%,60%,${0.45 + 0.5 * c.level})`
+                : "rgba(255,200,150,.28)";
+          g.fillText(lab, x, h * 0.915);
+        }
         drawLed(
           g,
           x,
-          h * 0.09,
+          h * 0.075,
           r * 1.7,
           c.ok > 0.5 || wave >= 0 ? 135 : 45,
           lampOn,

@@ -1,40 +1,16 @@
 {
-  "chromatic": {
-    "image": [
-      1290,
-      1320
-    ],
-    "device": [
-      0.02,
-      0.012,
-      0.98,
-      0.968
-    ],
-    "window": [
-      0.075,
-      0.155,
-      0.925,
-      0.91
-    ],
-    "title": "CHROMATIC TUNER"
-  },
-  "polyphonic": {
-    "image": [
-      1290,
-      980
-    ],
-    "device": [
-      0.02,
-      0.015,
-      0.98,
-      0.962
-    ],
-    "window": [
-      0.035,
-      0.19,
-      0.965,
-      0.89
-    ],
-    "title": "POLYPHONIC TUNER"
-  }
+  "image": [860, 1360],
+  "body": [60, 24, 800, 1282],
+  "panel": [92, 56, 768, 608],
+  "window": [128, 92, 732, 448],
+  "bezel": 14,
+  "knob": { "c": [214, 534], "r": 46, "poly": -50, "chromatic": 50 },
+  "knobPatch": 184,
+  "knobFrames": 5,
+  "micLed": [430, 520, 9],
+  "button": [676, 534, 22],
+  "viewLeds": { "needle": [580, 510, 6], "strobe": [580, 558, 6] },
+  "footswitch": [100, 792, 760, 1250],
+  "title": [240, 664, 790, 790],
+  "titles": { "polyphonic": "Polyphonic", "chromatic": "Chromatic" }
 }

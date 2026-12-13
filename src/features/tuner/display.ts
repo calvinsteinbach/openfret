@@ -36,19 +36,11 @@ export function createTuneHold(holdMs = 250): {
   };
 }
 
-/** Die Zielnote zu einem gespielten Ton: gewählte Saite, sonst die nächste Saite, weit weg der nächste Halbton. */
-export function pickGoal(
-  midi: number,
-  notes: readonly number[],
-  target: number | null,
-): number {
-  let goal = target;
-  if (goal == null)
-    goal = notes.length
-      ? notes.reduce((a, b) =>
-          Math.abs(b - midi) < Math.abs(a - midi) ? b : a,
-        )
-      : Math.round(midi);
+/** Die Zielnote zu einem gespielten Ton: die nächste Saite, weit weg der nächste Halbton. */
+export function pickGoal(midi: number, notes: readonly number[]): number {
+  let goal = notes.length
+    ? notes.reduce((a, b) => (Math.abs(b - midi) < Math.abs(a - midi) ? b : a))
+    : Math.round(midi);
   if (Math.abs(goal - midi) > 1.5) goal = Math.round(midi); // weit weg: nächster Halbton
   return goal;
 }

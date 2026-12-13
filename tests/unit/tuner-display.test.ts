@@ -13,14 +13,13 @@ describe("Stimmgerät-Anzeige", () => {
     expect(isInTune(-5.4, true)).toBe(true);
     expect(isInTune(5.6, true)).toBe(false);
   });
-  it("Zielnote: gewählte Saite, sonst nächste Saite, weit weg der nächste Halbton", () => {
+  it("Zielnote: nächste Saite, weit weg der nächste Halbton", () => {
     const e = [40, 45, 50, 55, 59, 64];
-    expect(pickGoal(45.2, e, null)).toBe(45);
-    expect(pickGoal(61.9, e, null)).toBe(62); // 2,1 Halbtöne von der nächsten Saite: nächster Halbton
-    expect(pickGoal(45.2, e, 50)).toBe(45);
-    expect(pickGoal(49.6, e, 50)).toBe(50);
-    expect(pickGoal(52.4, [], null)).toBe(52);
-    expect(pickGoal(80, e, null)).toBe(80);
+    expect(pickGoal(45.2, e)).toBe(45);
+    expect(pickGoal(61.9, e)).toBe(62); // 2,1 Halbtöne von der nächsten Saite: nächster Halbton
+    expect(pickGoal(49.6, e)).toBe(50);
+    expect(pickGoal(52.4, [])).toBe(52);
+    expect(pickGoal(80, e)).toBe(80);
   });
   it("Abweichung in Cent, auf ±50 begrenzt", () => {
     expect(centsFrom(45.1, 45)).toBeCloseTo(10, 6);

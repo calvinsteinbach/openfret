@@ -29,7 +29,6 @@ export interface SingleInput {
 export interface SingleScene {
   update(dt: number, input: SingleInput): void;
   draw(g: CanvasRenderingContext2D, w: number, h: number): void;
-  heightFor(w: number): number;
 }
 
 const N = 41; // LEDs der Zeile, Mitte = Index 20, 2,5 Cent pro LED
@@ -58,7 +57,6 @@ export function createSingleScene(): SingleScene {
   let shown: SingleInput["note"] = null;
 
   return {
-    heightFor: (w) => Math.round(Math.min(450, w * 1.02)),
     update(dt, inp) {
       input = inp;
       time += dt;
@@ -130,12 +128,14 @@ export function createSingleScene(): SingleScene {
       g.font = `600 ${Math.round(w * 0.028)}px ui-monospace,monospace`;
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText("IN TUNE", cx, ly + lr * 3.6);
+      g.textAlign = "left";
+      g.fillText("IN TUNE", cx + lr * 3, ly);
+      g.textAlign = "center";
 
       // Notenname als Punktmatrix
-      const p = w * 0.062;
+      const p = Math.min(w * 0.062, h * 0.068);
       const x0 = cx - 4.7 * p;
-      const y0 = h * 0.17;
+      const y0 = h * 0.19;
       const r = p * 0.4;
       const lit = (v: number): number => v * (0.25 + 0.75 * lvl);
       const letter = shown?.letter ?? "-";
@@ -218,7 +218,7 @@ export function createSingleScene(): SingleScene {
       g.fillText(
         live ? `${rc > 0 ? "+" : ""}${rc} CENT` : "-- CENT",
         cx,
-        h * 0.77,
+        h * 0.75,
       );
 
       // LED-Zeile
@@ -226,7 +226,7 @@ export function createSingleScene(): SingleScene {
       const mw = w * 0.88;
       const pitch = mw / (N - 1);
       const mr = Math.max(3, pitch * 0.4);
-      const my = h * 0.88;
+      const my = h * 0.86;
       const at = MID + clamp(cents, -55, 55) / STEP;
       if (input.strobe) {
         // zwei gegenläufige Ketten
@@ -247,7 +247,6 @@ export function createSingleScene(): SingleScene {
             );
           }
         }
-        drawLed(g, cx, my - mr * 5, mr * 1.1, okHue, okAmt);
       } else {
         for (let i = 0; i < N; i++) {
           const c = (i - MID) * STEP;

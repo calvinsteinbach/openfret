@@ -48,7 +48,6 @@ export function createBrowserAudio({ samplesUrl }: BrowserAudioOptions) {
     audioMode: provider.audioMode,
     pluck: sampler.pluck,
     strum: sampler.strum,
-    refTone: sampler.refTone,
     warm: sampler.warm,
     createMetronome: () => new Metronome(provider),
     createChromaticTuner: (

@@ -1,8 +1,8 @@
 /**
  * Echte Gitarrenaufnahmen: 37 Einzeltöne einer Akustikgitarre (D2 bis D5), Aufnahmen der University of Iowa (Musical
  * Instrument Samples, frei nutzbar), über tonejs-instruments. Jeder Ton ist auf 6 Sekunden gekürzt. Die Stimmung jeder
- * Aufnahme wurde nachgemessen und wird beim Abspielen ausgeglichen (samples.json), damit der Referenzton im Stimmgerät
- * genau stimmt. Zwischentöne entstehen durch kleine Tonhöhenverschiebung.
+ * Aufnahme wurde nachgemessen und wird beim Abspielen ausgeglichen (samples.json), damit Akkorde und
+ * Einzeltöne genau stimmen. Zwischentöne entstehen durch kleine Tonhöhenverschiebung.
  */
 import type { AudioContextProvider } from "./context";
 
@@ -301,10 +301,7 @@ export function createSampler(deps: SamplerDeps) {
     });
   }
 
-  /** Referenzton fürs Stimmgerät. */
-  const refTone = (midi: number): void => void pluck(midi, 0, 0.6);
-
-  return { pluck, strum, refTone, warm };
+  return { pluck, strum, warm };
 }
 
 export type Sampler = ReturnType<typeof createSampler>;
