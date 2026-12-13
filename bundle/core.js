@@ -428,13 +428,8 @@ var esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => HTML_ENTITIE
 var createId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 /** Dateigröße für die Anzeige: 10557237 → "10,1 MB", ab 20 MB ohne Nachkommastelle. */
 var mb = (bytes) => (bytes / 1048576).toFixed(bytes > 2e7 ? 0 : 1).replace(".", ",") + " MB";
-// src/music/rhythm/grid.ts
-/**
-* Beat-Grid-Rechnung ohne Oberfläche. Fest: bpm und off (Zeit der "Eins").
-* Dynamisch (vom neuronalen Netz): beats = alle Beat-Zeiten, downs = Zeiten der Taktanfänge.
-*/
-/** Das Grid zählt Schläge in Viertelnoten und geht von 4 pro Takt aus. */
-var BEATS_PER_BAR = 4;
+/** Schläge pro Takt des Tracks, auf den gültigen Bereich begrenzt. */
+var beatsPerBar = (m) => Number.isInteger(m.bpb) && (m.bpb ?? 0) >= 2 && (m.bpb ?? 0) <= 12 ? m.bpb : 4;
 var r3 = (v) => Math.round(v * 1e3) / 1e3;
 var r2 = (v) => Math.round(v * 100) / 100;
 var mod = (v, n) => (v % n + n) % n;
@@ -517,7 +512,7 @@ function makeGrid({ md, cur, quantOn, isDownbeat }) {
 			const b = 60 / m.bpm;
 			for (let k = Math.ceil((t0 - m.off) / b); k <= Math.floor((t1 - m.off) / b); k++) out.push({
 				t: m.off + k * b,
-				bar: isDownbeat(k, BEATS_PER_BAR)
+				bar: isDownbeat(k, beatsPerBar(m))
 			});
 		}
 		return out;
@@ -542,7 +537,7 @@ function makeGrid({ md, cur, quantOn, isDownbeat }) {
 		const c0 = (sy - c1 * sx) / n;
 		const firstDown = m.downs?.[0];
 		const id = firstDown !== void 0 ? Math.max(0, bs.findIndex((t) => Math.abs(t - firstDown) < .002)) : 0;
-		const bar = BEATS_PER_BAR * c1;
+		const bar = beatsPerBar(m) * c1;
 		m.bpm = r2(60 / c1);
 		m.off = mod(c0 + c1 * id, bar);
 		delete m.beats;
@@ -553,7 +548,7 @@ function makeGrid({ md, cur, quantOn, isDownbeat }) {
 		if (dyn() && m.beats) {
 			m.beats = m.beats.map((t) => r3(t + dt));
 			m.downs = (m.downs ?? []).map((t) => r3(t + dt));
-		} else m.off = mod(m.off + dt, 240 / m.bpm);
+		} else m.off = mod(m.off + dt, beatsPerBar(m) * 60 / m.bpm);
 	};
 	/** Tempo ändern, die Grid-Linie am Abspielkopf bleibt stehen. */
 	const setBpmKeep = (nb) => {
@@ -569,7 +564,7 @@ function makeGrid({ md, cur, quantOn, isDownbeat }) {
 			const tl = m.off + k * p;
 			m.bpm = r2(clamp(nb, 20, 300));
 			const np = 60 / m.bpm;
-			m.off = mod(tl - k * np, BEATS_PER_BAR * np);
+			m.off = mod(tl - k * np, beatsPerBar(m) * np);
 		}
 		m.auto = false;
 	};
@@ -744,6 +739,23 @@ function createGridActions({ state, engine, grid, data, notify, changed, now = (
 		grid.setBpmKeep(data.meta().bpm * factor);
 		commit();
 	};
+	/** Schläge pro Takt ändern. Bei dynamischem Grid werden die Taktanfänge ab dem ersten neu gesetzt. */
+	const setBeatsPerBar = (n) => {
+		if (!requireGrid()) return;
+		const m = data.meta();
+		const bpb = Math.round(n);
+		if (bpb < 2 || bpb > 12) return;
+		if (bpb === 4) Reflect.deleteProperty(m, "bpb");
+		else m.bpb = bpb;
+		if (grid.dyn() && m.beats) {
+			const first = m.downs?.[0];
+			const i0 = first === void 0 ? 0 : Math.max(0, m.beats.findIndex((x) => Math.abs(x - first) < .002));
+			m.downs = m.beats.filter((_, i) => ((i - i0) % bpb + bpb) % bpb === 0).map(grid.r3);
+		}
+		m.auto = markEdited(m.auto);
+		notify(`Takt: ${bpb}/4`);
+		commit();
+	};
 	/** Das ganze Grid um ms Millisekunden verschieben. */
 	const shift = (ms) => {
 		if (!requireGrid()) return;
@@ -763,9 +775,10 @@ function createGridActions({ state, engine, grid, data, notify, changed, now = (
 		const sn = grid.snap(engine.cur());
 		if (grid.dyn() && m.beats) {
 			const i0 = m.beats.findIndex((x) => x === sn);
-			m.downs = m.beats.filter((_, i) => ((i - i0) % 4 + 4) % 4 === 0).map(grid.r3);
+			const n = beatsPerBar(m);
+			m.downs = m.beats.filter((_, i) => ((i - i0) % n + n) % n === 0).map(grid.r3);
 		} else m.off = sn;
-		notify("Taktanfang gesetzt (4/4)");
+		notify(`Taktanfang gesetzt (${beatsPerBar(m)}/4)`);
 		commit();
 	};
 	/** Den nächsten Beat zur Eins machen. Aus dem Deck: ohne Grid der Hinweis aufs Tippen oder Erkennen. */
@@ -823,6 +836,7 @@ function createGridActions({ state, engine, grid, data, notify, changed, now = (
 		nudgeBpm,
 		scaleBpm,
 		shift,
+		setBeatsPerBar,
 		beatHere,
 		oneHere,
 		oneHereInSheet,
@@ -852,8 +866,6 @@ function createState(song, tracks) {
 		meta: JSON.parse(JSON.stringify(song.deck ?? {})),
 		nnBusy: null,
 		nnHave: {},
-		stemBusy: null,
-		stemHave: false,
 		beatMsg: "",
 		gone: false
 	};
@@ -1021,7 +1033,7 @@ function createLoopControls({ state, engine, grid, data, notify, changed, newId 
 	};
 }
 // src/features/player/beat-detection.ts
-var message$3 = (e) => e instanceof Error ? e.message : String(e);
+var message$2 = (e) => e instanceof Error ? e.message : String(e);
 function createBeatDetection({ state, grid, data, changed, progress, notify, saveSetting, settings, detectBeats, decodeTrack, nn }) {
 	const alive = (my) => !state.gone && my === state.idx;
 	/** Klassische Erkennung auf dem dekodierten Mono-Signal. */
@@ -1086,7 +1098,7 @@ function createBeatDetection({ state, grid, data, changed, progress, notify, sav
 			changed();
 		} catch (e) {
 			state.nnBusy = null;
-			state.beatMsg = message$3(e) === "abgebrochen" ? "" : "Erkennung mit neuronalem Netz fehlgeschlagen: " + message$3(e);
+			state.beatMsg = message$2(e) === "abgebrochen" ? "" : "Erkennung mit neuronalem Netz fehlgeschlagen: " + message$2(e);
 			changed();
 		}
 	};
@@ -1114,7 +1126,7 @@ function createBeatDetection({ state, grid, data, changed, progress, notify, sav
 		} catch (e) {
 			state.nnBusy = null;
 			changed();
-			if (e?.name !== "AbortError") notify("Download fehlgeschlagen: " + message$3(e), 4500);
+			if (e?.name !== "AbortError") notify("Download fehlgeschlagen: " + message$2(e), 4500);
 		}
 	};
 	/** Nach dem Dekodieren: vorhandene Netze erkennen und, wenn noch kein Grid steht, automatisch eines erkennen. */
@@ -1784,10 +1796,10 @@ var GAPS = [
 	3,
 	5
 ];
-var baseName$1 = (name) => name.replace(/\.[^.]+$/, "");
+var baseName = (name) => name.replace(/\.[^.]+$/, "");
 /** Kompakte Leiste unten (Abspielen, Titel oder Spurwahl, Looper, Tempo, Position). */
 function compactHtml(vm) {
-	const nm = `<div class="nm2">${vm.tracks.length > 1 ? `<select class="inp" id="tsel">${vm.tracks.map((t, i) => `<option value="${i}"${i === vm.idx ? " selected" : ""}>${esc(baseName$1(t.name))}</option>`).join("")}</select>` : `<b>${esc(vm.title || baseName$1(vm.tracks[0]?.name ?? ""))}</b>`}<span class="num"><span id="cur">${fmtTime(vm.cur)}</span> / <span id="dur">${fmtTime(vm.dur)}</span></span></div>`;
+	const nm = `<div class="nm2">${vm.tracks.length > 1 ? `<select class="inp" id="tsel">${vm.tracks.map((t, i) => `<option value="${i}"${i === vm.idx ? " selected" : ""}>${esc(baseName(t.name))}</option>`).join("")}</select>` : `<b>${esc(vm.title || baseName(vm.tracks[0]?.name ?? ""))}</b>`}<span class="num"><span id="cur">${fmtTime(vm.cur)}</span> / <span id="dur">${fmtTime(vm.dur)}</span></span></div>`;
 	const rates = [.../* @__PURE__ */ new Set([...RATES, vm.rate])].sort((x, y) => x - y);
 	return `<div class="in">
       <div class="row" style="gap:8px;flex-wrap:nowrap">
@@ -1806,7 +1818,14 @@ function gridSheetHtml(vm) {
       <div class="sh-r s5"><button class="dk-b" id="gh">÷2</button><button class="dk-b" id="gd">×2</button><button class="dk-b" id="tap2">TAP</button><button class="dk-b" id="gb" title="Nächste Grid-Linie auf die aktuelle Stelle ziehen">Beat hier</button><button class="dk-b" id="g1" title="Nächsten Beat zur Eins machen">Eins hier</button></div>
       <div class="sh-r s5"><button class="dk-b" data-sh="-50">−50 ms</button><button class="dk-b" data-sh="-10">−10</button><button class="dk-b ${vm.drag ? "lit" : ""}" id="gdrag" title="In der Wellenform ziehen verschiebt das Grid">Ziehen</button><button class="dk-b" data-sh="10">+10</button><button class="dk-b" data-sh="50">+50 ms</button></div>
       <div class="sh-r s3"><button class="dk-b" id="gcl">Klassisch erkennen</button><button class="dk-b" id="gdel">Grid löschen</button><button class="dk-b ${vm.quant ? "lit" : ""}" id="gq" title="IN, OUT, Auto-Loop und Marken rasten am Grid ein">Einrasten</button></div>
-      <div class="sh-t">Neuronales Netz „Beat This!“ <small>optional, genauer, auch bei Tempowechseln</small></div>
+      ${vm.bpb === void 0 ? "" : `<div class="sh-t">Takt <small>Schläge pro Takt (Viertel)</small></div><div class="sh-seg" id="bpbs" role="radiogroup" aria-label="Schläge pro Takt">${[
+		2,
+		3,
+		4,
+		5,
+		6,
+		7
+	].map((n) => `<button role="radio" aria-checked="${n === vm.bpb}" data-bpb="${n}" class="${n === vm.bpb ? "on" : ""}"><b>${n}/4</b></button>`).join("")}</div>`}<div class="sh-t">Neuronales Netz „Beat This!“ <small>optional, genauer, auch bei Tempowechseln</small></div>
       <div class="sh-seg" id="nnm" role="radiogroup" aria-label="Neuronales Netz wählen">${vm.models.map((m) => `<button role="radio" aria-checked="${m.selected}" data-nm="${m.key}" class="${m.selected ? "on" : ""}" ${vm.busy ? "disabled" : ""}><b>${m.label}</b><span>${m.size} · ${m.have ? "geladen" : "nicht geladen"}</span></button>`).join("")}</div>
       <div class="sh-r s2">
         ${vm.busy ? "<button class=\"dk-b\" id=\"nnc\">Abbrechen</button><span></span>" : vm.have ? "<button class=\"dk-b lit\" id=\"nnr\">Mit neuronalem Netz erkennen</button><button class=\"dk-b\" id=\"nnd\">Löschen</button>" : "<button class=\"dk-b lit\" id=\"nnl\">Neuronales Netz laden</button><span></span>"}</div>
@@ -1820,7 +1839,7 @@ var HINT = "<div class=\"dk-hint\"><b>So funktioniert das Deck</b><ul><li><b>IN<
 function deckHtml(vm) {
 	return `<div class="dk">
       <div class="dk-h"><div class="dk-t">${vm.tracks.length > 1 ? `<select class="inp" id="dsel">${vm.tracks.map((t, i) => `<option value="${i}"${i === vm.idx ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select>` : esc(vm.tracks[0]?.name ?? "")}</div>
-        <span class="dk-zm"><button class="dk-b s" id="zo" aria-label="Verkleinern">−</button><span>Zoom</span><button class="dk-b s" id="zi" aria-label="Vergrößern">+</button></span><button class="dk-b s" id="dx" aria-label="Schließen">${I.x}</button></div>
+        ${vm.canRemoveTrack ? `<button class="dk-b s" id="dtr" aria-label="Diese Spur löschen" title="Diese Spur löschen">${I.x}</button>` : ""}<span class="dk-zm"><button class="dk-b s" id="zo" aria-label="Verkleinern">−</button><span>Zoom</span><button class="dk-b s" id="zi" aria-label="Vergrößern">+</button></span><button class="dk-b s" id="dx" aria-label="Schließen">${I.x}</button></div>
       ${vm.showHint ? HINT : ""}
       <canvas id="wz" class="wz" aria-label="Wellenform, ziehen zum Spulen, Loop-Marken ziehen zum Verschieben"></canvas>
       <canvas id="wo" class="wo" aria-label="Übersicht, tippen zum Springen"></canvas>
@@ -1841,22 +1860,9 @@ function deckHtml(vm) {
         <button class="dk-b ${vm.train ? "lit" : ""}" id="tr" title="Alle zwei Runden 5 % schneller">Training</button>
         <select class="inp" id="gp" aria-label="Pause zwischen den Runden">${GAPS.map((g) => `<option value="${g}"${g === vm.gap ? " selected" : ""}>${g ? "Pause " + g + " s" : "Pause aus"}</option>`).join("")}</select></div>
       <div class="dk-r rs"><i>${vm.bpmText}<small>${vm.bpmLabel}</small></i>
-        <button class="dk-b" id="tap">TAP</button><button class="dk-b" id="grid" title="Taktanfang an die aktuelle Stelle setzen">Eins hier</button><button class="dk-b ${vm.gridOpen ? "lit" : ""}" id="gedit">Grid ▸</button>${vm.stemsAvailable ? `<button class="dk-b ${vm.stemsOpen ? "lit" : ""}" id="stedit" title="Schlagzeug, Bass, Gesang und Rest in eigene Spuren trennen">Stems ▸</button>` : ""}</div>
+        <button class="dk-b" id="tap">TAP</button><button class="dk-b" id="grid" title="Taktanfang an die aktuelle Stelle setzen">Eins hier</button><button class="dk-b ${vm.gridOpen ? "lit" : ""}" id="gedit">Grid ▸</button></div>
       <div class="dk-r sv"><button class="dk-b s3" id="sv">+ Loop</button><div class="dk-chips">${vm.loops.length ? vm.loops.map((l) => `<span class="dk-chip"><button data-l="${l.id}">${esc(l.name)} <small>${l.aText}</small></button><button data-x="${l.id}" aria-label="Löschen">×</button></span>`).join("") : "<span class=\"mut small\">Gespeicherte Loops erscheinen hier</span>"}</div></div>
-      ${vm.gridOpen ? vm.gridSheet : ""}${vm.stemsOpen ? vm.stemsSheet ?? "" : ""}
-    </div>`;
-}
-/** Blatt "Stems" im Deck: Spurtrennung mit HTDemucs, optional und nur auf Wunsch geladen. */
-function stemsSheetHtml(vm) {
-	const action = vm.busy ? "<button class=\"dk-b\" id=\"stc\">Abbrechen</button><span></span>" : vm.have ? `<button class="dk-b lit" id="str"${vm.tooLong ? " disabled" : ""}>Spuren trennen</button><button class="dk-b" id="std">Modell löschen</button>` : "<button class=\"dk-b lit\" id=\"stl\">Modell laden</button><span></span>";
-	return `<div class="dk-sheet" id="stsheet">
-      <div class="sh-h"><b>Stems</b><span class="mut">${esc(vm.label)}</span><button class="dk-b s" id="stx" aria-label="Schließen">${I.x}</button></div>
-      <div class="sh-t">Spuren trennen <small>Schlagzeug, Bass, Gesang und Rest als eigene Spuren</small></div>
-      <div class="sh-r s2">${action}</div>
-      <div class="sh-bar"><i id="stp" style="width:${vm.percent}%"></i></div>
-      <small class="sh-n" id="stt">${esc(vm.status)}</small>
-      ${vm.tooLong ? `<small class="sh-n">Diese Spur ist länger als ${vm.maxMinutes} Minuten und wird nicht getrennt, sonst reicht der Arbeitsspeicher nicht.</small>` : ""}
-      <small class="sh-n mut">${esc(vm.note)}. Modell ${esc(vm.size)}, einmaliger Download von huggingface.co (nur die Modelldatei, es werden keine Daten von dir gesendet). HTDemucs von Meta, MIT-Lizenz. Die Trennung läuft auf dem Gerät und dauert je nach Gerät deutlich länger als das Stück selbst; die Ergebnisse (rund 40 MB je Spur und vier Minuten) bleiben im Speicher des Geräts.</small>
+      ${vm.gridOpen ? vm.gridSheet : ""}
     </div>`;
 }
 // src/features/player/compact-view.ts
@@ -1927,10 +1933,9 @@ function createCompactView({ el, state, engine, actions }) {
 * Das Deck: Vollbild-Ansicht mit Wellenform, Transport, Loop-Pult, Cues, Tempo, Grid und gespeicherten Loops.
 * Aus dem Zustand entsteht ein View-Model (html.ts macht daraus das HTML), danach werden die Knöpfe mit den Steuerungen verbunden.
 */
-function createDeckView({ state, engine, grid, data, loops, gridActions, detection, notify, actions, quantOn, settings, models, formatBytes, removeModel, stems }) {
+function createDeckView({ state, engine, grid, data, loops, gridActions, detection, notify, actions, quantOn, settings, models, formatBytes, removeModel, trackRemoval }) {
 	let deck = null;
 	let gridOpen = false;
-	let stemsOpen = false;
 	let gridDrag = false;
 	let lastPaint = 0;
 	const q = (sel) => $(sel, deck ?? document);
@@ -1955,6 +1960,7 @@ function createDeckView({ state, engine, grid, data, loops, gridActions, detecti
 			beatCount: m.beats ? m.beats.length : 0,
 			bpm: m.bpm,
 			drag: gridDrag,
+			bpb: beatsPerBar(m),
 			quant: quantOn(),
 			models: Object.entries(models).map(([key, v]) => ({
 				key,
@@ -1968,23 +1974,6 @@ function createDeckView({ state, engine, grid, data, loops, gridActions, detecti
 			have,
 			status: busy ? `${busy.stage} ${Math.round(busy.p * 100)} %` : have ? "Bereit, die Erkennung läuft auf dem Gerät" : "Dieses neuronale Netz ist noch nicht geladen",
 			note: models[sel]?.note ?? ""
-		};
-	};
-	const stemsModel = () => {
-		const busy = state.stemBusy;
-		const have = state.stemHave;
-		const s = stems;
-		return {
-			label: s?.label ?? "",
-			size: s?.size ?? "",
-			have,
-			busy: !!busy,
-			kind: busy?.kind ?? "",
-			percent: busy ? Math.round(busy.p * 100) : 0,
-			status: busy ? `${busy.stage} ${Math.round(busy.p * 100)} %` : have ? "Bereit, die Trennung läuft auf dem Gerät" : "Das Modell ist noch nicht geladen",
-			note: s?.note ?? "",
-			tooLong: !!s && engine.dur() > s.maxSeconds,
-			maxMinutes: s ? Math.round(s.maxSeconds / 60) : 0
 		};
 	};
 	const deckModel = () => {
@@ -2024,9 +2013,7 @@ function createDeckView({ state, engine, grid, data, loops, gridActions, detecti
 				name: l.name,
 				aText: ft(l.a)
 			})),
-			stemsAvailable: !!stems,
-			stemsOpen,
-			stemsSheet: stemsOpen ? stemsSheetHtml(stemsModel()) : ""
+			canRemoveTrack: !!trackRemoval?.canRemove()
 		};
 	};
 	const paint = () => {
@@ -2073,13 +2060,6 @@ function createDeckView({ state, engine, grid, data, loops, gridActions, detecti
 	};
 	/** Nur Fortschrittsbalken und -text der neuronalen Erkennung. */
 	const progress = () => {
-		if (deck && state.stemBusy) {
-			const bar = qo("#stp");
-			const tx = qo("#stt");
-			const pct = Math.round(state.stemBusy.p * 100);
-			if (bar) bar.style.width = pct + "%";
-			if (tx) tx.textContent = `${state.stemBusy.stage} ${pct} %`;
-		}
 		if (!deck || !state.nnBusy) return;
 		const bar = qo("#nnp");
 		const tx = qo("#nnt");
@@ -2094,7 +2074,7 @@ function createDeckView({ state, engine, grid, data, loops, gridActions, detecti
 		bindTransport();
 		bindLoopPad();
 		bindGrid();
-		bindStems();
+		bindTrackRemoval();
 		bindCues();
 		bindSavedLoops();
 		bindWaveforms();
@@ -2182,31 +2162,11 @@ function createDeckView({ state, engine, grid, data, loops, gridActions, detecti
 		};
 		if (gridOpen) bindGridSheet();
 	}
-	function bindStems() {
-		const open = qo("#stedit");
-		if (!open || !stems) return;
-		open.onclick = () => {
-			stemsOpen = !stemsOpen;
-			if (stemsOpen) stems.control.refresh();
-			render();
-		};
-		if (!stemsOpen) return;
-		q("#stx").onclick = () => {
-			stemsOpen = false;
-			render();
-		};
-		const stl = qo("#stl");
-		if (stl) stl.onclick = () => void stems.control.download();
-		const str = qo("#str");
-		if (str) str.onclick = () => void stems.control.run();
-		const stc = qo("#stc");
-		if (stc) stc.onclick = () => state.stemBusy?.cancel();
-		const std = qo("#std");
-		if (std) std.onclick = async () => {
-			if (!confirm(`${stems.label} vom Gerät löschen? Du kannst es später neu laden.`)) return;
-			await stems.removeModel();
-			state.stemHave = false;
-			render();
+	function bindTrackRemoval() {
+		const dtr = qo("#dtr");
+		if (dtr && trackRemoval) dtr.onclick = async () => {
+			if (!confirm("Diese Spur vom Gerät löschen? Das lässt sich nicht rückgängig machen.")) return;
+			if (await trackRemoval.removeCurrent()) render();
 		};
 	}
 	function bindGridSheet() {
@@ -2227,6 +2187,7 @@ function createDeckView({ state, engine, grid, data, loops, gridActions, detecti
 			render();
 			if (gridDrag) notify("In der Wellenform ziehen verschiebt das Grid");
 		};
+		all("[data-bpb]").forEach((x) => x.onclick = () => gridActions.setBeatsPerBar(+(x.dataset["bpb"] ?? 4)));
 		q("#gcl").onclick = () => void detection.reanalyse(gridActions.reset);
 		q("#gdel").onclick = gridActions.clear;
 		q("#gq").onclick = () => {
@@ -2395,129 +2356,37 @@ function createTrackData({ state, getSong, saveSong, persist }) {
 		save
 	};
 }
-// src/features/player/stems.ts
-/**
-* Spurtrennung im Player: Modell laden (nur nach Tastendruck), Spuren trennen, die Ergebnisse als neue Spuren
-* des Songs ablegen. Die Spuren erscheinen danach in der Spurwahl und lassen sich wie jede andere Spur abspielen,
-* mit eigenem Grid, Cues und Loops.
-*/
-var baseName = (name) => name.replace(/\.[^.]+$/, "");
-var message$2 = (e) => e instanceof Error ? e.message : String(e);
-function createStemControl(deps) {
-	const { state } = deps;
-	/** Das Modell erkennen, wenn die Ansicht geöffnet wird. */
-	const refresh = async () => {
-		state.stemHave = await deps.model.has();
-		deps.changed();
-	};
-	const download = async () => {
-		if (state.stemBusy) return;
-		const ctl = new AbortController();
-		state.stemBusy = {
-			kind: "dl",
-			p: 0,
-			stage: "Lade",
-			cancel: () => ctl.abort()
-		};
-		deps.changed();
-		try {
-			await deps.model.download((p) => {
-				if (state.stemBusy) state.stemBusy.p = p;
-				deps.progress();
-			}, ctl.signal);
-			state.stemHave = true;
-			state.stemBusy = null;
-			deps.changed();
-			deps.notify("Spurtrennung geladen");
-		} catch (e) {
-			state.stemBusy = null;
-			deps.changed();
-			if (e?.name !== "AbortError") deps.notify("Download fehlgeschlagen: " + message$2(e), 4500);
+// src/features/player/tracks.ts
+/** Eine Spur aus dem Song entfernen: Datei, Eintrag im Song, Deck-Daten, gespeicherte Loops. */
+function createTrackRemoval({ state, files, getSong, saveSong, persist, loadTrack, tracksChanged }) {
+	/** Gibt es mehr als eine Spur? Die letzte bleibt immer. */
+	const canRemove = () => state.tracks.length > 1;
+	/** Die gewählte Spur entfernen. Liefert false, wenn es die einzige Spur ist. */
+	const removeCurrent = async () => {
+		if (!canRemove()) return false;
+		const id = currentTrack(state).id;
+		const song = await getSong(state.song.id);
+		if (song) {
+			song["tracks"] = (song["tracks"] ?? []).filter((t) => t !== id);
+			const deck = { ...song["deck"] ?? {} };
+			Reflect.deleteProperty(deck, id);
+			song["deck"] = deck;
+			song["loops"] = (song["loops"] ?? []).filter((l) => l.file !== id);
+			await saveSong(song);
 		}
-	};
-	/** Schreibt eine Spur als Datei und hängt sie an den Song. */
-	const store = async (title, channels) => {
-		const blob = deps.encode(channels);
-		const id = deps.uid();
-		const name = `${title}.wav`;
-		await deps.files.put({
-			id,
-			name,
-			type: "audio/wav",
-			size: blob.size,
-			blob
-		});
-		return {
-			id,
-			name,
-			blob
-		};
-	};
-	const run = async () => {
-		if (state.stemBusy) return;
-		const source = currentTrack(state);
-		if (!source.blob) return;
-		if (deps.duration() > deps.maxSeconds) {
-			deps.notify(`Die Spur ist zu lang für die Trennung auf dem Gerät (höchstens ${Math.round(deps.maxSeconds / 60)} Minuten).`, 5e3);
-			return;
-		}
-		const idx = state.idx;
-		const job = deps.separate(source.blob, (p, stage) => {
-			if (state.stemBusy) {
-				state.stemBusy.p = p;
-				state.stemBusy.stage = stage;
-				deps.progress();
-			}
-		});
-		state.stemBusy = {
-			kind: "run",
-			p: 0,
-			stage: "Starte",
-			cancel: () => job.cancel()
-		};
-		deps.changed();
-		try {
-			const stems = await job.promise;
-			if (state.gone) return;
-			const title = baseName(source.name ?? "Spur");
-			const made = [];
-			for (const [key, label] of Object.entries(deps.names)) {
-				const s = stems[key];
-				if (s) made.push(await store(`${title} · ${label}`, s));
-			}
-			const rest = Object.entries(stems).filter(([k]) => k !== "vocals");
-			const first = rest[0]?.[1];
-			if (first) {
-				const mix = [new Float32Array(first[0].length), new Float32Array(first[1].length)];
-				for (const [, s] of rest) for (let c = 0; c < 2; c++) {
-					const dst = mix[c];
-					const src = s[c];
-					if (dst && src) for (let i = 0; i < dst.length; i++) dst[i] = (dst[i] ?? 0) + (src[i] ?? 0);
-				}
-				made.push(await store(`${title} · ${deps.backingName}`, mix));
-			}
-			const song = await deps.getSong(state.song.id);
-			if (song) {
-				song["tracks"] = [...song["tracks"] ?? [], ...made.map((t) => t.id)];
-				await deps.saveSong(song);
-			}
-			deps.persist();
-			state.tracks.push(...made);
-			state.stemBusy = null;
-			state.idx = Math.min(idx, state.tracks.length - 1);
-			deps.tracksChanged();
-			deps.changed();
-			deps.notify(`${made.length} neue Spuren in der Spurwahl`, 4e3);
-		} catch (e) {
-			state.stemBusy = null;
-			deps.changed();
-			if (message$2(e) !== "abgebrochen") deps.notify("Trennung fehlgeschlagen: " + message$2(e), 6e3);
-		}
+		await files.del(id);
+		persist();
+		Reflect.deleteProperty(state.meta, id);
+		state.loops = state.loops.filter((l) => l.file !== id);
+		state.tracks.splice(state.idx, 1);
+		state.idx = Math.min(state.idx, state.tracks.length - 1);
+		tracksChanged();
+		loadTrack();
+		return true;
 	};
 	return {
-		refresh,
-		download,
-		run
+		canRemove,
+		removeCurrent
 	};
 }
 // src/storage/backup/base64.ts
@@ -2589,8 +2458,8 @@ function createBackupService({ songs, files, settings, now = () => /* @__PURE__ 
 		return new Blob([JSON.stringify(out)], { type: "application/json" });
 	}
 	/**
-	* Sicherung einspielen. Erst wird alles geprüft und entschlüsselt, dann geschrieben. Bei einem Fehler davor
-	* bleibt der Bestand unverändert. Vorhandene Einträge mit gleicher Kennung werden überschrieben.
+	* Sicherung einspielen. Erst wird alles geprüft und entschlüsselt, dann geschrieben. Bei einem Fehler davor oder
+	* beim Schreiben bleibt der Bestand unverändert (das Schreiben wird zurückgenommen). Vorhandene Einträge mit gleicher Kennung werden überschrieben.
 	*/
 	async function importBackup(file) {
 		const doc = parseBackup(await file.text());
@@ -2608,9 +2477,36 @@ function createBackupService({ songs, files, settings, now = () => /* @__PURE__ 
 			}
 		});
 		const songList = doc.songs ?? [];
-		for (const f of decoded) await files.put(f);
-		for (const s of songList) await songs.put(s);
-		if (doc.settings) settings.set(doc.settings);
+		const undo = [];
+		const before = settings.get();
+		try {
+			for (const f of decoded) {
+				const prev = await files.get(f.id);
+				await files.put(f);
+				undo.push(prev ? () => files.put(prev) : () => files.del(f.id));
+			}
+			for (const s of songList) {
+				const prev = await songs.get(s.id);
+				await songs.put(s);
+				undo.push(prev ? () => songs.put(prev) : () => songs.del(s.id));
+			}
+			if (doc.settings) settings.set(doc.settings);
+		} catch (e) {
+			let failed = 0;
+			for (const u of undo.reverse()) try {
+				await u();
+			} catch {
+				failed++;
+			}
+			try {
+				settings.reset();
+				settings.set(before);
+			} catch {
+				failed++;
+			}
+			const why = e instanceof Error ? e.message : String(e);
+			throw new Error(failed ? `Einspielen fehlgeschlagen (${why}). Das Zurücksetzen gelang nicht vollständig.` : `Einspielen fehlgeschlagen (${why}). Der vorherige Stand ist unverändert.`);
+		}
 		return {
 			songs: songList.length,
 			files: decoded.length
@@ -4570,38 +4466,6 @@ async function decodeTrack(blob) {
 		buf
 	};
 }
-// src/audio/wav.ts
-/** WAV-Datei (16 Bit, PCM) aus Kanälen schreiben. Die Werte werden auf ±1 begrenzt. */
-function encodeWav(channels, sampleRate) {
-	const n = channels[0]?.length ?? 0;
-	const ch = channels.length;
-	const bytes = n * ch * 2;
-	const buf = new ArrayBuffer(44 + bytes);
-	const v = new DataView(buf);
-	const text = (at, s) => {
-		for (let i = 0; i < s.length; i++) v.setUint8(at + i, s.charCodeAt(i));
-	};
-	text(0, "RIFF");
-	v.setUint32(4, 36 + bytes, true);
-	text(8, "WAVE");
-	text(12, "fmt ");
-	v.setUint32(16, 16, true);
-	v.setUint16(20, 1, true);
-	v.setUint16(22, ch, true);
-	v.setUint32(24, sampleRate, true);
-	v.setUint32(28, sampleRate * ch * 2, true);
-	v.setUint16(32, ch * 2, true);
-	v.setUint16(34, 16, true);
-	text(36, "data");
-	v.setUint32(40, bytes, true);
-	let at = 44;
-	for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++) {
-		const x = Math.max(-1, Math.min(1, channels[c]?.[i] ?? 0));
-		v.setInt16(at, Math.round(x < 0 ? x * 32768 : x * 32767), true);
-		at += 2;
-	}
-	return new Blob([buf], { type: "audio/wav" });
-}
 // src/ai/BeatThisEngine.ts
 function createBeatThisEngine(deps) {
 	/** Liefert Beats und Taktanfänge in Sekunden. cancel() bricht ab (Meldung "abgebrochen"). */
@@ -4811,107 +4675,6 @@ var BEAT_THIS_MODELS = {
 	}
 };
 var isBeatThisModel = (id) => Object.hasOwn(BEAT_THIS_MODELS, id);
-// src/ai/StemEngine.ts
-function createStemEngine(deps) {
-	/** Liefert vier Stereospuren. cancel() bricht ab (Meldung "abgebrochen"). */
-	function separate(blob, modelId, onProgress) {
-		let worker = null;
-		let dead = false;
-		let rejectAll = null;
-		return {
-			promise: (async () => {
-				onProgress?.(0, "Audio vorbereiten");
-				const [left, right] = await deps.decodeToStereo44k(blob);
-				if (dead) throw new Error("abgebrochen");
-				const model = await deps.models.load(modelId);
-				if (!model) throw new Error("Modell nicht geladen");
-				return new Promise((ok, no) => {
-					rejectAll = no;
-					if (dead) return no(/* @__PURE__ */ new Error("abgebrochen"));
-					const w = worker = deps.createWorker();
-					w.onmessage = (e) => {
-						const d = e.data;
-						if (d.type === "progress") onProgress?.(d.p, d.stage);
-						else {
-							w.terminate();
-							if (d.type === "done") ok(d.stems);
-							else no(new Error(d.error));
-						}
-					};
-					w.onerror = (e) => {
-						w.terminate();
-						no(new Error(e.message || "Worker-Fehler"));
-					};
-					w.postMessage({
-						left,
-						right,
-						model,
-						base: deps.baseUrl,
-						threads: deps.threads()
-					}, [
-						left.buffer,
-						right.buffer,
-						model
-					]);
-				});
-			})(),
-			cancel() {
-				dead = true;
-				worker?.terminate();
-				rejectAll?.(/* @__PURE__ */ new Error("abgebrochen"));
-			}
-		};
-	}
-	return { separate };
-}
-var STEM_BASE = `https://huggingface.co/timcsy/demucs-web-onnx/resolve/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d/`;
-var STEM_MODELS = { htdemucs: {
-	id: "htdemucs",
-	label: "HTDemucs",
-	file: "htdemucs_embedded.onnx",
-	bytes: 0xac2bde6,
-	sha: "e5e425c17683f163a472462eb5f5a4ffcd11c31858d57fbd0833b012d8b88077",
-	note: "trennt Schlagzeug, Bass, Gesang und den Rest, braucht viel Arbeitsspeicher und Zeit"
-} };
-/** Die vier Spuren des Modells in der Reihenfolge seiner Ausgabe. */
-var STEM_NAMES = [
-	"drums",
-	"bass",
-	"other",
-	"vocals"
-];
-/** Deutsche Bezeichnungen für die Anzeige. */
-var STEM_LABELS = {
-	drums: "Schlagzeug",
-	bass: "Bass",
-	other: "Andere Instrumente",
-	vocals: "Gesang"
-};
-/** Abtastrate, mit der das Modell trainiert wurde und rechnet. */
-var STEM_RATE = 44100;
-/** Länge eines Abschnitts in Samples (7,8 s), fest im Modell. */
-var SEGMENT = 343980;
-/** Spektrogramm: Fenstergröße, Schritt, Frequenzbins (ohne Nyquist) und Zeitschritte pro Abschnitt. */
-var NFFT = 4096;
-var HOP = 1024;
-(() => {
-	const w = new Float32Array(NFFT);
-	for (let i = 0; i < NFFT; i++) w[i] = .5 - .5 * Math.cos(2 * Math.PI * i / NFFT);
-	return w;
-})();
-1 / Math.sqrt(NFFT);
-1 / Math.sqrt(NFFT);
-Math.ceil(SEGMENT / HOP);
-Math.floor(.75 * SEGMENT);
-(() => {
-	const w = new Float32Array(SEGMENT);
-	const half = Math.floor(SEGMENT / 2);
-	for (let i = 0; i < half; i++) w[i] = i + 1;
-	for (let i = half; i < SEGMENT; i++) w[i] = SEGMENT - i;
-	const max = Math.max(half, SEGMENT - half);
-	for (let i = 0; i < SEGMENT; i++) w[i] = (w[i] ?? 0) / max;
-	return w;
-})();
 // src/features/metronome/model.ts
 /**
 * Metronom: Einstellungen und ihre Regeln als reine Funktionen (kein DOM, kein Audio, keine Zeit).
@@ -5617,19 +5380,20 @@ async function decodeToMono22k(blob) {
 	}
 	return out;
 }
-/** Audio dekodieren und auf 44,1 kHz Stereo bringen (Mono wird auf beide Kanäle gelegt). */
-async function decodeToStereo44k(blob) {
-	const w = globalThis;
-	const Context = w.OfflineAudioContext ?? w.webkitOfflineAudioContext;
-	if (!Context) throw new Error("Audio-Dekodierung wird nicht unterstützt");
-	const ctx = new Context(2, 1, 44100);
-	const data = await blob.arrayBuffer();
-	const buf = await new Promise((ok, no) => {
-		const r = ctx.decodeAudioData(data, ok, no);
-		if (r && r.then) r.then(ok, no);
-	});
-	const left = Float32Array.from(buf.getChannelData(0));
-	return [left, buf.numberOfChannels > 1 ? Float32Array.from(buf.getChannelData(1)) : left.slice()];
+/**
+* Früher gab es eine Spurtrennung (HTDemucs, 172 MB). Wer das Modell damals geladen hat, bekommt den Speicher einmalig zurück.
+* Die Datei lag unter denselben Schlüsseln wie die Beat-This!-Modelle (Cache Storage und IndexedDB).
+*/
+var REMOVED_STEM_FLAG = "of:stem-model-purged";
+function purgeRemovedStemModel() {
+	try {
+		if (localStorage.getItem(REMOVED_STEM_FLAG)) return;
+		localStorage.setItem(REMOVED_STEM_FLAG, "1");
+	} catch {
+		return;
+	}
+	if (typeof caches !== "undefined") caches.open("openfret-nn-v1").then((c) => c.delete(new URL("./nn/htdemucs_embedded.onnx", location.href).href)).catch(() => void 0);
+	createIdbBinaryStore(indexedDB).delete("htdemucs").catch(() => void 0);
 }
 /** Die KI-Erkennung der laufenden App, verdrahtet mit Cache Storage, IndexedDB und Web Workern. */
 function createBrowserAi(options) {
@@ -5652,30 +5416,11 @@ function createBrowserAi(options) {
 		baseUrl: options.baseUrl
 	});
 	const detectClassic = createBeatDetector(() => new Worker(options.beatsWorkerUrl));
-	const stemModels = createModelManager({
-		models: STEM_MODELS,
-		baseUrl: STEM_BASE,
-		fetch: (url, init) => fetch(url, init),
-		caches: typeof caches === "undefined" ? void 0 : caches,
-		cacheName: "openfret-nn-v1",
-		cacheKey: (file) => new URL(`./nn/${file}`, location.href).href,
-		store: createIdbBinaryStore(indexedDB),
-		sha256: (data) => crypto.subtle.digest("SHA-256", data),
-		storage: navigator.storage,
-		setTimeout: (fn, ms) => setTimeout(fn, ms)
-	});
+	purgeRemovedStemModel();
 	return {
 		models,
 		beatThis,
-		detectClassic,
-		stemModels,
-		stems: createStemEngine({
-			models: stemModels,
-			createWorker: () => new Worker(options.stemsWorkerUrl),
-			decodeToStereo44k,
-			baseUrl: options.baseUrl,
-			threads: () => globalThis.crossOriginIsolated ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1)) : 1
-		})
+		detectClassic
 	};
 }
 // src/features/chords/diagram.ts
@@ -8549,7 +8294,6 @@ function createMoreView(d) {
 * audio (Wiedergabe), music (Rechnung) und ui.
 */
 var MAX_BUFFER_BYTES = 21e7;
-var MAX_STEM_SECONDS = 600;
 var noop = () => void 0;
 function createPlayerSystem(deps) {
 	let active = null;
@@ -8673,24 +8417,14 @@ function createPlayerSystem(deps) {
 			openDeck: () => deck.open(),
 			closed: () => compact.draw()
 		};
-		const stemControl = createStemControl({
+		const trackRemoval = createTrackRemoval({
 			state,
-			notify: toast,
-			changed,
-			tracksChanged: () => compact.draw(),
-			progress: () => deck.progress(),
-			separate: deps.stems.separate,
-			model: deps.stems.model,
-			encode: deps.stems.encode,
-			names: deps.stems.names,
-			backingName: "Begleitung ohne Gesang",
-			files: deps.stems.files,
-			uid: deps.stems.uid,
+			files: deps.files,
 			getSong: deps.getSong,
 			saveSong: deps.saveSong,
 			persist: deps.persist,
-			maxSeconds: MAX_STEM_SECONDS,
-			duration: () => engine.dur()
+			loadTrack,
+			tracksChanged: () => compact.draw()
 		});
 		compact = createCompactView({
 			el,
@@ -8713,14 +8447,7 @@ function createPlayerSystem(deps) {
 			models: deps.models,
 			formatBytes: deps.formatBytes,
 			removeModel: deps.removeModel,
-			stems: {
-				control: stemControl,
-				label: deps.stems.label,
-				size: deps.formatBytes(deps.stems.sizeBytes),
-				note: deps.stems.note,
-				maxSeconds: MAX_STEM_SECONDS,
-				removeModel: deps.stems.removeModel
-			}
+			trackRemoval
 		});
 		const live = (fn) => () => {
 			if (!state.gone) fn();
@@ -8830,8 +8557,7 @@ function startApp(options) {
 	const ai = createBrowserAi({
 		baseUrl: root,
 		beatsWorkerUrl: options.beatsWorkerUrl,
-		beatThisWorkerUrl: options.beatThisWorkerUrl,
-		stemsWorkerUrl: options.stemsWorkerUrl
+		beatThisWorkerUrl: options.beatThisWorkerUrl
 	});
 	const lib = createLibrary({
 		songs: storage.songs,
@@ -8863,22 +8589,7 @@ function startApp(options) {
 		},
 		models: BEAT_THIS_MODELS,
 		formatBytes: (b) => (b / 1048576).toFixed(b > 2e7 ? 0 : 1).replace(".", ",") + " MB",
-		removeModel: (id) => nnModels.remove(id),
-		stems: {
-			separate: (blob, onProgress) => ai.stems.separate(blob, "htdemucs", (p, stage) => onProgress(p, stage)),
-			model: {
-				has: () => ai.stemModels.has("htdemucs"),
-				download: (onProgress, signal) => ai.stemModels.download("htdemucs", onProgress, signal)
-			},
-			encode: (channels) => encodeWav(channels, STEM_RATE),
-			names: STEM_LABELS,
-			label: STEM_MODELS.htdemucs.label,
-			sizeBytes: STEM_MODELS.htdemucs.bytes,
-			note: STEM_MODELS.htdemucs.note,
-			removeModel: () => ai.stemModels.remove("htdemucs"),
-			files: storage.files,
-			uid: storage.uid
-		}
+		removeModel: (id) => nnModels.remove(id)
 	});
 	const chordDb = () => lib.chordDb();
 	const songs = createSongsView({
@@ -9000,4 +8711,4 @@ function startApp(options) {
 		fn: () => location.reload()
 	}));
 }
-export { $, $$, $opt, ACCENTS, ACCENT_NAMES, AUDIO_EXT, BEAT_THIS_BASE, BEAT_THIS_MODELS, BPM_MAX, BPM_MIN, ChromaticTuner, DEFAULTS, I, IMG_EXT, INST, MAX_BEATS, MIN_LOOP, Metronome, PD_SONGS, PolyphonicTuner, S, SIGNATURES, SOUNDS, STEM_BASE, STEM_LABELS, STEM_MODELS, STEM_NAMES, STEM_RATE, TABS, TEMPO_MARKS, TEXT_EXT, TUNINGS, accentKey, accentsOf, analyseBeats, analyzePitch, analyzeSpectrum, applyTheme, autoLoopRange, beatUnit, bpmLabel, canLoop, centsFrom, chordLineHtml, chordMidis, chordSvg, clamp, clampBpm, computeLoopOut, createAudioContextProvider, createBeatDetection, createBeatDetector, createBeatThisEngine, createBrowserAi, createBrowserAudio, createChordsView, createCompactView, createController, createDeckView, createEditView, createGridActions, createHoldRepeat, createId, createIdbBinaryStore, createImporter, createLibrary, createLoopControls, createMetronomeView, createModelManager, createMoreView, createPitchAnalyzer, createPlaybackEngine, createPlayerSystem, createSampler, createSettings, createSongView, createSongsView, createState, createStemControl, createStemEngine, createTrackData, createTunerView, currentTrack, decodeTrack, defaultAccents, download, dragMarker, encodeWav, engineConfig, enginePosition, esc, fft, filterSongs, fmtTime, freqToMidi, ft, groupKey, groupsOf, guessInstrument, hue, isBeatThisModel, isChord, isChordLine, isDownbeat, isIOS, isInTune, isTabLine, keepAwake, leave, lookupChord, loopInfo, main, makeGrid, markEdited, markRecent, mb, meterInfo, metronomeHtml, midiName, midiToFreq, mpm, nameToMidi, nav, noteName, onLeave, own, paintOverview, paintZoom, pal, parseChord, parseRoot, parseSong, pick, pickGoal, pickMarker, placeLens, polyRow, prefersFlat, pulseHtml, pulseLabel, pulsesHtml, pushHistory, readRecent, recentSongs, reduce, registerTap, reloadSettings, renderPdf, renderTabs, resetOverview, resizedLoopEnd, route, save, setLoopIn, setRoute, setTab, setTop, settings, sheet, signatureSheetHtml, smoothMidi, smoothStrings, songChords, songKeyRoot, songLinesHtml, songMetaLine, sortSongs, startApp, stemsSheetHtml, stepperHtml, storage, suffixLabel, summarizePcm, tabsHtml, tapTempo, tempoLines, tempoMarking, titleFromName, toast, trainingRate, transposeChord, tuningMidis, unzip, useSettings };
+export { $, $$, $opt, ACCENTS, ACCENT_NAMES, AUDIO_EXT, BEAT_THIS_BASE, BEAT_THIS_MODELS, BPM_MAX, BPM_MIN, ChromaticTuner, DEFAULTS, I, IMG_EXT, INST, MAX_BEATS, MIN_LOOP, Metronome, PD_SONGS, PolyphonicTuner, S, SIGNATURES, SOUNDS, TABS, TEMPO_MARKS, TEXT_EXT, TUNINGS, accentKey, accentsOf, analyseBeats, analyzePitch, analyzeSpectrum, applyTheme, autoLoopRange, beatUnit, bpmLabel, canLoop, centsFrom, chordLineHtml, chordMidis, chordSvg, clamp, clampBpm, computeLoopOut, createAudioContextProvider, createBeatDetection, createBeatDetector, createBeatThisEngine, createBrowserAi, createBrowserAudio, createChordsView, createCompactView, createController, createDeckView, createEditView, createGridActions, createHoldRepeat, createId, createIdbBinaryStore, createImporter, createLibrary, createLoopControls, createMetronomeView, createModelManager, createMoreView, createPitchAnalyzer, createPlaybackEngine, createPlayerSystem, createSampler, createSettings, createSongView, createSongsView, createState, createTrackData, createTrackRemoval, createTunerView, currentTrack, decodeTrack, defaultAccents, download, dragMarker, engineConfig, enginePosition, esc, fft, filterSongs, fmtTime, freqToMidi, ft, groupKey, groupsOf, guessInstrument, hue, isBeatThisModel, isChord, isChordLine, isDownbeat, isIOS, isInTune, isTabLine, keepAwake, leave, lookupChord, loopInfo, main, makeGrid, markEdited, markRecent, mb, meterInfo, metronomeHtml, midiName, midiToFreq, mpm, nameToMidi, nav, noteName, onLeave, own, paintOverview, paintZoom, pal, parseChord, parseRoot, parseSong, pick, pickGoal, pickMarker, placeLens, polyRow, prefersFlat, pulseHtml, pulseLabel, pulsesHtml, pushHistory, readRecent, recentSongs, reduce, registerTap, reloadSettings, renderPdf, renderTabs, resetOverview, resizedLoopEnd, route, save, setLoopIn, setRoute, setTab, setTop, settings, sheet, signatureSheetHtml, smoothMidi, smoothStrings, songChords, songKeyRoot, songLinesHtml, songMetaLine, sortSongs, startApp, stepperHtml, storage, suffixLabel, summarizePcm, tabsHtml, tapTempo, tempoLines, tempoMarking, titleFromName, toast, trainingRate, transposeChord, tuningMidis, unzip, useSettings };
