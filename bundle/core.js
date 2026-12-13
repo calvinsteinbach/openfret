@@ -3873,6 +3873,39 @@ function createStabilizer(opts = {}) {
 }
 // src/audio/Tuner.ts
 /** Stimmgeräte mit Mikrofon: chromatisch (ein Ton) und polyphon (alle Saiten gleichzeitig). */
+function createMicPool(getUserMedia, setTimer, graceMs = 600) {
+	let stream = null;
+	let pending = null;
+	let users = 0;
+	let gen = 0;
+	const live = (s) => s.getTracks().every((t) => t.readyState !== "ended");
+	return {
+		async acquire(c) {
+			users++;
+			gen++;
+			if (stream && live(stream)) return stream;
+			pending ??= getUserMedia(c).finally(() => pending = null);
+			try {
+				stream = await pending;
+			} catch (e) {
+				users--;
+				throw e;
+			}
+			return stream;
+		},
+		release(s, onClosed) {
+			users = Math.max(0, users - 1);
+			if (users > 0) return;
+			const my = ++gen;
+			setTimer(() => {
+				if (my !== gen || users > 0) return;
+				s.getTracks().forEach((t) => t.stop());
+				if (stream === s) stream = null;
+				onClosed();
+			}, graceMs);
+		}
+	};
+}
 var RAW_AUDIO = { audio: {
 	echoCancellation: false,
 	noiseSuppression: false,
@@ -3893,9 +3926,11 @@ var MicSession = class {
 		const c = this.deps.audio.ac();
 		this.deps.audio.audioMode("auto");
 		this.stopped = false;
-		const stream = await this.deps.getUserMedia(RAW_AUDIO);
+		const { mic } = this.deps;
+		const stream = mic ? await mic.acquire(RAW_AUDIO) : await this.deps.getUserMedia(RAW_AUDIO);
 		if (this.stopped) {
-			stream.getTracks().forEach((t) => t.stop());
+			if (mic) mic.release(stream, () => this.resetAudio());
+			else stream.getTracks().forEach((t) => t.stop());
 			return null;
 		}
 		this.stream = stream;
@@ -3918,8 +3953,16 @@ var MicSession = class {
 			this.source?.disconnect();
 		} catch {}
 		this.source = null;
-		this.stream?.getTracks().forEach((t) => t.stop());
+		const stream = this.stream;
 		this.stream = null;
+		if (this.deps.mic) {
+			if (stream) this.deps.mic.release(stream, () => this.resetAudio());
+			return;
+		}
+		stream?.getTracks().forEach((t) => t.stop());
+		this.resetAudio();
+	}
+	resetAudio() {
 		const { audio } = this.deps;
 		audio.audioMode("playback");
 		try {
@@ -5505,9 +5548,11 @@ function createBrowserAudio({ samplesUrl }) {
 		fetch: (url) => fetch(url),
 		onBlocked: () => window.dispatchEvent(new Event("of-audio-blocked"))
 	});
+	const getUserMedia = (c) => navigator.mediaDevices.getUserMedia(c);
 	const tunerDeps = {
 		audio: provider,
-		getUserMedia: (c) => navigator.mediaDevices.getUserMedia(c),
+		getUserMedia,
+		mic: createMicPool(getUserMedia, (fn, ms) => setTimeout(fn, ms)),
 		requestFrame: (cb) => requestAnimationFrame(cb),
 		cancelFrame: (h) => cancelAnimationFrame(h),
 		now: () => performance.now(),
@@ -5884,6 +5929,22 @@ function nameToMidi(name) {
 function tuningMidis(id) {
 	return (TUNINGS[id] ?? TUNINGS["guitar-standard"])[1].map(nameToMidi);
 }
+var TUNING_IDS = Object.keys(TUNINGS);
+/** Instrument einer Stimmung: der Teil der Kennung vor dem ersten Bindestrich (guitar, ukulele, bass, chromatic). */
+var instrumentOf = (id) => id.split("-")[0] ?? id;
+var known = (id) => TUNING_IDS.includes(id) ? id : "guitar-standard";
+/** Nächste (dir = 1) oder vorige (dir = -1) Stimmung, ringsum; so erreicht der Fußschalter alle Stimmungen. */
+function stepTuning(id, dir = 1) {
+	const i = TUNING_IDS.indexOf(known(id));
+	const n = TUNING_IDS.length;
+	return TUNING_IDS[(i + dir + n) % n];
+}
+/** Erste Stimmung des nächsten (dir = 1) oder vorigen (dir = -1) Instruments, ringsum. */
+function stepInstrument(id, dir = 1) {
+	const groups = [...new Set(TUNING_IDS.map(instrumentOf))];
+	const next = groups[(groups.indexOf(instrumentOf(known(id))) + dir + groups.length) % groups.length];
+	return TUNING_IDS.find((t) => instrumentOf(t) === next);
+}
 // src/features/tuner/display.ts
 /** Rechenhilfen der Stimmgerät-Anzeige: Haltezone, Zielnote, Abweichung. */
 /** Haltezone: einmal grün, bleibt grün bis 5,5 Cent; neu erst unter 3,2 Cent. */
@@ -5924,12 +5985,12 @@ function pickGoal(midi, notes) {
 /** Abweichung in Cent, auf ±50 begrenzt. */
 var centsFrom = (midi, goal) => Math.max(-50, Math.min(50, (midi - goal) * 100));
 var device_layout_default = {
-	image: [860, 1360],
+	image: [860, 1080],
 	body: [
 		60,
 		24,
 		800,
-		1282
+		1006
 	],
 	panel: [
 		92,
@@ -5951,7 +6012,7 @@ var device_layout_default = {
 		"chromatic": 50
 	},
 	knobPatch: 184,
-	knobFrames: 5,
+	knobFrames: 21,
 	micLed: [
 		430,
 		520,
@@ -5974,17 +6035,25 @@ var device_layout_default = {
 			6
 		]
 	},
-	footswitch: [
-		100,
-		792,
-		760,
-		1250
-	],
+	foot: {
+		"mic": [
+			100,
+			716,
+			424,
+			978
+		],
+		"tuning": [
+			436,
+			716,
+			760,
+			978
+		]
+	},
 	title: [
-		240,
-		664,
+		330,
+		650,
 		790,
-		790
+		722
 	],
 	titles: {
 		"polyphonic": "Polyphonic",
@@ -6019,7 +6088,8 @@ var grow = (r, d) => [
 * gut treffen lassen.
 */
 var PEDAL_HITS = {
-	foot: grow(device_layout_default.footswitch, 6),
+	foot: grow(device_layout_default.foot.mic, 6),
+	tuning: grow(device_layout_default.foot.tuning, 6),
 	knob: [
 		device_layout_default.knob.c[0] - 92,
 		device_layout_default.knob.c[1] - 72,
@@ -6088,7 +6158,8 @@ function createPedal(base = "./tuner/") {
 	const body = loadImage(`${base}body.webp`);
 	const glass = loadImage(`${base}glass.webp`);
 	const title = loadImage(`${base}title-chromatic.webp`);
-	const foot = loadImage(`${base}foot-down.webp`);
+	const foot = loadImage(`${base}foot-mic.webp`);
+	const footTuning = loadImage(`${base}foot-tuning.webp`);
 	const button = loadImage(`${base}button-down.webp`);
 	const knobs = Array.from({ length: device_layout_default.knobFrames }, (_, i) => loadImage(`${base}knob-${i}.webp`));
 	const led = {
@@ -6112,11 +6183,12 @@ function createPedal(base = "./tuner/") {
 			g.drawImage(body.img, 0, 0, w, h);
 			patch(g, title, device_layout_default.title, k, s.mode);
 			const f = Math.max(0, Math.min(1, s.mode)) * (knobs.length - 1);
-			const i0 = Math.floor(f);
+			const ki = Math.round(f);
 			const kr = box(kc[0], kc[1], KH);
-			patch(g, knobs[i0], kr, k, 1);
-			if (i0 + 1 < knobs.length) patch(g, knobs[i0 + 1], kr, k, f - i0);
-			patch(g, foot, grow(device_layout_default.footswitch, 26), k, s.foot);
+			if (knobs[ki].ok()) patch(g, knobs[ki], kr, k, 1);
+			else patch(g, knobs[ki < knobs.length / 2 ? 0 : knobs.length - 1], kr, k, 1);
+			patch(g, foot, grow(device_layout_default.foot.mic, 22), k, s.foot);
+			patch(g, footTuning, grow(device_layout_default.foot.tuning, 22), k, s.footTuning);
 			patch(g, button, box(bx, by, 40), k, s.button);
 			patch(g, led.mic, ledRects.mic, k, s.mic);
 			patch(g, led.needle, ledRects.needle, k, s.needle);
@@ -6160,8 +6232,15 @@ function drawFallback(g, k, s) {
 	rr(device_layout_default.panel, 34, "#111214");
 	rr(grow(WIN, device_layout_default.bezel), WIN_R + device_layout_default.bezel, "#2a2b2e");
 	rr(WIN, WIN_R, "#030304");
-	rr(device_layout_default.footswitch, 42, s.foot > .5 ? "#d6d4cf" : "#e3e1dc");
-	rr(grow(device_layout_default.footswitch, -32), 26, "#18191b");
+	for (const [r, on] of [[device_layout_default.foot.mic, s.foot], [device_layout_default.foot.tuning, s.footTuning]]) {
+		rr(r, 36, on > .5 ? "#d6d4cf" : "#e3e1dc");
+		rr([
+			r[0] + 24,
+			r[1] + 52,
+			r[2] - 24,
+			r[3] - 26
+		], 22, "#18191b");
+	}
 	const [cx, cy] = device_layout_default.knob.c;
 	g.fillStyle = "#b9bcc1";
 	g.beginPath();
@@ -6175,10 +6254,10 @@ function drawFallback(g, k, s) {
 	g.lineTo((cx + Math.sin(a) * device_layout_default.knob.r * .8) * k, (cy - Math.cos(a) * device_layout_default.knob.r * .8) * k);
 	g.stroke();
 	g.fillStyle = "#e33";
-	g.font = `700 ${50 * k}px system-ui,sans-serif`;
+	g.font = `700 ${42 * k}px system-ui,sans-serif`;
 	g.textAlign = "right";
 	g.textBaseline = "middle";
-	g.fillText(s.mode > .5 ? "Chromatic Tuner" : "Polyphonic Tuner", 760 * k, 720 * k);
+	g.fillText(s.mode > .5 ? "Chromatic Tuner" : "Polyphonic Tuner", 760 * k, 683 * k);
 }
 // src/features/tuner/motion.ts
 /** Feder mit Dämpfung (leichtes Überschwingen). Rechnet in kleinen Schritten, damit lange Bildpausen nichts sprengen. */
@@ -6558,13 +6637,18 @@ function createSingleScene() {
 }
 // src/features/tuner/view.ts
 /**
-* Stimmgerät als Effektpedal: Fußschalter schaltet das Mikrofon, der Drehregler wählt Polyphonic oder Chromatic,
-* der kleine Taster wechselt im Chromatic-Modus zwischen Nadel und Strobe. Die Anzeige zeichnet live ins Fenster.
+* Stimmgerät als Effektpedal: Der linke Fußschalter schaltet das Mikrofon, der rechte schaltet die Stimmung weiter
+* (lang gedrückt: nächstes Instrument). Der Drehregler wählt Polyphonic oder Chromatic, der kleine Taster wechselt
+* im Chromatic-Modus zwischen Nadel und Strobe. Die Anzeige zeichnet live ins Fenster, oben steht die Stimmung.
 */
-var tuningNotes = (id) => {
-	const t = TUNINGS[id];
-	return t ? t[1] : TUNINGS["guitar-standard"][1];
-};
+var tuningNotes = (id) => TUNINGS[id][1];
+/** Name der Stimmung für die LED-Schrift im Display */
+var tuningTitle = (id) => TUNINGS[id][0].toUpperCase().replace("CHROMATISCH (ALLE TÖNE)", "CHROMATISCH");
+/** Zeit bis ein gehaltener Stimmungs-Fußschalter das Instrument wechselt */
+var LONG_PRESS_MS = 550;
+/** Dauer einer Drehung des Reglers von Anschlag zu Anschlag */
+var TURN_S = .18;
+var easeInOut = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 /** Unsichtbare Bedienfläche über einem Teil des Pedals, in Prozent der Pedalgröße */
 var hitStyle = (r) => {
 	const [x0, y0, x1, y1] = fraction(r);
@@ -6578,22 +6662,21 @@ var buzz = (ms) => {
 function createTunerView({ audio }) {
 	return async function viewTuner() {
 		setTop(`<h1>Stimmen</h1>`);
-		const tun = Object.hasOwn(TUNINGS, S.tuning) ? S.tuning : "guitar-standard";
-		main.innerHTML = `<div style="margin-top:14px"><select class="inp" id="tu" aria-label="Stimmung">${Object.entries(TUNINGS).map(([k, [l]]) => `<option value="${k}"${k === tun ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-    <div class="tuner" id="tn">
+		main.innerHTML = `<div class="tuner" id="tn">
       <div class="pedal" id="pd">
         <canvas id="pcv" role="img" aria-label="Stimmpedal mit LED-Anzeige"></canvas>
         <button class="hit" id="kn" role="switch" aria-checked="false" style="${hitStyle(PEDAL_HITS.knob)}"></button>
         <button class="hit" id="vb" style="${hitStyle(PEDAL_HITS.button)}"></button>
         <button class="hit" id="ft" aria-pressed="false" style="${hitStyle(PEDAL_HITS.foot)}"></button>
+        <button class="hit" id="tg" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" style="${hitStyle(PEDAL_HITS.tuning)}"></button>
       </div>
-      <div class="hz num poly" id="pst">Alle Saiten zusammen anschlagen</div>
-      <div class="hz num single" id="hz">Eine Saite anschlagen</div>
-      <p class="help">Fußschalter: Mikrofon an und aus. Drehregler: Polyphonic oder Chromatic. Taster VIEW: Nadel oder Strobe. Das Mikrofon wird nur hier benutzt.</p>
+      <p class="sr" id="st" role="status"></p>
     </div>`;
 		const off = 12 * Math.log2(440 / S.a4);
-		const currentTuning = () => $("#tu").value;
-		const notesNow = () => tuningNotes(currentTuning());
+		let tuningId = Object.hasOwn(TUNINGS, S.tuning) ? S.tuning : "guitar-standard";
+		const notesNow = () => tuningNotes(tuningId);
+		let tuningFlash = 0;
+		let micError = false;
 		let tuner = null;
 		const canPoly = () => notesNow().length >= 2;
 		const modeNow = () => canPoly() && S["tunerMode"] !== "single" ? "poly" : "single";
@@ -6607,12 +6690,19 @@ function createTunerView({ audio }) {
 		const ps = {
 			mode: modeNow() === "single" ? 1 : 0,
 			foot: 0,
+			footTuning: 0,
 			button: 0,
 			mic: 0,
 			needle: 0,
 			strobe: 0
 		};
 		let footDown = false;
+		let tuningDown = false;
+		let turn = {
+			from: ps.mode,
+			to: ps.mode,
+			t: 1
+		};
 		let buttonDown = false;
 		let power = 0;
 		let lastSt = [];
@@ -6653,27 +6743,88 @@ function createTunerView({ audio }) {
 				h
 			};
 		};
-		/** Pedal so groß wie möglich, aber der Fußschalter soll ohne Scrollen sichtbar bleiben. */
+		/**
+		* Pedal so groß wie möglich, aber ganz sichtbar: Es passt in die Breite und in die Höhe zwischen Überschrift und
+		* Tab-Leiste (sichtbarer Bildschirmbereich, Safe Area über den unteren Innenabstand der Seite).
+		*/
 		const sizePedal = () => {
 			const pd = $opt("#pd");
 			const tn = $opt("#tn");
 			if (!pd || !tn) return;
-			const fit = (window.innerHeight - 170) / PEDAL_ASPECT;
-			pd.style.width = Math.round(Math.min(tn.clientWidth || 360, 440, Math.max(270, fit))) + "px";
+			const vh = window.visualViewport?.height ?? window.innerHeight;
+			const top = pd.getBoundingClientRect().top + window.scrollY;
+			const below = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+			const h = vh - top - below - 10;
+			const w = Math.min(tn.clientWidth || 360, 440, Math.max(240, h / PEDAL_ASPECT));
+			pd.style.width = Math.floor(w) + "px";
 		};
-		const drawOff = (g, w, h) => {
+		const drawOff = (g, w, h, strip) => {
 			const a = 1 - power;
 			if (a <= .01) return;
 			g.fillStyle = `rgba(1,1,2,${.86 * a})`;
-			g.fillRect(0, 0, w, h);
+			g.fillRect(0, strip, w, h - strip);
 			g.textAlign = "center";
 			g.textBaseline = "middle";
 			g.fillStyle = `rgba(255,120,60,${.5 * a})`;
 			g.font = `700 ${Math.round(w * .07)}px ui-monospace,monospace`;
-			g.fillText("MIC OFF", w / 2, h * .44);
+			g.fillText(micError ? "KEIN MIKROFON" : "MIC OFF", w / 2, h * .5);
 			g.fillStyle = `rgba(255,255,255,${.32 * a})`;
 			g.font = `600 ${Math.round(w * .04)}px system-ui,sans-serif`;
-			g.fillText("Fußschalter drücken", w / 2, h * .6);
+			g.fillText(micError ? "Im Browser erlauben, dann Fußschalter" : "Fußschalter MIC drücken", w / 2, h * .66);
+		};
+		/** Stimmung als LED-Schrift oben im Display; nach einem Wechsel kurz groß über der Anzeige */
+		const drawTuning = (g, w, h, strip) => {
+			const name = tuningTitle(tuningId);
+			const mono = (px, weight = 700) => `${weight} ${Math.round(px)}px ui-monospace,monospace`;
+			g.textBaseline = "middle";
+			g.textAlign = "center";
+			const room = w * .94;
+			let size = strip * .56;
+			g.font = mono(size);
+			let tw = g.measureText(name).width;
+			if (tw > room) {
+				size = Math.max(strip * .42, size * room / tw);
+				g.font = mono(size);
+				tw = g.measureText(name).width;
+			}
+			g.fillStyle = "rgba(255,170,70,.78)";
+			g.shadowColor = "rgba(255,140,40,.6)";
+			g.shadowBlur = strip * .3;
+			if (tw <= room) g.fillText(name, w / 2, strip * .58);
+			else {
+				const over = tw - room;
+				const speed = 28;
+				const cycle = 1.6 + over / speed + 1.2;
+				const x = -clamp$1((performance.now() / 1e3 % cycle - 1.6) * speed, 0, over);
+				g.textAlign = "left";
+				g.fillText(name, (w - room) / 2 + x, strip * .58);
+				g.textAlign = "center";
+			}
+			g.shadowBlur = 0;
+			if (tuningFlash <= 0) return;
+			const a = clamp$1(tuningFlash / .35, 0, 1);
+			g.fillStyle = `rgba(1,1,2,${.88 * a})`;
+			g.fillRect(0, strip, w, h - strip);
+			const words = name.split(" ");
+			let big = h * .15;
+			let lines = [];
+			for (let tries = 0; tries < 12; tries++, big *= .9) {
+				g.font = mono(big, 800);
+				lines = [];
+				for (const word of words) {
+					const last = lines[lines.length - 1];
+					if (last && g.measureText(last + " " + word).width <= w * .9) lines[lines.length - 1] = last + " " + word;
+					else lines.push(word);
+				}
+				if (lines.length <= 3 && lines.every((l) => g.measureText(l).width <= w * .9)) break;
+			}
+			g.fillStyle = `rgba(255,170,70,${a})`;
+			g.shadowColor = `rgba(255,140,40,${.7 * a})`;
+			g.shadowBlur = big * .35;
+			const lh = big * 1.25;
+			const y0 = strip + (h - strip) / 2 - (lines.length - 1) * lh / 2;
+			lines.forEach((l, k) => g.fillText(l, w / 2, y0 + k * lh));
+			g.shadowBlur = 0;
 		};
 		let sAnim = 0;
 		let sT0 = 0;
@@ -6687,15 +6838,23 @@ function createTunerView({ audio }) {
 			if (!f) return;
 			const now = performance.now();
 			const goal = modeNow() === "single" ? 1 : 0;
-			ps.mode = goal > ps.mode ? Math.min(goal, ps.mode + dt / .22) : Math.max(goal, ps.mode - dt / .22);
+			if (goal !== turn.to) turn = {
+				from: ps.mode,
+				to: goal,
+				t: 0
+			};
+			turn.t = Math.min(1, turn.t + dt / TURN_S);
+			ps.mode = turn.from + (turn.to - turn.from) * easeInOut(turn.t);
 			ps.foot = approach(ps.foot, footDown ? 1 : 0, 40, dt);
+			ps.footTuning = approach(ps.footTuning, tuningDown ? 1 : 0, 40, dt);
+			tuningFlash = Math.max(0, tuningFlash - dt);
 			ps.button = approach(ps.button, buttonDown ? 1 : 0, 40, dt);
 			ps.mic = approach(ps.mic, tuner ? 1 : 0, 25, dt);
 			const single = ps.mode >= .5;
 			ps.needle = approach(ps.needle, single && viewNow() === "needle" ? 1 : 0, 25, dt);
 			ps.strobe = approach(ps.strobe, single && viewNow() === "strobe" ? 1 : 0, 25, dt);
 			power = approach(power, tuner ? 1 : 0, tuner ? 10 : 6, dt);
-			const blank = 1 - clamp$1(Math.abs(ps.mode - .5) * 2.6, 0, 1);
+			const blank = 1 - clamp$1(Math.abs(ps.mode - .5) * 6, 0, 1);
 			if (single) {
 				const present = sNote != null && now - sSeen < 450;
 				singleScene.update(dt, {
@@ -6719,13 +6878,18 @@ function createTunerView({ audio }) {
 				};
 			}), polyOk);
 			pedal.draw(f.g, f.w, f.h, ps, (g, iw, ih) => {
-				if (single) singleScene.draw(g, iw, ih);
-				else polyScene.draw(g, iw, ih);
+				const strip = Math.round(ih * .12);
+				g.save();
+				g.translate(0, strip);
+				if (single) singleScene.draw(g, iw, ih - strip);
+				else polyScene.draw(g, iw, ih - strip);
+				g.restore();
 				if (blank > .01) {
 					g.fillStyle = `rgba(1,1,2,${blank})`;
-					g.fillRect(0, 0, iw, ih);
+					g.fillRect(0, strip, iw, ih - strip);
 				}
-				drawOff(g, iw, ih);
+				drawOff(g, iw, ih, strip);
+				drawTuning(g, iw, ih, strip);
 			});
 		};
 		const updateControls = () => {
@@ -6742,6 +6906,7 @@ function createTunerView({ audio }) {
 			const ft = $("#ft");
 			ft.setAttribute("aria-pressed", tuner ? "true" : "false");
 			ft.setAttribute("aria-label", tuner ? "Fußschalter: Mikrofon ausschalten" : "Fußschalter: Mikrofon einschalten");
+			$("#tg").setAttribute("aria-label", `Fußschalter Stimmung: ${TUNINGS[tuningId][0]}. Drücken: nächste Stimmung, lang drücken: nächstes Instrument. Pfeiltasten links und rechts: Stimmung, oben und unten: Instrument.`);
 		};
 		const setupPoly = () => {
 			polyScene.setLabels(notesNow().map((n) => label(nameToMidi(n))));
@@ -6754,23 +6919,25 @@ function createTunerView({ audio }) {
 				polyOk[i] = h.update(x.cents, x.live, performance.now());
 			});
 			const all = st.length > 0 && st.every((x, i) => x.live && polyOk[i]);
-			$("#pst").textContent = all ? "Alle Saiten gestimmt ✓" : st.some((x) => x.live) ? "Rot: noch nicht gestimmt. Höher heißt zu hoch." : "Alle Saiten zusammen anschlagen";
-			$("#pst").style.color = all ? "var(--os-color-success)" : "";
+			if (all && !wasAll) announce("Alle Saiten gestimmt");
+			wasAll = all;
 		};
-		const hz = $("#hz");
+		let wasAll = false;
+		/** Ansage für Screenreader (unsichtbar); die Werte stehen im Display */
+		const announce = (text) => {
+			const st = $opt("#st");
+			if (st) st.textContent = text;
+		};
 		const onPitch = (midi, rms) => {
 			if (midi == null) return;
 			sSeen = performance.now();
 			sRms = rms || 0;
 			const m = midi + off;
 			const goal = pickGoal(m, notesNow().map(nameToMidi));
-			const cents = centsFrom(m, goal);
-			const hzv = S.a4 * Math.pow(2, (m - 69) / 12);
 			sNote = goal;
-			sCents = cents;
-			hz.textContent = `${hzv.toFixed(1)} Hz · ${cents > 0 ? "+" : ""}${Math.round(cents)} Cent`;
+			sCents = centsFrom(m, goal);
 		};
-		const startTuner = async () => {
+		const startTuner = async (fresh = true) => {
 			const t = modeNow() === "poly" ? audio.createPolyphonicTuner(freqsNow, onPoly) : audio.createChromaticTuner(onPitch, freqsNow);
 			tuner = t;
 			try {
@@ -6779,9 +6946,12 @@ function createTunerView({ audio }) {
 				if (tuner === t) tuner = null;
 				throw e;
 			}
-			polyScene = createPolyScene();
-			singleScene = createSingleScene();
+			if (fresh) {
+				polyScene = createPolyScene();
+				singleScene = createSingleScene();
+			}
 			setupPoly();
+			micError = false;
 			updateControls();
 			keepAwake(true);
 		};
@@ -6792,15 +6962,19 @@ function createTunerView({ audio }) {
 			keepAwake(false);
 		};
 		const showMicError = () => {
-			$("#pst").textContent = hz.textContent = "Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Browsers erlauben.";
+			micError = true;
+			announce("Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Browsers erlauben.");
 		};
+		/** Anderes Stimmgerät oder andere Saiten: altes Gerät aus, neues sofort an. Das Mikrofon bleibt dabei offen. */
 		const restartTuner = async () => {
 			if (!tuner) return;
-			stopTuner();
+			tuner.stop();
 			try {
-				await startTuner();
+				await startTuner(false);
 			} catch {
+				tuner = null;
 				updateControls();
+				keepAwake(false);
 			}
 		};
 		const setMode = (md) => {
@@ -6871,14 +7045,59 @@ function createTunerView({ audio }) {
 			save({ tunerView: viewNow() === "strobe" ? "needle" : "strobe" });
 			updateControls();
 		};
-		$("#tu").onchange = (e) => {
-			save({ tuning: e.target.value });
+		const setTuning = (id) => {
+			if (id === tuningId) return;
+			tuningId = id;
+			save({ tuning: id });
+			tuningFlash = 1.4;
 			setupPoly();
 			updateControls();
+			announce(TUNINGS[id][0]);
 			restartTuner();
+		};
+		const tg = $("#tg");
+		let holdT;
+		let held = false;
+		tg.onpointerdown = () => {
+			tuningDown = true;
+			held = false;
+			clearTimeout(holdT);
+			holdT = setTimeout(() => {
+				held = true;
+				buzz(25);
+				setTuning(stepInstrument(tuningId));
+			}, LONG_PRESS_MS);
+		};
+		tg.onpointerup = tg.onpointercancel = tg.onpointerleave = () => {
+			tuningDown = false;
+			clearTimeout(holdT);
+		};
+		tg.oncontextmenu = (e) => e.preventDefault();
+		tg.onclick = () => {
+			tuningDown = false;
+			if (held) {
+				held = false;
+				return;
+			}
+			buzz(12);
+			ps.footTuning = 1;
+			setTuning(stepTuning(tuningId));
+		};
+		tg.onkeydown = (e) => {
+			const f = {
+				ArrowRight: () => stepTuning(tuningId, 1),
+				ArrowLeft: () => stepTuning(tuningId, -1),
+				ArrowDown: () => stepInstrument(tuningId, 1),
+				ArrowUp: () => stepInstrument(tuningId, -1)
+			}[e.key];
+			if (!f) return;
+			e.preventDefault();
+			ps.footTuning = 1;
+			setTuning(f());
 		};
 		sizePedal();
 		window.addEventListener("resize", sizePedal);
+		window.visualViewport?.addEventListener("resize", sizePedal);
 		setupPoly();
 		updateControls();
 		sAnim = requestAnimationFrame(frame);
@@ -6897,6 +7116,8 @@ function createTunerView({ audio }) {
 			tuner = null;
 			cancelAnimationFrame(sAnim);
 			window.removeEventListener("resize", sizePedal);
+			window.visualViewport?.removeEventListener("resize", sizePedal);
+			clearTimeout(holdT);
 			keepAwake(false);
 		});
 	};
@@ -9468,4 +9689,4 @@ function startApp(options) {
 		fn: () => location.reload()
 	}));
 }
-export { $, $$, $opt, ACCENTS, ACCENT_NAMES, AUDIO_EXT, BEAT_THIS_BASE, BEAT_THIS_MODELS, BPM_MAX, BPM_MIN, ChromaticTuner, DEFAULTS, I, IMG_EXT, INST, MAX_BEATS, MIN_LOOP, Metronome, PD_SONGS, PolyphonicTuner, S, SIGNATURES, SOUNDS, TABS, TEMPO_MARKS, TEXT_EXT, TUNINGS, accentKey, accentsOf, analyseBeats, analyzePitch, analyzeSpectrum, applyTheme, autoLoopRange, beatUnit, bpmLabel, canLoop, centsFrom, chordLineHtml, chordMidis, chordSvg, clamp, clampBpm, computeLoopOut, createAudioContextProvider, createBeatDetection, createBeatDetector, createBeatThisEngine, createBrowserAi, createBrowserAudio, createChordsView, createCompactView, createController, createDeckView, createEditView, createGridActions, createHoldRepeat, createId, createIdbBinaryStore, createImporter, createLibrary, createLoopControls, createMetronomeView, createModelManager, createMoreView, createPitchAnalyzer, createPlaybackEngine, createPlayerSystem, createSampler, createSettings, createSongView, createSongsView, createState, createTrackData, createTrackRemoval, createTunerView, currentTrack, decodeTrack, defaultAccents, download, dragMarker, engineConfig, enginePosition, esc, fft, filterSongs, fmtTime, freqToMidi, ft, groupKey, groupsOf, guessInstrument, hue, isBeatThisModel, isChord, isChordLine, isDownbeat, isIOS, isInTune, isTabLine, keepAwake, leave, lookupChord, loopInfo, main, makeGrid, markEdited, markRecent, mb, meterInfo, metronomeHtml, midiName, midiToFreq, mpm, nameToMidi, nav, noteName, onLeave, own, paintOverview, paintZoom, pal, parseChord, parseRoot, parseSong, pick, pickGoal, pickMarker, placeLens, prefersFlat, pulseHtml, pulseLabel, pulsesHtml, pushHistory, readRecent, recentSongs, reduce, registerTap, reloadSettings, renderPdf, renderTabs, resetOverview, resizedLoopEnd, route, save, setLoopIn, setRoute, setTab, setTop, settings, sheet, signatureSheetHtml, smoothMidi, smoothStrings, songChords, songKeyRoot, songLinesHtml, songMetaLine, sortSongs, startApp, stepperHtml, storage, suffixLabel, summarizePcm, tabsHtml, tapTempo, tempoLines, tempoMarking, titleFromName, toast, trainingRate, transposeChord, tuningMidis, unzip, useSettings };
+export { $, $$, $opt, ACCENTS, ACCENT_NAMES, AUDIO_EXT, BEAT_THIS_BASE, BEAT_THIS_MODELS, BPM_MAX, BPM_MIN, ChromaticTuner, DEFAULTS, I, IMG_EXT, INST, MAX_BEATS, MIN_LOOP, Metronome, PD_SONGS, PolyphonicTuner, S, SIGNATURES, SOUNDS, TABS, TEMPO_MARKS, TEXT_EXT, TUNINGS, accentKey, accentsOf, analyseBeats, analyzePitch, analyzeSpectrum, applyTheme, autoLoopRange, beatUnit, bpmLabel, canLoop, centsFrom, chordLineHtml, chordMidis, chordSvg, clamp, clampBpm, computeLoopOut, createAudioContextProvider, createBeatDetection, createBeatDetector, createBeatThisEngine, createBrowserAi, createBrowserAudio, createChordsView, createCompactView, createController, createDeckView, createEditView, createGridActions, createHoldRepeat, createId, createIdbBinaryStore, createImporter, createLibrary, createLoopControls, createMetronomeView, createMicPool, createModelManager, createMoreView, createPitchAnalyzer, createPlaybackEngine, createPlayerSystem, createSampler, createSettings, createSongView, createSongsView, createState, createTrackData, createTrackRemoval, createTunerView, currentTrack, decodeTrack, defaultAccents, download, dragMarker, engineConfig, enginePosition, esc, fft, filterSongs, fmtTime, freqToMidi, ft, groupKey, groupsOf, guessInstrument, hue, isBeatThisModel, isChord, isChordLine, isDownbeat, isIOS, isInTune, isTabLine, keepAwake, leave, lookupChord, loopInfo, main, makeGrid, markEdited, markRecent, mb, meterInfo, metronomeHtml, midiName, midiToFreq, mpm, nameToMidi, nav, noteName, onLeave, own, paintOverview, paintZoom, pal, parseChord, parseRoot, parseSong, pick, pickGoal, pickMarker, placeLens, prefersFlat, pulseHtml, pulseLabel, pulsesHtml, pushHistory, readRecent, recentSongs, reduce, registerTap, reloadSettings, renderPdf, renderTabs, resetOverview, resizedLoopEnd, route, save, setLoopIn, setRoute, setTab, setTop, settings, sheet, signatureSheetHtml, smoothMidi, smoothStrings, songChords, songKeyRoot, songLinesHtml, songMetaLine, sortSongs, startApp, stepperHtml, storage, suffixLabel, summarizePcm, tabsHtml, tapTempo, tempoLines, tempoMarking, titleFromName, toast, trainingRate, transposeChord, tuningMidis, unzip, useSettings };

@@ -97,8 +97,8 @@ input[type=range]{accent-color:var(--os-color-accent-fill);height:28px}
 .dia .mx{fill:var(--os-color-text-secondary);font:600 13px system-ui,sans-serif}
 .dia .bf{fill:var(--os-color-text-secondary);font:600 11px system-ui,sans-serif}
 /* Stimmgerät */
-.tuner{text-align:center;padding:12px 0}
-.tuner .hz{color:var(--os-color-text-secondary);font-size:15px;margin-top:8px;min-height:20px}
+.tuner{text-align:center;padding:6px 0 0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Metronom */
 .metro{text-align:center;padding:8px 0}
 .bpm{font-size:96px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em;margin-top:12px}
@@ -174,15 +174,12 @@ input[type=range]{accent-color:var(--os-color-accent-fill);height:28px}
 .dk-sel .inp{width:76px;flex:none}
 .dk-lp .dk-sel{flex:none}
 /* Polyphones Stimmgerät */
-.tuner[data-mode=poly] .single,.tuner:not([data-mode=poly]) .poly{display:none}
-.poly{display:grid;gap:6px}
-.hz.poly{display:block}
-.pedal{position:relative;margin:8px auto 4px;max-width:100%;touch-action:manipulation}
+.pedal{position:relative;margin:0 auto;max-width:100%;touch-action:manipulation}
 .pedal canvas{display:block;width:100%}
 .pedal .hit{position:absolute;border:0;padding:0;margin:0;background:transparent;border-radius:18px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .pedal .hit:focus-visible{outline:2px solid var(--os-color-accent-text);outline-offset:2px}
 .pedal .hit[aria-disabled=true]{cursor:default}
-#kn{touch-action:none}
+#kn,#tg{touch-action:none}
 /* Kein Markieren per langem Drücken, außer in Eingabefeldern */
 *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 input,textarea,[contenteditable=true]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
