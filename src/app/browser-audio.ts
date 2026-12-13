@@ -1,0 +1,62 @@
+import {
+  ChromaticTuner,
+  Metronome,
+  PolyphonicTuner,
+  createAudioContextProvider,
+  createSampler,
+  type StringState,
+} from "../audio";
+
+export interface BrowserAudioOptions {
+  /** Adresse des Ordners mit den Gitarrenaufnahmen (samples.json und .mp3), mit Schrägstrich am Ende. */
+  samplesUrl: string;
+}
+
+/** Der Klang der laufenden App, verdrahtet mit Web Audio, Mikrofon und Zeitgeber des Browsers. */
+export function createBrowserAudio({ samplesUrl }: BrowserAudioOptions) {
+  const provider = createAudioContextProvider({
+    createContext: () => {
+      const w = globalThis as {
+        AudioContext?: typeof AudioContext;
+        webkitAudioContext?: typeof AudioContext;
+      };
+      const Context = w.AudioContext ?? w.webkitAudioContext;
+      if (!Context) throw new Error("Web Audio wird nicht unterstützt");
+      return new Context();
+    },
+    audioSession: (navigator as Navigator & { audioSession?: { type: string } })
+      .audioSession,
+    document,
+  });
+  const sampler = createSampler({
+    audio: provider,
+    baseUrl: samplesUrl,
+    fetch: (url) => fetch(url),
+    onBlocked: () => window.dispatchEvent(new Event("of-audio-blocked")),
+  });
+  const tunerDeps = {
+    audio: provider,
+    getUserMedia: (c: MediaStreamConstraints) =>
+      navigator.mediaDevices.getUserMedia(c),
+    requestFrame: (cb: (t: number) => void) => requestAnimationFrame(cb),
+    cancelFrame: (h: number) => cancelAnimationFrame(h),
+    now: () => performance.now(),
+    setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms),
+  };
+  return {
+    ac: provider.ac,
+    audioMode: provider.audioMode,
+    pluck: sampler.pluck,
+    strum: sampler.strum,
+    refTone: sampler.refTone,
+    warm: sampler.warm,
+    createMetronome: () => new Metronome(provider),
+    createChromaticTuner: (
+      onPitch: (m: number | null, rms: number, clarity: number) => void,
+    ) => new ChromaticTuner(tunerDeps, onPitch),
+    createPolyphonicTuner: (
+      getFreqs: () => readonly number[],
+      onFrame: (state: StringState[]) => void,
+    ) => new PolyphonicTuner(tunerDeps, getFreqs, onFrame),
+  };
+}

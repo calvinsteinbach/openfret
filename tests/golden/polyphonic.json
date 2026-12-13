@@ -1,0 +1,516 @@
+{
+ "names": [
+  "alle gestimmt",
+  "E2 hoch 15",
+  "A2 tief 30 und D3 hoch 5",
+  "Stille",
+  "nur Oberton",
+  "leise"
+ ],
+ "frames": [
+  {
+   "scene": "alle gestimmt",
+   "ms": 0,
+   "state": [
+    {
+     "cents": -0.35919165164403777,
+     "seen": 0,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.696971614464746,
+     "seen": 0,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.3994364842163503,
+     "seen": 0,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.01713345607548745,
+     "seen": 0,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 0,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 0,
+     "live": true,
+     "fresh": true
+    }
+   ]
+  },
+  {
+   "scene": "alle gestimmt",
+   "ms": 100,
+   "state": [
+    {
+     "cents": -0.35919165164403777,
+     "seen": 100,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.696971614464746,
+     "seen": 100,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.3994364842163503,
+     "seen": 100,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.01713345607548745,
+     "seen": 100,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 100,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 100,
+     "live": true,
+     "fresh": true
+    }
+   ]
+  },
+  {
+   "scene": "E2 hoch 15",
+   "ms": 200,
+   "state": [
+    {
+     "cents": 9.13083461800109,
+     "seen": 200,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.696971614464746,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.3994364842163503,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.01713345607548745,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    }
+   ]
+  },
+  {
+   "scene": "E2 hoch 15",
+   "ms": 300,
+   "state": [
+    {
+     "cents": 10.902306188334848,
+     "seen": 300,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.696971614464746,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.3994364842163503,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.01713345607548745,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    }
+   ]
+  },
+  {
+   "scene": "A2 tief 30 und D3 hoch 5",
+   "ms": 400,
+   "state": [
+    {
+     "cents": 10.902306188334848,
+     "seen": 300,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -17.788248014173416,
+     "seen": 400,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": 1.0918617866088542,
+     "seen": 400,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.01713345607548745,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    }
+   ]
+  },
+  {
+   "scene": "A2 tief 30 und D3 hoch 5",
+   "ms": 500,
+   "state": [
+    {
+     "cents": 10.902306188334848,
+     "seen": 300,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -24.624758574056884,
+     "seen": 500,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": 2.1655965416030014,
+     "seen": 500,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.01713345607548745,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    }
+   ]
+  },
+  {
+   "scene": "Stille",
+   "ms": 600,
+   "state": [
+    {
+     "cents": 10.902306188334848,
+     "seen": 300,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -24.624758574056884,
+     "seen": 500,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": 2.1655965416030014,
+     "seen": 500,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.01713345607548745,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 100,
+     "live": true,
+     "fresh": false
+    }
+   ]
+  },
+  {
+   "scene": "Stille",
+   "ms": 2400,
+   "state": [
+    {
+     "cents": 10.902306188334848,
+     "seen": 300,
+     "live": false,
+     "fresh": false
+    },
+    {
+     "cents": -24.624758574056884,
+     "seen": 500,
+     "live": false,
+     "fresh": false
+    },
+    {
+     "cents": 2.1655965416030014,
+     "seen": 500,
+     "live": false,
+     "fresh": false
+    },
+    {
+     "cents": -0.01713345607548745,
+     "seen": 100,
+     "live": false,
+     "fresh": false
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 100,
+     "live": false,
+     "fresh": false
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 100,
+     "live": false,
+     "fresh": false
+    }
+   ]
+  },
+  {
+   "scene": "alle gestimmt",
+   "ms": 2500,
+   "state": [
+    {
+     "cents": -0.35919165164403777,
+     "seen": 2500,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.696971614464746,
+     "seen": 2500,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.3994364842163503,
+     "seen": 2500,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.01713345607548745,
+     "seen": 2500,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 2500,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 2500,
+     "live": true,
+     "fresh": true
+    }
+   ]
+  },
+  {
+   "scene": "nur Oberton",
+   "ms": 2600,
+   "state": [
+    {
+     "cents": -0.35919165164403777,
+     "seen": 2500,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.696971614464746,
+     "seen": 2500,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.3994364842163503,
+     "seen": 2500,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": 0.08481295031260136,
+     "seen": 2600,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 2500,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 2500,
+     "live": true,
+     "fresh": false
+    }
+   ]
+  },
+  {
+   "scene": "leise",
+   "ms": 2700,
+   "state": [
+    {
+     "cents": -0.35919165164403777,
+     "seen": 2500,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.696971614464746,
+     "seen": 2500,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.3994364842163503,
+     "seen": 2500,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": 0.08481295031260136,
+     "seen": 2600,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 2500,
+     "live": true,
+     "fresh": false
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 2500,
+     "live": true,
+     "fresh": false
+    }
+   ]
+  },
+  {
+   "scene": "alle gestimmt",
+   "ms": 2800,
+   "state": [
+    {
+     "cents": -0.35919165164403777,
+     "seen": 2800,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.696971614464746,
+     "seen": 2800,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.3994364842163503,
+     "seen": 2800,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": 0.05626795652393649,
+     "seen": 2800,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": 0.0637618058165508,
+     "seen": 2800,
+     "live": true,
+     "fresh": true
+    },
+    {
+     "cents": -0.07634282386531335,
+     "seen": 2800,
+     "live": true,
+     "fresh": true
+    }
+   ]
+  }
+ ]
+}
