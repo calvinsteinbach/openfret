@@ -27,6 +27,12 @@ await check('Griffbilder', '#/song/pd-stille-nacht', `() => document.querySelect
 await check('Gitarrenklang', '#/chords', `async () => { const a = await import('./audio.js'); a.strum([40, 45, 50, 55, 59, 64]); await new Promise(r => setTimeout(r, 2500)); const c = a.ac(); return c.state === 'running' && (await fetch('./samples/guitar/samples.json')).ok; }`);
 // Metronom startet und stoppt über die App-Schicht
 await check('Metronom-Taktgeber', '#/metronome', `async () => { const a = await import('./audio.js'); const m = new a.Metronome(); let beats = 0; m.onBeat = () => beats++; m.bpm = 240; m.start(); await new Promise(r => setTimeout(r, 1600)); m.stop(); return beats >= 4 && !m.running; }`);
+// Klassische Beat-Erkennung im Worker: ein Klicktrack mit 100 BPM wird erkannt
+await check('Beat-Erkennung (Worker)', '#/more', `async () => { const { detectBeats } = await import('./beats.js'); const sr = 22050, x = new Float32Array(sr * 24); for (let k = 0; k * 0.6 + 0.2 < 23.8; k++) { const i0 = Math.round((0.2 + k * 0.6) * sr); for (let j = 0; j < 2000; j++) x[i0 + j] += Math.exp(-j / 250) * (k % 4 === 0 ? 0.8 : 0.45) * Math.sin(2 * Math.PI * 1500 * j / sr); } const r = await detectBeats(x, sr); return Math.abs(r.bpm - 100) < 0.2; }`);
+// Beat This!: der Worker startet, lädt die ONNX-Laufzeit und meldet bei einem ungültigen Modell einen Fehler (ohne Netz und ohne Modell)
+await check('Beat This! (Worker, ohne Modell)', '#/more', `() => new Promise(res => { const w = new Worker('./bundle/beat-this-worker.js'); const stages = []; w.onmessage = e => { if (e.data.type === 'progress') stages.push(e.data.stage); else { w.terminate(); res(e.data.type === 'error' && stages.includes('Modell laden')); } }; w.onerror = () => res(false); setTimeout(() => res(false), 20000); const pcm = new Float32Array(22050); w.postMessage({ pcm, model: new ArrayBuffer(8), base: new URL('./', location.href).href }, [pcm.buffer]); })`);
+// Modellspeicher: nichts geladen, Anfrage nach Dauerhaftigkeit liefert ein Ja oder Nein
+await check('Modellspeicher', '#/more', `async () => { const nn = await import('./nn.js'); return (await nn.nnHas('small0')) === false && typeof (await nn.nnPersisted()) === 'boolean' && nn.MODELS.small0.bytes === 10557237 && nn.mb(10557237) === '10,1 MB'; }`);
 for (const [l, r] of seen) console.log(r ? 'ok  ' : 'FEHLT', l);
 close();
 if (errors.length) { console.log('Fehler:', errors); process.exit(1); }

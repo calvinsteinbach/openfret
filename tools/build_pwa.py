@@ -35,7 +35,7 @@ def main():
         if True:
             t = open(fp, encoding='utf-8').read()
             t2 = re.sub(r"(from\s+'\.{1,2}/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.js)'", rf"\1?v={ver}'", t)
-            t2 = re.sub(r"(new URL\('\./beatnn-worker\.js)'", rf"\1?v={ver}'", t2)
+            t2 = re.sub(r"(new URL\('\./bundle/[a-z-]+-worker\.js)'", rf"\1?v={ver}'", t2)
             if t2 != t: open(fp, 'w', encoding='utf-8').write(t2)
     html = html.replace('</body>', '<script src="./pwa.js" defer></script>\n</body>', 1)
     open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8').write(html)

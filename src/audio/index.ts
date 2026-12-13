@@ -1,4 +1,5 @@
-export { analyzePitch, createPitchAnalyzer, mpm, fft } from "./dsp/pitch";
+export { analyzePitch, createPitchAnalyzer, mpm } from "./dsp/pitch";
+export { fft } from "../core/dsp/fft";
 export type { PitchOptions, PitchResult } from "./dsp/pitch";
 export {
   analyzeSpectrum,
@@ -25,3 +26,7 @@ export type {
   PlaybackHooks,
   PlaybackState,
 } from "./PlaybackEngine";
+export { analyseBeats } from "./dsp/beat-tracking";
+export type { BeatAnalysis, BeatAnalysisResult } from "./dsp/beat-tracking";
+export { createBeatDetector } from "./BeatDetector";
+export type { WorkerLike } from "./BeatDetector";

@@ -24,3 +24,7 @@ export const esc = (value: unknown): string =>
 /** Eindeutige Kennung für neue Datensätze (Zeit plus Zufall, wie bisher in store.js). */
 export const createId = (): string =>
   Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/** Dateigröße für die Anzeige: 10557237 → "10,1 MB", ab 20 MB ohne Nachkommastelle. */
+export const mb = (bytes: number): string =>
+  (bytes / 1048576).toFixed(bytes > 20e6 ? 0 : 1).replace(".", ",") + " MB";

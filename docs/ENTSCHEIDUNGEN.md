@@ -17,3 +17,15 @@ isDownbeat(index, beatsPerBar) zählt Schläge, nicht Notenwerte. Das Grid arbei
 
 ## E6: Zwei Testläufer
 Neue Tests sind *.test.ts unter vitest. Die bestehenden *.test.mjs bleiben unverändert unter node --test (`test:legacy`), Prettier formatiert sie nicht um. Der Browsertest läuft gegen dist/pwa, damit er das echte Bundle und den Offline-Cache-Stand sieht.
+
+## E7: Platzierung nach den Importregeln
+Die FFT liegt in core/dsp, weil ai und audio sie beide brauchen und ai nicht auf audio zugreifen darf. Der Worker der klassischen Beat-Erkennung liegt in audio/worklets, der Worker für Beat This! in ai/workers (so sieht es docs/ARCHITEKTUR.md vor). Nur src/app kennt Browser-Globals (browser-storage, browser-audio, browser-ai); alles darunter bekommt seine Schnittstellen übergeben und ist mit Attrappen testbar.
+
+## E8: Ersetzte Platzhalter-Verträge
+Die ursprünglichen Schnittstellen in src/ai (AIEngine, JobScheduler, ModelManager mit ensureInstalled, RuntimeManager) und das Metronome-Interface in src/audio waren Skizzen ohne Verwendung. ModelManager und Metronome sind durch die tatsächlich benötigten Verträge ersetzt. Die übrigen Skizzen (Transport, Mixer, Looper, Recorder, Track, AIEngine, JobScheduler, RuntimeManager) bleiben als Verträge stehen, haben aber keine Implementierung, weil die App heute keine Funktion dafür hat (siehe Schulden).
+
+## E9: Worker als klassische Skripte
+Der Beat-This!-Worker lädt die ONNX-Laufzeit (public/ort, nicht im Bundle) per importScripts. Das geht nur in klassischen Workern, nicht in Modul-Workern. Deshalb werden beide Worker im IIFE-Format gebündelt (tools/build_bundle.mjs) und über ihre Adresse mit ?v= gestartet.
+
+## E10: Referenztests aus dem alten Code
+Wo es keinen Browser braucht, wurde der alte Code einmal mit synthetischem Material ausgeführt und die Ausgabe als Referenz gespeichert (tests/golden). Die neuen Tests verlangen bitgleiche Ergebnisse. Die Erzeuger waren Wegwerfskripte und sind mit dem alten Code gelöscht, damit niemand die Referenz versehentlich aus neuem Code neu schreibt.
