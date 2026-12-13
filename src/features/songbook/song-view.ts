@@ -155,7 +155,7 @@ export function createSongView(deps: SongViewDeps) {
     if (ed) ed.onclick = () => nav("#/edit/" + encodeURIComponent(s.id));
     $("#fav").onclick = async () => {
       s["fav"] = !s["fav"];
-      await saveSong({ ...s });
+      await persistPrefs(); // die gewählten Werte (Ton, Capo, Tempo) bleiben dabei erhalten
       $("#fav").innerHTML = s["fav"] ? I.starOn : I.star;
     };
     $("#mn").onclick = () => songMenu(s);
