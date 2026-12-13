@@ -198,7 +198,7 @@ function chordSheet(tok, label, inst) {
 }
 
 function songMenu(s) {
-  sheet(`<div class="row"><h3 class="grow" style="color:var(--ink);font-size:20px">${esc(s.title)}</h3><button class="btn ghost sm" data-close>Schließen</button></div>
+  sheet(`<div class="row"><h3 class="grow" style="color:var(--os-color-text-primary);font-size:20px">${esc(s.title)}</h3><button class="btn ghost sm" data-close>Schließen</button></div>
     ${songView && songView.id === s.id && (s.kind === 'chordpro' || !s.kind) ? `<div class="card" style="margin-top:10px"><ul class="list">
       <li class="set"><div class="l">Schriftgröße</div><div class="row" style="gap:6px"><button class="btn sm" data-sa="f-">A−</button><span class="num" id="m-fs" style="min-width:28px;text-align:center">${songView.st.fs}</span><button class="btn sm" data-sa="f+">A+</button></div></li>
       <li class="set"><div class="l">Instrument</div><div class="seg" id="m-in"><button data-sa="ig" class="${songView.st.inst === 'guitar' ? 'on' : ''}">Gitarre</button><button data-sa="iu" class="${songView.st.inst === 'ukulele' ? 'on' : ''}">Ukulele</button></div></li>
@@ -208,7 +208,7 @@ function songMenu(s) {
       ${s.builtin ? '' : '<li><a class="item" id="m-sw">Titel und Interpret tauschen</a></li>'}
       ${s.kind === 'chordpro' ? '<li><a class="item" id="m-ex">Als ChordPro-Datei sichern</a></li><li><a class="item" id="m-pr">Drucken</a></li>' : ''}
       ${s.builtin && s.updatedAt ? '<li><a class="item" id="m-rs">Auf Original zurücksetzen</a></li>' : ''}
-      <li><a class="item" id="m-del" style="color:var(--bad)">${s.builtin ? 'Startsong ausblenden' : 'Song löschen'}</a></li>
+      <li><a class="item" id="m-del" style="color:var(--os-color-danger)">${s.builtin ? 'Startsong ausblenden' : 'Song löschen'}</a></li>
     </ul>`, (el, close) => {
     $$('[data-sa]', el).forEach(b => b.onclick = () => {
       songView.act(b.dataset.sa); const v = songView.st;

@@ -95,7 +95,7 @@ export async function viewTuner() {
       if (!(x.live && ok)) all = false;
     });
     $('#pst').textContent = all ? 'Alle Saiten gestimmt ✓' : st.some(x => x.live) ? 'Rot: noch nicht gestimmt. Höher heißt zu hoch.' : 'Alle Saiten zusammen anschlagen';
-    $('#pst').style.color = all ? 'var(--ok)' : '';
+    $('#pst').style.color = all ? 'var(--os-color-success)' : '';
   };
   addEventListener('resize', () => drawMatrix(lastSt));
   const startTuner = async () => {

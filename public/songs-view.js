@@ -58,8 +58,8 @@ export async function viewSongs() {
   if ($('#in2')) $('#in2').onclick = () => { save({ intro: true }); importSheet(); };
   if ($('#bk1')) $('#bk1').onclick = () => nav('#/more');
   if ($('#bk2')) $('#bk2').onclick = () => { save({ backupSnooze: Date.now() + 14 * DAY }); route(); };
-  $('#srt').onclick = () => sheet(`<div class="row"><h3 class="grow" style="color:var(--ink);font-size:20px">Sortieren</h3><button class="btn ghost sm" data-close>Schließen</button></div>
-    <ul class="list card" style="margin-top:8px">${[['az', 'Alphabetisch'], ['new', 'Zuletzt hinzugefügt'], ['recent', 'Zuletzt geöffnet']].map(([k, l]) => `<li><a class="item" data-so="${k}">${l}${listState.sort === k ? '<span style="margin-left:auto;color:var(--acc)">✓</span>' : ''}</a></li>`).join('')}</ul>`, (el, close) => {
+  $('#srt').onclick = () => sheet(`<div class="row"><h3 class="grow" style="color:var(--os-color-text-primary);font-size:20px">Sortieren</h3><button class="btn ghost sm" data-close>Schließen</button></div>
+    <ul class="list card" style="margin-top:8px">${[['az', 'Alphabetisch'], ['new', 'Zuletzt hinzugefügt'], ['recent', 'Zuletzt geöffnet']].map(([k, l]) => `<li><a class="item" data-so="${k}">${l}${listState.sort === k ? '<span style="margin-left:auto;color:var(--os-color-accent-text)">✓</span>' : ''}</a></li>`).join('')}</ul>`, (el, close) => {
     $$('[data-so]', el).forEach(a => a.onclick = () => { listState.sort = a.dataset.so; close(); route(); });
   });
   const draw = () => {
@@ -104,7 +104,7 @@ export async function viewSongs() {
 }
 
 export function importSheet() {
-  sheet(`<div class="row"><h3 class="grow" style="color:var(--ink);font-size:20px">Importieren</h3><button class="btn ghost sm" data-close>Schließen</button></div>
+  sheet(`<div class="row"><h3 class="grow" style="color:var(--os-color-text-primary);font-size:20px">Importieren</h3><button class="btn ghost sm" data-close>Schließen</button></div>
     <p class="help">Unterstützt: Text und ChordPro (<code>.txt</code>, <code>.cho</code>, <code>.crd</code>, <code>.pro</code>, <code>.tab</code>), <code>.pdf</code>, Bilder und Audio (<code>.mp3</code>, <code>.m4a</code>, <code>.wav</code>, <code>.ogg</code>, <code>.flac</code>).
     Dateien mit gleichem Namen werden ein Song, Audio wird dabei zum Backing Track. Guitar-Pro-Dateien gehen noch nicht.</p>
     <div class="drop" id="drop">${isIOS ? 'Auf dem iPhone: mehrere Dateien auf einmal markieren oder eine ZIP-Datei wählen' : 'Dateien hierher ziehen'}</div>

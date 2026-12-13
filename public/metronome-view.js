@@ -66,7 +66,7 @@ export async function viewMetronome() {
     setStatus(inf.counting ? `Vorzähler · Schlag ${p + 1}` : `Takt ${inf.bar + 1} · Schlag ${p + 1}${inf.muted ? ' · stumm' : ''}`);
   };
   metro.onBpm = nb => { $('#bpm') && ($('#bpm').textContent = nb); const u = unit(), tm = tempoMarking(nb * u.q); $('#mu') && ($('#mu').innerHTML = `<b>${u.sym}</b> = ${nb} <span class="mut">· ${u.word}</span>`); $('#bn') && ($('#bn').innerHTML = `${tm.name} <small>${tm.hi > 900 ? tm.lo + '+' : tm.lo + ' bis ' + tm.hi} ♩</small>`); $('#sl') && ($('#sl').value = nb); };
-  const sheetSig = () => sheet(`<div class="row"><h3 class="grow" style="color:var(--ink);font-size:20px">Taktart</h3><button class="btn ghost sm" data-close>Schließen</button></div>
+  const sheetSig = () => sheet(`<div class="row"><h3 class="grow" style="color:var(--os-color-text-primary);font-size:20px">Taktart</h3><button class="btn ghost sm" data-close>Schließen</button></div>
     <div class="sigs">${SIGS.map(([n, d]) => `<button class="sig${n === ms.num && d === ms.den ? ' on' : ''}" data-sg="${n}/${d}"><span class="num">${n}</span><i></i><span class="num">${d}</span></button>`).join('')}</div>
     <div class="card" style="margin-top:12px"><ul class="list"><li class="set"><div class="l">Eigene Taktart</div><div class="row" style="gap:8px;flex-wrap:nowrap">${stepper('sn', ms.num)}<b>/</b><div class="seg" id="sd">${[2, 4, 8, 16].map(d => `<button data-d="${d}" class="${ms.den === d ? 'on' : ''}">${d}</button>`).join('')}</div></div></li></ul></div>
     <p class="help" style="margin-top:10px">Bei 6/8, 9/8 und 12/8 zählt das Metronom punktierte Schläge (je drei Achtel), bei 5/8, 7/8 und 11/8 in Gruppen wie 2 + 2 + 3.</p>`, (el, close) => {

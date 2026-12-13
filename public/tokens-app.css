@@ -1,5 +1,4 @@
-/* OpenFret: eigene Tokens. Akkordfarbe und die Farben des Looper-Decks je Akzent. Gemeinsame Tokens: design/tokens.css */
-:root{--chord:light-dark(var(--at),var(--atd))}
+/* OpenFret: eigene Tokens. Farben des Looper-Decks je Akzent. Gemeinsame Tokens: design/tokens.css */
 :root{--dkc:#4c49f3;--dkw:#7d7bf4;--dk1:#5351ec;--dk2:#ec519c;--dk3:#e9ec51;--dk4:#51eca1}
 html[data-accent=violett]{--dkc:#c049f3;--dkw:#d07bf4;--dk1:#bd51ec;--dk2:#ec7051;--dk3:#7fec51;--dk4:#51cdec}
 html[data-accent=pink]{--dkc:#f34987;--dkw:#f47ba7;--dk1:#ec5189;--dk2:#d7ec51;--dk3:#51ecb3;--dk4:#6551ec}
