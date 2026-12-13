@@ -3206,10 +3206,6 @@ function analyzeSpectrum(db, sampleRate, fftSize, freqs) {
 	});
 	return freqs.map((f0, i) => judge(findPeaks(db, hz, f0, (fk) => collides(i, fk, MAX_HARMONIC, loud))));
 }
-/**
-* Glättet die Messungen über die Zeit: ruhig bei kleinen Schwankungen, schnell bei großen Sprüngen. Eine Saite gilt
-* noch 1,5 Sekunden nach der letzten Messung als aktiv.
-*/
 function smoothStrings(previous, readings, now) {
 	return readings.map((r, i) => {
 		const s = previous[i] ?? {
@@ -3223,12 +3219,12 @@ function smoothStrings(previous, readings, now) {
 		let recent = s.recent ?? [];
 		if (r.active && r.cents !== null) {
 			if (!live || Math.abs(r.cents - cents) > 40) recent = [];
-			recent = [...recent, r.cents].slice(-5);
+			recent = [...recent, r.cents].slice(-9);
 			const sorted = [...recent].sort((a, b) => a - b);
 			const target = sorted[sorted.length >> 1] ?? r.cents;
 			if (!live || recent.length === 1) cents = r.cents;
 			else {
-				const alpha = Math.min(.6, .12 + Math.abs(target - cents) / 50);
+				const alpha = Math.min(.5, .09 + Math.abs(target - cents) / 60);
 				cents += (target - cents) * alpha;
 			}
 			seen = now;
@@ -3991,16 +3987,21 @@ var PolyphonicTuner = class extends MicSession {
 		this.onFrame = onFrame;
 	}
 	async start() {
-		const session = await this.open(32768, .35);
+		const session = await this.open(32768, .55);
 		if (!session) return;
 		const { c, analyser } = session;
 		analyser.minDecibels = -120;
 		analyser.maxDecibels = -10;
 		const db = new Float32Array(analyser.frequencyBinCount);
+		let lastAnalysis = -1e400;
 		const loop = () => {
-			analyser.getFloatFrequencyData(db);
-			const readings = analyzeSpectrum(db, c.sampleRate, analyser.fftSize, this.getFreqs());
-			this.state = smoothStrings(this.state, readings, this.deps.now());
+			const now = this.deps.now();
+			if (now - lastAnalysis >= 40) {
+				lastAnalysis = now;
+				analyser.getFloatFrequencyData(db);
+				const readings = analyzeSpectrum(db, c.sampleRate, analyser.fftSize, this.getFreqs());
+				this.state = smoothStrings(this.state, readings, now);
+			}
 			this.onFrame(this.state);
 			this.raf = this.deps.requestFrame(loop);
 		};
