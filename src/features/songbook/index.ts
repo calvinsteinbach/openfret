@@ -26,3 +26,6 @@ export {
   sortSongs,
 } from "./song-list";
 export type { FilterKey, RecentMap, SortKey } from "./song-list";
+export { createSongView, songKeyRoot } from "./song-view";
+export type { SongViewDeps } from "./song-view";
+export { chordLineHtml, songLinesHtml, songMetaLine } from "./song-render";
