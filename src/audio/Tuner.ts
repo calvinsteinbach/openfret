@@ -3,11 +3,10 @@ import { freqToMidi } from "../music/pitch/note";
 import type { AudioContextProvider } from "./context";
 import { fft } from "../core/dsp/fft";
 import { analyzePitch } from "./dsp/pitch";
+import { createStabilizer } from "./dsp/stabilizer";
 import {
   analyzeKnownString,
   analyzeSpectrum,
-  pushHistory,
-  smoothMidi,
   smoothStrings,
   type StringState,
 } from "./dsp/polyphonic";
@@ -89,7 +88,7 @@ class MicSession {
 
 /** Chromatisch: MPM mit Oberton-Verfeinerung, Fenster 16384 Werte (tiefe Saiten brauchen viele Perioden), rund 20 Messungen pro Sekunde. */
 export class ChromaticTuner extends MicSession {
-  private hist: number[] = [];
+  private readonly stab = createStabilizer();
   private last = 0;
 
   /** onPitch bekommt den geglätteten MIDI-Ton (null, wenn unsicher), den Pegel und die Klarheit. */
@@ -126,22 +125,21 @@ export class ChromaticTuner extends MicSession {
       const known = freqs.length
         ? analyzeKnownString(buf, c.sampleRate, freqs, fft)
         : null;
-      if (known) {
-        this.hist = pushHistory(this.hist, freqToMidi(known.f));
-        this.onPitch(smoothMidi(this.hist), Math.max(r.rms, 0.002), 1);
-      } else if (r.f > 0) {
-        this.hist = pushHistory(this.hist, freqToMidi(r.f));
-        this.onPitch(smoothMidi(this.hist), r.rms, r.clarity);
-      } else {
-        this.hist = [];
-        this.onPitch(null, r.rms, 0);
-      }
+      // Eine Quelle zur Zeit: die Obertonsuche der Sollsaiten, sonst die allgemeine Erkennung
+      const raw = known
+        ? freqToMidi(known.f)
+        : r.f > 0
+          ? freqToMidi(r.f)
+          : null;
+      const out = this.stab.push(raw, t);
+      const rms = known ? Math.max(r.rms, 0.002) : r.rms;
+      this.onPitch(out, rms, known ? 1 : r.clarity);
     };
     this.raf = this.deps.requestFrame(loop);
   }
 
   stop(): void {
-    this.hist = [];
+    this.stab.reset();
     this.leave();
   }
 }

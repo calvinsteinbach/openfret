@@ -19,6 +19,8 @@ export interface StringState {
   readonly live: boolean;
   /** In diesem Durchgang gemessen. */
   readonly fresh: boolean;
+  /** Die letzten Messwerte (Cent) für den Median. */
+  readonly recent?: readonly number[];
 }
 
 interface Peak {
@@ -167,18 +169,33 @@ export function smoothStrings(
   now: number,
 ): StringState[] {
   return readings.map((r, i) => {
-    const s = previous[i] ?? { cents: 0, seen: 0, live: false, fresh: false };
+    const s = previous[i] ?? {
+      cents: 0,
+      seen: 0,
+      live: false,
+      fresh: false,
+      recent: [],
+    };
     let { cents, seen, live } = s;
+    let recent = s.recent ?? [];
     if (r.active && r.cents !== null) {
-      const delta = Math.abs(r.cents - cents);
-      cents = live
-        ? cents * (delta > 10 ? 0.4 : 0.72) +
-          r.cents * (delta > 10 ? 0.6 : 0.28)
-        : r.cents;
+      // nach einer Pause oder bei einem großen Sprung neu beginnen, sonst Median der letzten fünf Werte
+      if (!live || Math.abs(r.cents - cents) > 40) recent = [];
+      recent = [...recent, r.cents].slice(-5);
+      const sorted = [...recent].sort((a, b) => a - b);
+      const target = sorted[sorted.length >> 1] ?? r.cents;
+      if (!live || recent.length === 1) cents = r.cents;
+      else {
+        const alpha = Math.min(0.6, 0.12 + Math.abs(target - cents) / 50);
+        cents += (target - cents) * alpha;
+      }
       seen = now;
       live = true;
-    } else if (now - seen > 1500) live = false;
-    return { cents, seen, live, fresh: r.active };
+    } else if (now - seen > 1500) {
+      live = false;
+      recent = [];
+    }
+    return { cents, seen, live, fresh: r.active, recent };
   });
 }
 

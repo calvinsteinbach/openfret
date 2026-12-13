@@ -12,7 +12,7 @@ import {
   save,
   setTop,
 } from "../../ui";
-import { centsFrom, isInTune, pickGoal } from "./display";
+import { centsFrom, createTuneHold, pickGoal } from "./display";
 import { createPolyScene } from "./scene-poly";
 import { createSingleScene } from "./scene-single";
 import { TUNINGS, nameToMidi } from "./tunings";
@@ -166,6 +166,8 @@ export function createTunerView({ audio }: TunerViewDeps) {
     let sSeen = 0;
     let sRms = 0;
     let sOk = false;
+    const sHold = createTuneHold(250);
+    const polyHold: ReturnType<typeof createTuneHold>[] = [];
     let sAnim = 0;
     let sT0 = 0;
     const singleScene = createSingleScene();
@@ -183,7 +185,7 @@ export function createTunerView({ audio }: TunerViewDeps) {
       const f = fitCanvas(cv, singleScene.heightFor);
       if (!f) return;
       const present = sNote != null && performance.now() - sSeen < 450;
-      sOk = isInTune(sCents, sOk); // Haltezone: einmal grün, bleibt grün bis 5,5 Cent
+      sOk = sHold.update(sCents, present, performance.now()); // erst nach kurzer Haltezeit grün, bleibt grün bis 5,5 Cent
       singleScene.update(dt, {
         note: noteLabel(sNote),
         cents: sCents,
@@ -216,8 +218,8 @@ export function createTunerView({ audio }: TunerViewDeps) {
     const onPoly = (st: StringMeasure[]): void => {
       lastSt = st;
       st.forEach((x, i) => {
-        if (x.live) polyOk[i] = isInTune(x.cents, polyOk[i] === true);
-        else polyOk[i] = false;
+        const h = (polyHold[i] ??= createTuneHold(350));
+        polyOk[i] = h.update(x.cents, x.live, performance.now());
       });
       const cols = $$("#py .pcol");
       let all = st.length > 0;
