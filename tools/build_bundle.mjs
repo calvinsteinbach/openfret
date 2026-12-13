@@ -16,4 +16,5 @@ const lib = (entryFile, name, format, empty) => ({
 await build(lib('src/app/bridge.ts', 'core.js', 'es', true));
 await build(lib('src/audio/worklets/beats.worker.ts', 'beats-worker.js', 'iife', false));
 await build(lib('src/ai/workers/beat-this.worker.ts', 'beat-this-worker.js', 'iife', false));
-console.log('Bundle fertig: build/bundle/core.js, beats-worker.js, beat-this-worker.js');
+await build(lib('src/ai/workers/stems.worker.ts', 'stems-worker.js', 'iife', false));
+console.log('Bundle fertig: build/bundle/core.js, beats-worker.js, beat-this-worker.js, stems-worker.js');

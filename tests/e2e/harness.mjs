@@ -8,7 +8,7 @@ import http from 'node:http';
 import path from 'node:path';
 
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm' };
+const TYPES = { '.mjs': 'text/javascript', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm' };
 
 function serve(root, port) {
   return http.createServer((req, res) => {
@@ -28,7 +28,7 @@ function serve(root, port) {
 export async function launch({ root, port, route = '#/songs' }) {
   const server = serve(root, port), cdp = 9400 + (+port % 100), errors = [], pending = new Map();
   const profile = mkdtempSync(path.join(tmpdir(), 'ofe2e-'));
-  const chrome = spawn('chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${cdp}`, `--user-data-dir=${profile}`, '--window-size=430,900', 'about:blank'], { stdio: 'ignore' });
+  const chrome = spawn(process.env.CHROMIUM || 'chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${cdp}`, `--user-data-dir=${profile}`, '--window-size=430,900', 'about:blank'], { stdio: 'ignore' });
   let ws, id = 0;
   for (let i = 0; i < 60 && !ws; i++) {
     try { const page = (await (await fetch(`http://127.0.0.1:${cdp}/json`)).json()).find(x => x.type === 'page'); if (page) { ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; }); } } catch { ws = null; await sleep(250); }

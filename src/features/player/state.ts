@@ -51,6 +51,10 @@ export interface PlayerState {
   meta: Record<string, TrackMeta>;
   nnBusy: NeuralBusy | null;
   nnHave: Record<string, boolean>;
+  /** Spurtrennung läuft oder das Modell wird geladen. */
+  stemBusy: NeuralBusy | null;
+  /** Das Stem-Modell liegt auf dem Gerät. */
+  stemHave: boolean;
   beatMsg: string;
   /** Player wurde abgebaut, laufende Aufgaben brechen ab. */
   gone: boolean;
@@ -80,6 +84,8 @@ export function createState(
     >,
     nnBusy: null,
     nnHave: {},
+    stemBusy: null,
+    stemHave: false,
     beatMsg: "",
     gone: false,
   };

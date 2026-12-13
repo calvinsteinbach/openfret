@@ -126,6 +126,11 @@ await sleep(200); await snap('34 Wellenform gezogen');
 await ev(`(() => { const w = document.querySelector('#wo'), r = w.getBoundingClientRect(); try { w.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.left + r.width / 2, pointerId: 2 })); w.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: r.left + r.width / 2, pointerId: 2 })); } catch (e) {} })()`);
 await sleep(200); await snap('35 Übersicht getippt');
 
+// Stems-Blatt (neu): ohne geladenes Modell nur "Modell laden", Hinweise zu Quelle und Lizenz, nichts wird geladen
+await T(`click('#stedit')`); await sleep(400);
+await snap('35b Stems-Blatt', `st: t.all('#stsheet .dk-b').join('|'), stt: t.txt('#stt'), stn: /MIT-Lizenz/.test(t.txt('#stsheet')), str: !!t.q('#str')`);
+await T(`click('#stx')`); await sleep(200); await snap('35c Stems-Blatt zu');
+
 // Deck schließen, Navigation
 await T(`click('#dx')`); await sleep(200); await snap('36 Deck zu');
 await ev(`location.hash = '#/chords'`); await sleep(800); await snap('37 Tab Akkorde');

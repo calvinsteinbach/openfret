@@ -18,3 +18,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+  browser:
+    name: Browsertests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:browser
+        env:
+          CHROMIUM: google-chrome

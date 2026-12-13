@@ -15,6 +15,7 @@ import {
   createDeckView,
   createGridActions,
   createLoopControls,
+  createStemControl,
   createState,
   createTrackData,
   currentTrack,
@@ -22,6 +23,7 @@ import {
   type CompactView,
   type DeckView,
   type NeuralModelInfo,
+  type StemControlDeps,
 } from "../features/player";
 import type { LibrarySong } from "../features/songbook";
 import { isDownbeat } from "../music/rhythm/bar";
@@ -31,6 +33,8 @@ import { resetOverview } from "../ui/waveform";
 
 // Wie viel dekodierter Ton (Bytes) höchstens im Speicher liegen darf, damit die Engine ihn benutzt
 const MAX_BUFFER_BYTES = 210e6;
+// Längste Spur, die getrennt wird (Arbeitsspeicher: Eingang und vier Ergebnisspuren liegen als Fließkomma im Speicher)
+const MAX_STEM_SECONDS = 600;
 const noop = (): void => undefined;
 
 export interface PlayerSystemDeps {
@@ -45,6 +49,19 @@ export interface PlayerSystemDeps {
   models: Readonly<Record<string, NeuralModelInfo>>;
   formatBytes(bytes: number): string;
   removeModel(id: string): Promise<void>;
+  /** Spurtrennung (HTDemucs) */
+  stems: {
+    separate: StemControlDeps["separate"];
+    model: StemControlDeps["model"];
+    encode: StemControlDeps["encode"];
+    names: StemControlDeps["names"];
+    label: string;
+    sizeBytes: number;
+    note: string;
+    removeModel(): Promise<void>;
+    files: StemControlDeps["files"];
+    uid(): string;
+  };
 }
 
 interface ActivePlayer {
@@ -186,6 +203,25 @@ export function createPlayerSystem(deps: PlayerSystemDeps) {
       openDeck: () => deck.open(),
       closed: () => compact.draw(),
     };
+    const stemControl = createStemControl({
+      state,
+      notify: toast,
+      changed,
+      tracksChanged: () => compact.draw(),
+      progress: () => deck.progress(),
+      separate: deps.stems.separate,
+      model: deps.stems.model,
+      encode: deps.stems.encode,
+      names: deps.stems.names,
+      backingName: "Begleitung ohne Gesang",
+      files: deps.stems.files,
+      uid: deps.stems.uid,
+      getSong: deps.getSong as never,
+      saveSong: deps.saveSong as never,
+      persist: deps.persist,
+      maxSeconds: MAX_STEM_SECONDS,
+      duration: () => engine.dur(),
+    });
     compact = createCompactView({ el, state, engine, actions });
     deck = createDeckView({
       state,
@@ -202,6 +238,14 @@ export function createPlayerSystem(deps: PlayerSystemDeps) {
       models: deps.models,
       formatBytes: deps.formatBytes,
       removeModel: deps.removeModel,
+      stems: {
+        control: stemControl,
+        label: deps.stems.label,
+        size: deps.formatBytes(deps.stems.sizeBytes),
+        note: deps.stems.note,
+        maxSeconds: MAX_STEM_SECONDS,
+        removeModel: deps.stems.removeModel,
+      },
     });
 
     // Rückmeldungen der Wiedergabe an die Ansichten (nach dem Abbau nicht mehr: sonst träfe ein später Ereignis-Rest den nächsten Player)

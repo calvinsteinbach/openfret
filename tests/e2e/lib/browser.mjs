@@ -22,7 +22,7 @@ export async function startBrowser({ hash = '#/songs', settle = 2500 } = {}) {
     res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); fs.createReadStream(f).pipe(res);
   }).listen(port);
   const prof = mkdtempSync(path.join(tmpdir(), 'ofsmoke-'));
-  const chrome = spawn('chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${cdp}`, `--user-data-dir=${prof}`, '--window-size=430,900', 'about:blank'], { stdio: 'ignore' });
+  const chrome = spawn(process.env.CHROMIUM || 'chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${cdp}`, `--user-data-dir=${prof}`, '--window-size=430,900', 'about:blank'], { stdio: 'ignore' });
   const errors = []; let ws, id = 0; const pending = new Map();
   for (let i = 0; i < 60 && !ws; i++) {
     try { const pg = (await (await fetch(`http://127.0.0.1:${cdp}/json`)).json()).find(x => x.type === 'page'); if (pg) { ws = new WebSocket(pg.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; }); } } catch { ws = undefined; await sleep(250); }

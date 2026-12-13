@@ -6,4 +6,5 @@ export const ai = createBrowserAi({
   baseUrl: new URL('./', import.meta.url).href,
   beatsWorkerUrl: new URL('./bundle/beats-worker.js', import.meta.url).href,
   beatThisWorkerUrl: new URL('./bundle/beat-this-worker.js', import.meta.url).href,
+  stemsWorkerUrl: new URL('./bundle/stems-worker.js', import.meta.url).href,
 });

@@ -3,7 +3,8 @@
  * Hier steht die einzige Stelle, an der die Teile zusammengesteckt werden (Wurzel der Anwendung): Speicher, Klang,
  * KI, Bibliothek, Player, Ansichten und der Router.
  */
-import { BEAT_THIS_MODELS } from "../ai";
+import { BEAT_THIS_MODELS, STEM_LABELS, STEM_MODELS, STEM_RATE } from "../ai";
+import { encodeWav } from "../audio";
 import { createChordsView, type ChordsData } from "../features/chords";
 import { createMetronomeView, type ViewEngine } from "../features/metronome";
 import { createMoreView } from "../features/settings";
@@ -43,6 +44,7 @@ export interface AppOptions {
   /** Adressen der beiden Web Worker (mit Versionsnummer, damit nach Updates nichts Altes läuft) */
   beatsWorkerUrl: string;
   beatThisWorkerUrl: string;
+  stemsWorkerUrl: string;
 }
 
 export function startApp(options: AppOptions): void {
@@ -55,6 +57,7 @@ export function startApp(options: AppOptions): void {
     baseUrl: root,
     beatsWorkerUrl: options.beatsWorkerUrl,
     beatThisWorkerUrl: options.beatThisWorkerUrl,
+    stemsWorkerUrl: options.stemsWorkerUrl,
   });
   const lib = createLibrary({
     songs: storage.songs,
@@ -88,6 +91,23 @@ export function startApp(options: AppOptions): void {
     formatBytes: (b) =>
       (b / 1048576).toFixed(b > 20e6 ? 0 : 1).replace(".", ",") + " MB",
     removeModel: (id) => nnModels.remove(id),
+    stems: {
+      separate: (blob, onProgress) =>
+        ai.stems.separate(blob, "htdemucs", (p, stage) => onProgress(p, stage)),
+      model: {
+        has: () => ai.stemModels.has("htdemucs"),
+        download: (onProgress, signal) =>
+          ai.stemModels.download("htdemucs", onProgress, signal),
+      },
+      encode: (channels) => encodeWav(channels, STEM_RATE),
+      names: STEM_LABELS,
+      label: STEM_MODELS.htdemucs.label,
+      sizeBytes: STEM_MODELS.htdemucs.bytes,
+      note: STEM_MODELS.htdemucs.note,
+      removeModel: () => ai.stemModels.remove("htdemucs"),
+      files: storage.files,
+      uid: storage.uid,
+    },
   });
   const chordDb = (): ChordsData | null => lib.chordDb() as ChordsData | null;
 
