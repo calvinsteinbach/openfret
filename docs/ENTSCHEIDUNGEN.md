@@ -36,8 +36,5 @@ src/app/main.ts ist die einzige Stelle, die Speicher, Klang, KI, Bibliothek, Pla
 ## E12: Reine HTML-Funktionen mit Referenz
 Ansichten erzeugen ihr HTML in reinen Funktionen (View-Model rein, Text raus). Sie sind gegen die Ausgabe des alten Codes abgesichert (Goldens), die Bedienung gegen Browser-Tests mit echtem Chromium.
 
-## E13: Stem-Spuren als gewöhnliche Spuren
-Getrennte Spuren werden als WAV-Dateien gespeichert und an song.tracks gehängt, nicht in einer eigenen Struktur. Dadurch laufen Wiedergabe, Wellenform, Grid, Cues und Loops ohne Änderung, und alte Sicherungen bleiben lesbar (neue Spuren sind einfache Dateien). Preis: kein gleichzeitiges Abspielen mehrerer Stems (Mischer fehlt) und viel Speicher.
-
-## E14: Modell des Stem-Exports
-HTDemucs im Export von timcsy, weil er ein einzelnes ONNX mit eingebettetem Gewichtssatz ist, die Spektrogramm-Rechnung aber außerhalb liegt (die haben wir in TypeScript, getestet, und gegen das echte Modell gemessen). Die Größe (172 MB) und der Download bleiben freiwillig und werden vor der Nutzung per Größe und SHA-256 geprüft.
+## E13: Spurtrennung zurückgenommen
+Die Spurtrennung (HTDemucs im Browser) läuft auf Mobilgeräten nicht stabil (Absturz auf iPhone 13 Pro Max) und am Desktop nicht verlässlich, die App kann ohne Cross-Origin-Isolation nur einen Prozessorkern nutzen. Statt ein fehleranfälliges Feature zu behalten, wurde es samt Mixer entfernt. Beibehalten wurden das Löschen einzelner Spuren, die Taktart im Grid und das atomare Einspielen von Sicherungen.

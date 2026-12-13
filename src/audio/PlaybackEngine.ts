@@ -76,13 +76,6 @@ export function createPlaybackEngine({
   let recovered = false;
   let blob: Blob | null = null;
   let objectUrl: string | null = null;
-  // die Spur, wie sie geladen wurde (für restoreSource, wenn eine Mischung eingesetzt war)
-  let baseBlob: Blob | null = null;
-  let baseBuffer: AudioBuffer | null = null;
-  let mixed = false;
-  let pendingResume: (() => void) | null = null; // wartet auf die Metadaten der eingesetzten Quelle
-  let pendingWas = false; // ... und merkt sich, ob dann weitergespielt wird
-  let pendingPos = 0; // ... und an welcher Stelle
 
   audio.preload = "auto";
   if ("preservesPitch" in audio) audio.preservesPitch = true;
@@ -315,14 +308,8 @@ export function createPlaybackEngine({
   // ---------- Quelle laden ----------
   /** Neue Spur: Quelle einhängen. Der dekodierte Puffer folgt später (setBuffer). */
   const load = (newBlob: Blob): void => {
-    if (pendingResume)
-      audio.removeEventListener("loadedmetadata", pendingResume);
-    pendingResume = null;
     kill();
     buffer = null;
-    mixed = false;
-    baseBlob = newBlob;
-    baseBuffer = null;
     idlePos = 0;
     blob = newBlob;
     if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -332,58 +319,8 @@ export function createPlaybackEngine({
   };
   /** Puffer bereit: ab jetzt läuft die Wiedergabe über die Engine (mitten im Spielen nahtlos). */
   const setBuffer = (buf: AudioBuffer): void => {
-    baseBuffer = buf;
-    if (mixed) return; // eine eingesetzte Mischung bleibt, bis restoreSource sie ersetzt
     buffer = buf;
     if (!audio.paused && state.rate === 1 && state.gap === 0) toEngine();
-  };
-
-  /**
-   * Quelle austauschen (z. B. eine Mischung getrennter Spuren), ohne Position und Spielzustand zu verlieren.
-   * Das Audio-Element lädt die neue Datei, danach geht es an derselben Stelle weiter.
-   */
-  const replaceSource = (
-    newBlob: Blob,
-    newBuffer: AudioBuffer | null,
-  ): void => {
-    // ein noch ladender Austausch hat Position und Spielzustand schon festgehalten
-    const was = pendingResume ? pendingWas : playing();
-    const p = pendingResume ? pendingPos : cur();
-    cancelGap();
-    kill();
-    audio.pause();
-    idlePos = p;
-    buffer = null;
-    blob = newBlob;
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = URL.createObjectURL(newBlob);
-    audio.src = objectUrl;
-    applyRate();
-    if (pendingResume)
-      audio.removeEventListener("loadedmetadata", pendingResume);
-    const resume = (): void => {
-      pendingResume = null;
-      if (state.gone) return;
-      buffer = newBuffer;
-      park(p);
-      if (was) play();
-      hooks.playState();
-    };
-    pendingWas = was;
-    pendingPos = p;
-    pendingResume = resume;
-    audio.addEventListener("loadedmetadata", resume, { once: true });
-  };
-  /** Mischung ersetzen: die Spur, wie sie geladen wurde, kommt zurück. */
-  const restoreSource = (): void => {
-    if (!baseBlob) return;
-    mixed = false;
-    replaceSource(baseBlob, baseBuffer);
-  };
-  /** Mischung einsetzen. */
-  const useMix = (mixBlob: Blob, mixBuffer: AudioBuffer | null): void => {
-    mixed = true;
-    replaceSource(mixBlob, mixBuffer);
   };
 
   /** Einmal pro Bild aufrufen: zählt Runden mit, führt das Audio-Element am Loop-Ende zurück und liefert die Position. */
@@ -463,8 +400,6 @@ export function createPlaybackEngine({
   return {
     load,
     setBuffer,
-    useMix,
-    restoreSource,
     cur,
     dur,
     playing,

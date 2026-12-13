@@ -17,15 +17,9 @@ import type { GridActions } from "./grid-actions";
 import {
   deckHtml,
   gridSheetHtml,
-  mixerSheetHtml,
-  stemsSheetHtml,
   type DeckModel,
   type GridSheetModel,
-  type MixerSheetModel,
-  type StemsSheetModel,
 } from "./html";
-import { MIX_KEYS, type Mixer } from "./mixer";
-import type { StemControl } from "./stems";
 import type { TrackRemoval } from "./tracks";
 import type { LoopControls } from "./loops";
 import type { PlayerState } from "./state";
@@ -63,23 +57,8 @@ export interface DeckViewDeps {
   models: Readonly<Record<string, NeuralModelInfo>>;
   formatBytes(bytes: number): string;
   removeModel(id: string): Promise<void>;
-  /** Spurtrennung (optional: fehlt sie, gibt es den Knopf nicht) */
-  /** Mixer für getrennte Spuren (optional) */
-  mixer?: {
-    control: Mixer;
-    labels: Readonly<Record<string, string>>;
-    maxMinutes: number;
-  };
   /** Spur löschen (optional) */
   trackRemoval?: TrackRemoval;
-  stems?: {
-    control: StemControl;
-    label: string;
-    size: string;
-    note: string;
-    maxSeconds: number;
-    removeModel(): Promise<void>;
-  };
 }
 
 type Drag =
@@ -102,14 +81,10 @@ export function createDeckView({
   models,
   formatBytes,
   removeModel,
-  stems,
-  mixer,
   trackRemoval,
 }: DeckViewDeps) {
   let deck: HTMLElement | null = null; // das Element des Decks, solange es offen ist
   let gridOpen = false; // Grid-Blatt aufgeklappt
-  let stemsOpen = false; // Stems-Blatt aufgeklappt
-  let mixerOpen = false; // Mixer-Blatt aufgeklappt
   let gridDrag = false; // Ziehen in der Wellenform verschiebt das Grid
   let lastPaint = 0;
   const q = (sel: string): HTMLElement => $(sel, deck ?? document);
@@ -159,42 +134,6 @@ export function createDeckView({
       note: models[sel]?.note ?? "",
     };
   };
-  const stemsModel = (): StemsSheetModel => {
-    const busy = state.stemBusy;
-    const have = state.stemHave;
-    const s = stems;
-    return {
-      label: s?.label ?? "",
-      size: s?.size ?? "",
-      have,
-      busy: !!busy,
-      kind: busy?.kind ?? "",
-      percent: busy ? Math.round(busy.p * 100) : 0,
-      status: busy
-        ? `${busy.stage} ${Math.round(busy.p * 100)} %`
-        : have
-          ? "Bereit, die Trennung läuft auf dem Gerät"
-          : "Das Modell ist noch nicht geladen",
-      note: s?.note ?? "",
-      tooLong: !!s && engine.dur() > s.maxSeconds,
-      maxMinutes: s ? Math.round(s.maxSeconds / 60) : 0,
-    };
-  };
-  const mixerModel = (): MixerSheetModel => {
-    const lv = mixer?.control.levels();
-    return {
-      active: !!mixer?.control.isActive(),
-      tooLong: !!mixer?.control.tooLong(),
-      maxMinutes: mixer?.maxMinutes ?? 0,
-      rows: MIX_KEYS.map((k) => ({
-        key: k,
-        label: mixer?.labels[k] ?? k,
-        gain: lv?.[k].gain ?? 1,
-        mute: lv?.[k].mute ?? false,
-        solo: lv?.[k].solo ?? false,
-      })),
-    };
-  };
   const deckModel = (): DeckModel => {
     const m = data.meta();
     const t = engine.cur();
@@ -230,13 +169,7 @@ export function createDeckView({
       loops: data
         .loops()
         .map((l) => ({ id: l.id, name: l.name, aText: ft(l.a) })),
-      mixerAvailable: !!mixer?.control.available(),
-      mixerOpen: mixerOpen && !!mixer?.control.available(),
-      mixerSheet: mixerOpen ? mixerSheetHtml(mixerModel()) : "",
       canRemoveTrack: !!trackRemoval?.canRemove(),
-      stemsAvailable: !!stems,
-      stemsOpen,
-      stemsSheet: stemsOpen ? stemsSheetHtml(stemsModel()) : "",
     };
   };
 
@@ -285,13 +218,6 @@ export function createDeckView({
   };
   /** Nur Fortschrittsbalken und -text der neuronalen Erkennung. */
   const progress = (): void => {
-    if (deck && state.stemBusy) {
-      const bar = qo("#stp");
-      const tx = qo("#stt");
-      const pct = Math.round(state.stemBusy.p * 100);
-      if (bar) bar.style.width = pct + "%";
-      if (tx) tx.textContent = `${state.stemBusy.stage} ${pct} %`;
-    }
     if (!deck || !state.nnBusy) return;
     const bar = qo("#nnp");
     const tx = qo("#nnt");
@@ -306,8 +232,7 @@ export function createDeckView({
     bindTransport();
     bindLoopPad();
     bindGrid();
-    bindStems();
-    bindMixer();
+    bindTrackRemoval();
     bindCues();
     bindSavedLoops();
     bindWaveforms();
@@ -404,53 +329,7 @@ export function createDeckView({
     };
     if (gridOpen) bindGridSheet();
   }
-  function bindMixer(): void {
-    const mxedit = qo("#mxedit");
-    if (mxedit && mixer) {
-      mxedit.onclick = () => {
-        mixerOpen = !mixerOpen;
-        render();
-      };
-      if (mixerOpen) {
-        const ctl = mixer.control;
-        q("#mxx").onclick = () => {
-          mixerOpen = false;
-          render();
-        };
-        const mxs = qo("#mxs");
-        if (mxs) mxs.onclick = () => void ctl.enable();
-        const mxo = qo("#mxo");
-        if (mxo) mxo.onclick = () => void ctl.disable();
-        const mxr = qo("#mxr");
-        if (mxr)
-          mxr.onclick = () => {
-            ctl.reset();
-            render();
-          };
-        all("[data-mg]").forEach(
-          (x) =>
-            (x.oninput = (e) =>
-              ctl.setGain(
-                x.dataset["mg"] as (typeof MIX_KEYS)[number],
-                +(e.target as HTMLInputElement).value,
-              )),
-        );
-        all("[data-mm]").forEach(
-          (x) =>
-            (x.onclick = () => {
-              ctl.toggleMute(x.dataset["mm"] as (typeof MIX_KEYS)[number]);
-              render();
-            }),
-        );
-        all("[data-ms]").forEach(
-          (x) =>
-            (x.onclick = () => {
-              ctl.toggleSolo(x.dataset["ms"] as (typeof MIX_KEYS)[number]);
-              render();
-            }),
-        );
-      }
-    }
+  function bindTrackRemoval(): void {
     const dtr = qo("#dtr");
     if (dtr && trackRemoval)
       dtr.onclick = async () => {
@@ -460,41 +339,7 @@ export function createDeckView({
           )
         )
           return;
-        await mixer?.control.disable(false);
         if (await trackRemoval.removeCurrent()) render();
-      };
-  }
-  function bindStems(): void {
-    const open = qo("#stedit");
-    if (!open || !stems) return;
-    open.onclick = () => {
-      stemsOpen = !stemsOpen;
-      if (stemsOpen) void stems.control.refresh();
-      render();
-    };
-    if (!stemsOpen) return;
-    q("#stx").onclick = () => {
-      stemsOpen = false;
-      render();
-    };
-    const stl = qo("#stl");
-    if (stl) stl.onclick = () => void stems.control.download();
-    const str = qo("#str");
-    if (str) str.onclick = () => void stems.control.run();
-    const stc = qo("#stc");
-    if (stc) stc.onclick = () => state.stemBusy?.cancel();
-    const std = qo("#std");
-    if (std)
-      std.onclick = async () => {
-        if (
-          !confirm(
-            `${stems.label} vom Gerät löschen? Du kannst es später neu laden.`,
-          )
-        )
-          return;
-        await stems.removeModel();
-        state.stemHave = false;
-        render();
       };
   }
   function bindGridSheet(): void {

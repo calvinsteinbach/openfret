@@ -1,4 +1,4 @@
-/** Typen für noch nicht migrierte JavaScript-Dateien, soweit Tests sie lesen. */
+/** Typen für JavaScript-Hilfsdateien der Tests. */
 declare module "*/engine-scenario.mjs" {
   export function runScenario(
     createEngine: (deps: never) => unknown,

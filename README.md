@@ -70,7 +70,7 @@ network requests for your data. The app is in German for now. Free for personal 
 | `data/chords-db/` | Akkorddaten von chords-db (MIT) |
 | `public/pdf.min.js`, `pdf.worker.min.js` | pdf.js von Mozilla (Apache 2.0), zeigt PDFs mit allen Seiten an. Wird erst beim ersten PDF geladen |
 | `public/ort/` | ONNX Runtime Web 1.23.2 (MIT, Microsoft), führt das neuronale Netz im Browser aus. Wird erst geladen, wenn du es benutzt |
-| `src/ai/`, `src/ai/workers/` | Download und Ausführung der optionalen neuronalen Netze (Beat This! zur Takt-Erkennung, HTDemucs zur Spurtrennung): Vorverarbeitung, Netz, Nachbearbeitung im Web Worker |
+| `src/ai/`, `src/ai/workers/` | Download und Ausführung des optionalen neuronalen Netzes (Beat This! zur Takt-Erkennung): Vorverarbeitung, Netz, Nachbearbeitung im Web Worker |
 | `tools/build_chords.py` | Baut `public/chords.json` aus `data/chords-db` |
 | `tools/build_pwa.py` | Baut die PWA mit Service Worker nach `dist/pwa`, die Versionsnummer ergibt sich aus der Anzahl der Commits |
 | `tools/make_icons.py` | Zeichnet die App-Symbole |

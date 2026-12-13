@@ -107,16 +107,8 @@ export interface DeckModel {
   gridOpen: boolean;
   gridSheet: string;
   loops: { id: string; name: string; aText: string }[];
-  /** Spurtrennung anbieten (Knopf "Stems") */
-  stemsAvailable?: boolean;
-  /** Mixer anbieten (die Spur gehört zu einer Trennung) */
-  mixerAvailable?: boolean;
-  mixerOpen?: boolean;
-  mixerSheet?: string;
   /** Knopf zum Löschen der gewählten Spur (nur bei mehr als einer Spur) */
   canRemoveTrack?: boolean;
-  stemsOpen?: boolean;
-  stemsSheet?: string;
 }
 
 /** Das Deck (Wellenform, Transport, Loop-Pult, Cues, Tempo, Grid, gespeicherte Loops). */
@@ -144,74 +136,8 @@ export function deckHtml(vm: DeckModel): string {
         <button class="dk-b ${vm.train ? "lit" : ""}" id="tr" title="Alle zwei Runden 5 % schneller">Training</button>
         <select class="inp" id="gp" aria-label="Pause zwischen den Runden">${GAPS.map((g) => `<option value="${g}"${g === vm.gap ? " selected" : ""}>${g ? "Pause " + g + " s" : "Pause aus"}</option>`).join("")}</select></div>
       <div class="dk-r rs"><i>${vm.bpmText}<small>${vm.bpmLabel}</small></i>
-        <button class="dk-b" id="tap">TAP</button><button class="dk-b" id="grid" title="Taktanfang an die aktuelle Stelle setzen">Eins hier</button><button class="dk-b ${vm.gridOpen ? "lit" : ""}" id="gedit">Grid ▸</button>${vm.stemsAvailable ? `<button class="dk-b ${vm.stemsOpen ? "lit" : ""}" id="stedit" title="Schlagzeug, Bass, Gesang und Rest in eigene Spuren trennen">Stems ▸</button>` : ""}${vm.mixerAvailable ? `<button class="dk-b ${vm.mixerOpen ? "lit" : ""}" id="mxedit" title="Getrennte Spuren mischen: Lautstärke, Stumm, Solo">Mixer ▸</button>` : ""}</div>
+        <button class="dk-b" id="tap">TAP</button><button class="dk-b" id="grid" title="Taktanfang an die aktuelle Stelle setzen">Eins hier</button><button class="dk-b ${vm.gridOpen ? "lit" : ""}" id="gedit">Grid ▸</button></div>
       <div class="dk-r sv"><button class="dk-b s3" id="sv">+ Loop</button><div class="dk-chips">${vm.loops.length ? vm.loops.map((l: { id: string; name: string; aText: string }) => `<span class="dk-chip"><button data-l="${l.id}">${esc(l.name)} <small>${l.aText}</small></button><button data-x="${l.id}" aria-label="Löschen">×</button></span>`).join("") : '<span class="mut small">Gespeicherte Loops erscheinen hier</span>'}</div></div>
-      ${vm.gridOpen ? vm.gridSheet : ""}${vm.stemsOpen ? (vm.stemsSheet ?? "") : ""}${vm.mixerOpen ? (vm.mixerSheet ?? "") : ""}
-    </div>`;
-}
-
-export interface StemsSheetModel {
-  label: string;
-  size: string;
-  have: boolean;
-  busy: boolean;
-  /** "Modell" lädt oder "Trennung" läuft */
-  kind: string;
-  percent: number;
-  status: string;
-  note: string;
-  /** Dauer überschreitet die Grenze für die Trennung */
-  tooLong: boolean;
-  maxMinutes: number;
-}
-
-/** Blatt "Stems" im Deck: Spurtrennung mit HTDemucs, optional und nur auf Wunsch geladen. */
-export function stemsSheetHtml(vm: StemsSheetModel): string {
-  const action = vm.busy
-    ? '<button class="dk-b" id="stc">Abbrechen</button><span></span>'
-    : vm.have
-      ? `<button class="dk-b lit" id="str"${vm.tooLong ? " disabled" : ""}>Spuren trennen</button><button class="dk-b" id="std">Modell löschen</button>`
-      : '<button class="dk-b lit" id="stl">Modell laden</button><span></span>';
-  return `<div class="dk-sheet" id="stsheet">
-      <div class="sh-h"><b>Stems</b><span class="mut">${esc(vm.label)}</span><button class="dk-b s" id="stx" aria-label="Schließen">${I.x}</button></div>
-      <div class="sh-t">Spuren trennen <small>Schlagzeug, Bass, Gesang und Rest als eigene Spuren</small></div>
-      <div class="sh-r s2">${action}</div>
-      <div class="sh-bar"><i id="stp" style="width:${vm.percent}%"></i></div>
-      <small class="sh-n" id="stt">${esc(vm.status)}</small>
-      ${vm.tooLong ? `<small class="sh-n">Diese Spur ist länger als ${vm.maxMinutes} Minuten und wird nicht getrennt, sonst reicht der Arbeitsspeicher nicht.</small>` : ""}
-      <small class="sh-n mut">${esc(vm.note)}. Modell ${esc(vm.size)}, einmaliger Download von huggingface.co (nur die Modelldatei, es werden keine Daten von dir gesendet). HTDemucs von Meta, MIT-Lizenz. Die Trennung läuft auf dem Gerät und dauert je nach Gerät deutlich länger als das Stück selbst; die Ergebnisse (rund 40 MB je Spur und vier Minuten) bleiben im Speicher des Geräts.</small>
-    </div>`;
-}
-
-export interface MixerSheetModel {
-  active: boolean;
-  tooLong: boolean;
-  maxMinutes: number;
-  rows: {
-    key: string;
-    label: string;
-    gain: number;
-    mute: boolean;
-    solo: boolean;
-  }[];
-}
-
-/** Blatt "Mixer" im Deck: je getrennter Spur Lautstärke, Stumm und Solo. */
-export function mixerSheetHtml(vm: MixerSheetModel): string {
-  const head = `<div class="sh-h"><b>Mixer</b><span class="mut">${vm.active ? "an" : "aus"}</span><button class="dk-b s" id="mxx" aria-label="Schließen">${I.x}</button></div>`;
-  if (!vm.active)
-    return `<div class="dk-sheet" id="mxsheet">${head}
-      <div class="sh-t">Getrennte Spuren mischen <small>Schlagzeug, Bass, Andere, Gesang</small></div>
-      <div class="sh-r s2">${vm.tooLong ? '<button class="dk-b" id="mxs" disabled>Mixer starten</button>' : '<button class="dk-b lit" id="mxs">Mixer starten</button>'}<span></span></div>
-      <small class="sh-n">${vm.tooLong ? `Diese Spur ist länger als ${vm.maxMinutes} Minuten. Der Mixer hält vier Spuren im Arbeitsspeicher und wird dafür nicht angeboten.` : "Der Mixer lädt die vier getrennten Spuren in den Arbeitsspeicher und mischt sie neu, wenn du etwas änderst. Tempo, Loop und Grid gelten für die Mischung."}</small>
-    </div>`;
-  return `<div class="dk-sheet" id="mxsheet">${head}
-      ${vm.rows
-        .map(
-          (r) =>
-            `<div class="sh-r mx-r"><span class="mx-l">${esc(r.label)}</span><input type="range" min="0" max="1.5" step="0.05" value="${r.gain}" data-mg="${r.key}" aria-label="Lautstärke ${esc(r.label)}"><button class="dk-b ${r.mute ? "hot" : ""}" data-mm="${r.key}" aria-label="Stumm ${esc(r.label)}" aria-pressed="${r.mute}">M</button><button class="dk-b ${r.solo ? "lit" : ""}" data-ms="${r.key}" aria-label="Solo ${esc(r.label)}" aria-pressed="${r.solo}">S</button></div>`,
-        )
-        .join("")}
-      <div class="sh-r s2"><button class="dk-b" id="mxr">Zurücksetzen</button><button class="dk-b" id="mxo">Mixer aus</button></div>
+      ${vm.gridOpen ? vm.gridSheet : ""}
     </div>`;
 }

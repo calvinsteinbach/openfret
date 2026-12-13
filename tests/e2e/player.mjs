@@ -126,11 +126,6 @@ await sleep(200); await snap('34 Wellenform gezogen');
 await ev(`(() => { const w = document.querySelector('#wo'), r = w.getBoundingClientRect(); try { w.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.left + r.width / 2, pointerId: 2 })); w.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: r.left + r.width / 2, pointerId: 2 })); } catch (e) {} })()`);
 await sleep(200); await snap('35 Übersicht getippt');
 
-// Stems-Blatt (neu): ohne geladenes Modell nur "Modell laden", Hinweise zu Quelle und Lizenz, nichts wird geladen
-await T(`click('#stedit')`); await sleep(400);
-await snap('35b Stems-Blatt', `st: t.all('#stsheet .dk-b').join('|'), stt: t.txt('#stt'), stn: /MIT-Lizenz/.test(t.txt('#stsheet')), str: !!t.q('#str')`);
-await T(`click('#stx')`); await sleep(200); await snap('35c Stems-Blatt zu');
-
 // Deck schließen, Navigation
 await T(`click('#dx')`); await sleep(200); await snap('36 Deck zu');
 await ev(`location.hash = '#/chords'`); await sleep(800); await snap('37 Tab Akkorde');
@@ -138,41 +133,26 @@ await T(`click('#pp')`); await sleep(100).catch(() => {});
 await ev(`location.hash = '#/tuner'`); await sleep(800); const tn = await snap('38 Stimmgerät (Player pausiert)');
 await ev(`location.hash = '#/song/testsong'`); await sleep(1000); await snap('39 zurück im Song');
 
-// Mixer, Taktwahl und Spur löschen (neu): ein Song mit einer Trennung (fünf Spuren, alle mit demselben Ton)
+// Taktwahl und Spur löschen (neu): ein Song mit mehreren Spuren (alle mit demselben Ton)
 await ev(`(async () => {
   const { storage: st } = await import('./bundle/core.js');
   const f = await st.files.get('f1');
-  for (const id of ['m1', 'm2', 'm3', 'm4']) await st.files.put({ id, name: 'Mix · ' + id + '.wav', type: 'audio/wav', size: f.size, blob: f.blob });
-  await st.songs.put({ id: 'mixsong', kind: 'chordpro', text: '{title: Mixsong}\\n[C]Eins', title: 'Mixsong', artist: 'Test', tracks: ['f1', 'm1', 'm2', 'm3', 'm4'],
-    stemSets: [{ source: 'f1', drums: 'm1', bass: 'm2', other: 'm3', vocals: 'm4' }], createdAt: Date.now() });
+  for (const id of ['m1', 'm2']) await st.files.put({ id, name: 'Zweite Spur ' + id + '.wav', type: 'audio/wav', size: f.size, blob: f.blob });
+  await st.songs.put({ id: 'mixsong', kind: 'chordpro', text: '{title: Mehrspur}\\n[C]Eins', title: 'Mehrspur', artist: 'Test', tracks: ['f1', 'm1', 'm2'], createdAt: Date.now() });
   return 1;
 })()`);
 await ev(`location.hash = '#/song/mixsong'`); await sleep(1500);
 await T(`click('#lo')`); await sleep(300);
-await snap('40 Mixsong, Deck', `mx: !!t.q('#mxedit'), dtr: !!t.q('#dtr')`);
-await T(`click('#mxedit')`); await sleep(300);
-await snap('41 Mixer-Blatt aus', `mxs: t.all('#mxsheet .dk-b').join('|'), mxt: t.txt('#mxsheet .sh-h')`);
-await T(`click('#mxs')`); await sleep(2500);
-await snap('42 Mixer an', `mxt: t.txt('#mxsheet .sh-h'), rows: t.all('#mxsheet .mx-l').join('|')`);
-await T(`click('[data-mm="vocals"]')`); await sleep(1200);
-await snap('43 Gesang stumm', `mm: t.cls('[data-mm="vocals"]')`);
-await T(`click('[data-ms="bass"]')`); await sleep(1200);
-await snap('44 Bass solo', `ms: t.cls('[data-ms="bass"]'), mm: t.cls('[data-mm="vocals"]')`);
-await T(`click('#mxr')`); await sleep(1200);
-await snap('45 Mixer zurückgesetzt', `ms: t.cls('[data-ms="bass"]')`);
-await T(`click('#mxo')`); await sleep(1200);
-await snap('46 Mixer aus', `mxt: t.txt('#mxsheet .sh-h')`);
-await T(`click('#mxx')`); await sleep(200);
-await T(`click('#gedit')`); await sleep(300);
-await sleep(2000);
+await snap('40 Mehrspur, Deck', `dtr: !!t.q('#dtr')`);
+await T(`click('#gedit')`); await sleep(2000);
 await T(`click('[data-bpb="3"]')`); await sleep(300);
 const bpbMeta = await ev(`(async () => { const { storage: st } = await import('./bundle/core.js'); const s = await st.songs.get('mixsong'); return JSON.stringify(Object.values(s.deck || {}).map(d => d.bpb)); })()`);
-await snap('47 Takt 3/4', `bpb: t.cls('[data-bpb="3"]'), saved: ${JSON.stringify(bpbMeta)}`);
+await snap('41 Takt 3/4', `bpb: t.cls('[data-bpb="3"]'), saved: ${JSON.stringify(bpbMeta)}`);
 await T(`click('#gx')`); await sleep(200);
 await ev(`(() => { const s = document.querySelector('#dsel'); s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(1200);
 await T(`click('#dtr')`); await sleep(1200);
-const after = await ev(`(async () => { const { storage: st } = await import('./bundle/core.js'); const s = await st.songs.get('mixsong'); return JSON.stringify({ tracks: s.tracks, sets: s.stemSets, gone: !(await st.files.get('m2')) }); })()`);
-await snap('48 Spur gelöscht', `after: ${JSON.stringify(after)}`);
+const after = await ev(`(async () => { const { storage: st } = await import('./bundle/core.js'); const s = await st.songs.get('mixsong'); return JSON.stringify({ tracks: s.tracks, gone: !(await st.files.get('m2')) }); })()`);
+await snap('42 Spur gelöscht', `after: ${JSON.stringify(after)}`);
 await T(`click('#dx')`); await sleep(200);
 
 // Datenbank-Stand

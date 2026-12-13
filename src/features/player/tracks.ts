@@ -1,4 +1,4 @@
-/** Eine Spur aus dem Song entfernen: Datei, Eintrag im Song, Deck-Daten, gespeicherte Loops und Trennungen (Mixer). */
+/** Eine Spur aus dem Song entfernen: Datei, Eintrag im Song, Deck-Daten, gespeicherte Loops. */
 import { currentTrack, type PlayerState } from "./state";
 
 export interface TrackRemovalDeps {
@@ -42,18 +42,12 @@ export function createTrackRemoval({
       song["loops"] = (
         (song["loops"] as { file: string }[] | undefined) ?? []
       ).filter((l) => l.file !== id);
-      const sets =
-        (song["stemSets"] as Record<string, string>[] | undefined) ?? [];
-      song["stemSets"] = sets.filter((s) => !Object.values(s).includes(id));
       await saveSong(song as never);
     }
     await files.del(id);
     persist();
     Reflect.deleteProperty(state.meta, id);
     state.loops = state.loops.filter((l) => l.file !== id);
-    state.stemSets = state.stemSets.filter(
-      (s) => !Object.values(s).includes(id),
-    );
     state.tracks.splice(state.idx, 1);
     state.idx = Math.min(state.idx, state.tracks.length - 1);
     tracksChanged();
