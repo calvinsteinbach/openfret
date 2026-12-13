@@ -6204,14 +6204,37 @@ function drawStretched(g, img, x0, y0, iw, ih, k, extra) {
 	part(b, ih, y0 + b + e, y0 + ih + e);
 }
 var clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+var imageCache = /* @__PURE__ */ new Map();
+/** Bild laden und dekodieren; derselbe Pfad wird nur einmal geladen (Vorladen beim App-Start, Pedal nutzt es dann sofort). */
 function loadImage(src) {
-	const img = new Image();
-	img.decoding = "async";
-	img.src = src;
+	let img = imageCache.get(src);
+	if (!img) {
+		img = new Image();
+		img.decoding = "async";
+		img.src = src;
+		img.decode().catch(() => void 0);
+		imageCache.set(src, img);
+	}
+	const im = img;
 	return {
-		img,
-		ok: () => img.complete && img.naturalWidth > 0
+		img: im,
+		ok: () => im.complete && im.naturalWidth > 0,
+		failed: () => im.complete && im.naturalWidth === 0
 	};
+}
+/** Alle Pedal-Bilder im Hintergrund laden, damit beim ersten Öffnen des Stimmen-Tabs nichts nachspringt */
+function preloadPedal(base = "./tuner/") {
+	if (typeof Image === "undefined") return;
+	for (const n of [
+		"body",
+		"glass",
+		"title-chromatic",
+		"foot-down",
+		"button-down",
+		"led-mic",
+		"led-needle",
+		"led-strobe"
+	]) loadImage(`${base}${n}.webp`);
 }
 /** Ausschnitt an seine Stelle im Pedal legen; k = Pixel pro Bildpixel */
 function patch(g, im, r, k, alpha) {
@@ -6270,8 +6293,8 @@ function createPedal(base = "./tuner/") {
 		const k = w / IW;
 		const E = Math.max(0, h / k - IH);
 		g.clearRect(0, 0, w, h);
-		if (!body.ok()) drawFallback(g, k, s, E);
-		else drawStretched(g, body.img, 0, 0, IW, IH, k, E);
+		if (body.failed()) drawFallback(g, k, s, E);
+		else if (body.ok()) drawStretched(g, body.img, 0, 0, IW, IH, k, E);
 		g.save();
 		g.translate(0, E * k);
 		if (body.ok()) {
@@ -6847,6 +6870,7 @@ function createTunerView({ audio }) {
 			const pd = $opt("#pd");
 			const tn = $opt("#tn");
 			if (!pd || !tn) return;
+			pd.style.transform = "";
 			const vh = window.visualViewport?.height ?? window.innerHeight;
 			const top = pd.getBoundingClientRect().top + window.scrollY;
 			const below = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
@@ -6854,6 +6878,8 @@ function createTunerView({ audio }) {
 			const w = Math.min(tn.clientWidth || 360, 440, Math.max(240, h / PEDAL_ASPECT));
 			pd.style.width = Math.floor(w) + "px";
 			extra = extraFor(Math.floor(w), h);
+			const free = (document.querySelector("nav.tabs")?.getBoundingClientRect().top ?? vh) - 8 - top + window.scrollY - pedalHeight(Math.floor(w), extra);
+			pd.style.transform = `translateY(${Math.max(0, Math.floor(free / 2))}px)`;
 			for (const [id, key] of Object.entries({
 				kn: "knob",
 				vb: "button",
@@ -9674,6 +9700,7 @@ function createPlayerSystem(deps) {
 * Hier steht die einzige Stelle, an der die Teile zusammengesteckt werden (Wurzel der Anwendung): Speicher, Klang,
 * KI, Bibliothek, Player, Ansichten und der Router.
 */
+preloadPedal();
 function startApp(options) {
 	const { root, version } = options;
 	useSettings(storage.settings);
@@ -9835,4 +9862,4 @@ function startApp(options) {
 		fn: () => location.reload()
 	}));
 }
-export { $, $$, $opt, ACCENTS, ACCENT_NAMES, AUDIO_EXT, BEAT_THIS_BASE, BEAT_THIS_MODELS, BPM_MAX, BPM_MIN, ChromaticTuner, DEFAULTS, I, IMG_EXT, INST, MAX_BEATS, MIN_LOOP, Metronome, PD_SONGS, PolyphonicTuner, S, SIGNATURES, SOUNDS, TABS, TEMPO_MARKS, TEXT_EXT, TUNINGS, accentKey, accentsOf, analyseBeats, analyzePitch, analyzeSpectrum, applyTheme, autoLoopRange, beatUnit, bpmLabel, canLoop, centsFrom, chordLineHtml, chordMidis, chordSvg, clamp, clampBpm, computeLoopOut, createAudioContextProvider, createBeatDetection, createBeatDetector, createBeatThisEngine, createBrowserAi, createBrowserAudio, createChordsView, createCompactView, createController, createDeckView, createEditView, createGridActions, createHoldRepeat, createId, createIdbBinaryStore, createImporter, createLibrary, createLoopControls, createMetronomeView, createMicPool, createModelManager, createMoreView, createPitchAnalyzer, createPlaybackEngine, createPlayerSystem, createSampler, createSettings, createSongView, createSongsView, createState, createTrackData, createTrackRemoval, createTunerView, currentTrack, decodeTrack, defaultAccents, download, dragMarker, engineConfig, enginePosition, esc, fft, filterSongs, fmtTime, freqToMidi, ft, groupKey, groupsOf, guessInstrument, hue, isBeatThisModel, isChord, isChordLine, isDownbeat, isIOS, isInTune, isTabLine, keepAwake, leave, lookupChord, loopInfo, main, makeGrid, markEdited, markRecent, mb, meterInfo, metronomeHtml, midiName, midiToFreq, mpm, nameToMidi, nav, noteName, onLeave, own, paintOverview, paintZoom, pal, parseChord, parseRoot, parseSong, pick, pickGoal, pickMarker, placeLens, prefersFlat, pulseHtml, pulseLabel, pulsesHtml, pushHistory, readRecent, recentSongs, reduce, registerTap, reloadSettings, renderPdf, renderTabs, resetOverview, resizedLoopEnd, route, save, setLoopIn, setRoute, setTab, setTop, settings, sheet, signatureSheetHtml, smoothMidi, smoothStrings, songChords, songKeyRoot, songLinesHtml, songMetaLine, sortSongs, startApp, stepperHtml, storage, suffixLabel, summarizePcm, tabsHtml, tapTempo, tempoLines, tempoMarking, titleFromName, toast, trainingRate, transposeChord, tuningMidis, unzip, useSettings };
+export { $, $$, $opt, ACCENTS, ACCENT_NAMES, AUDIO_EXT, BEAT_THIS_BASE, BEAT_THIS_MODELS, BPM_MAX, BPM_MIN, ChromaticTuner, DEFAULTS, I, IMG_EXT, INST, MAX_BEATS, MIN_LOOP, Metronome, PD_SONGS, PolyphonicTuner, S, SIGNATURES, SOUNDS, TABS, TEMPO_MARKS, TEXT_EXT, TUNINGS, accentKey, accentsOf, analyseBeats, analyzePitch, analyzeSpectrum, applyTheme, autoLoopRange, beatUnit, bpmLabel, canLoop, centsFrom, chordLineHtml, chordMidis, chordSvg, clamp, clampBpm, computeLoopOut, createAudioContextProvider, createBeatDetection, createBeatDetector, createBeatThisEngine, createBrowserAi, createBrowserAudio, createChordsView, createCompactView, createController, createDeckView, createEditView, createGridActions, createHoldRepeat, createId, createIdbBinaryStore, createImporter, createLibrary, createLoopControls, createMetronomeView, createMicPool, createModelManager, createMoreView, createPitchAnalyzer, createPlaybackEngine, createPlayerSystem, createSampler, createSettings, createSongView, createSongsView, createState, createTrackData, createTrackRemoval, createTunerView, currentTrack, decodeTrack, defaultAccents, download, dragMarker, engineConfig, enginePosition, esc, fft, filterSongs, fmtTime, freqToMidi, ft, groupKey, groupsOf, guessInstrument, hue, isBeatThisModel, isChord, isChordLine, isDownbeat, isIOS, isInTune, isTabLine, keepAwake, leave, lookupChord, loopInfo, main, makeGrid, markEdited, markRecent, mb, meterInfo, metronomeHtml, midiName, midiToFreq, mpm, nameToMidi, nav, noteName, onLeave, own, paintOverview, paintZoom, pal, parseChord, parseRoot, parseSong, pick, pickGoal, pickMarker, placeLens, prefersFlat, preloadPedal, pulseHtml, pulseLabel, pulsesHtml, pushHistory, readRecent, recentSongs, reduce, registerTap, reloadSettings, renderPdf, renderTabs, resetOverview, resizedLoopEnd, route, save, setLoopIn, setRoute, setTab, setTop, settings, sheet, signatureSheetHtml, smoothMidi, smoothStrings, songChords, songKeyRoot, songLinesHtml, songMetaLine, sortSongs, startApp, stepperHtml, storage, suffixLabel, summarizePcm, tabsHtml, tapTempo, tempoLines, tempoMarking, titleFromName, toast, trainingRate, transposeChord, tuningMidis, unzip, useSettings };
