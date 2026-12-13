@@ -5928,6 +5928,192 @@ function pickGoal(midi, notes, target) {
 }
 /** Abweichung in Cent, auf ±50 begrenzt. */
 var centsFrom = (midi, goal) => Math.max(-50, Math.min(50, (midi - goal) * 100));
+// src/features/tuner/device.ts
+var rr = (g, x, y, w, h, r) => {
+	g.beginPath();
+	g.roundRect(x, y, w, h, r);
+};
+function makeCanvas(w, h, d) {
+	const c = document.createElement("canvas");
+	c.width = Math.round(w * d);
+	c.height = Math.round(h * d);
+	const g = c.getContext("2d");
+	g.setTransform(d, 0, 0, d, 0, 0);
+	return [c, g];
+}
+function screw(g, x, y, r, turn) {
+	const gr = g.createRadialGradient(x - r * .3, y - r * .3, r * .1, x, y, r);
+	gr.addColorStop(0, "#d9dce0");
+	gr.addColorStop(.55, "#8f949b");
+	gr.addColorStop(1, "#4a4d52");
+	g.fillStyle = "rgba(0,0,0,.45)";
+	g.beginPath();
+	g.arc(x + .6, y + 1, r * 1.12, 0, Math.PI * 2);
+	g.fill();
+	g.fillStyle = gr;
+	g.beginPath();
+	g.arc(x, y, r, 0, Math.PI * 2);
+	g.fill();
+	g.strokeStyle = "#2b2d31";
+	g.lineWidth = Math.max(1.2, r * .28);
+	g.lineCap = "round";
+	g.beginPath();
+	g.moveTo(x - Math.cos(turn) * r * .62, y - Math.sin(turn) * r * .62);
+	g.lineTo(x + Math.cos(turn) * r * .62, y + Math.sin(turn) * r * .62);
+	g.stroke();
+}
+function renderBody(w, h, d, title, sub, L) {
+	const [c, g] = makeCanvas(w, h, d);
+	const bx = 4;
+	const by = 2;
+	const bw = w - 8;
+	const bh = h - 8;
+	const rad = Math.min(w, h) * .06;
+	g.save();
+	g.shadowColor = "rgba(0,0,0,.55)";
+	g.shadowBlur = 10;
+	g.shadowOffsetY = 4;
+	g.fillStyle = "#1d1e21";
+	rr(g, bx, by, bw, bh, rad);
+	g.fill();
+	g.restore();
+	const base = g.createLinearGradient(0, by, 0, by + bh);
+	base.addColorStop(0, "#4a4d53");
+	base.addColorStop(.08, "#383b40");
+	base.addColorStop(.55, "#2a2c30");
+	base.addColorStop(1, "#1e1f22");
+	g.fillStyle = base;
+	rr(g, bx, by, bw, bh, rad);
+	g.fill();
+	g.save();
+	rr(g, bx, by, bw, bh, rad);
+	g.clip();
+	let s = 11;
+	const rnd = () => (s = s * 1664525 + 0x3c6ef35f >>> 0) / 2 ** 32;
+	for (let i = 0; i < bh * 1.2; i++) {
+		const y = by + rnd() * bh;
+		const x0 = bx + rnd() * bw * .5;
+		g.strokeStyle = rnd() > .5 ? `rgba(255,255,255,${.012 + rnd() * .04})` : `rgba(0,0,0,${.03 + rnd() * .07})`;
+		g.lineWidth = .6;
+		g.beginPath();
+		g.moveTo(x0, y);
+		g.lineTo(x0 + bw * (.4 + rnd() * .6), y);
+		g.stroke();
+	}
+	const sheen = g.createLinearGradient(bx, by, bx + bw * .8, by + bh * .6);
+	sheen.addColorStop(0, "rgba(255,255,255,.10)");
+	sheen.addColorStop(.5, "rgba(255,255,255,0)");
+	g.fillStyle = sheen;
+	g.fillRect(bx, by, bw, bh);
+	g.restore();
+	g.lineWidth = 1.6;
+	const edge = g.createLinearGradient(bx, by, bx + bw, by + bh);
+	edge.addColorStop(0, "rgba(255,255,255,.45)");
+	edge.addColorStop(.5, "rgba(255,255,255,.08)");
+	edge.addColorStop(1, "rgba(0,0,0,.6)");
+	g.strokeStyle = edge;
+	rr(g, 4.8, 2.8, bw - 1.6, bh - 1.6, rad - .8);
+	g.stroke();
+	const sr = Math.max(3.5, w * .012);
+	const sx = bx + rad * .62;
+	const sy = by + rad * .62;
+	screw(g, sx, sy, sr, .5);
+	screw(g, bx + bw - rad * .62, sy, sr, 2.2);
+	screw(g, sx, by + bh - rad * .62, sr, 1.1);
+	screw(g, bx + bw - rad * .62, by + bh - rad * .62, sr, .2);
+	g.textBaseline = "middle";
+	g.fillStyle = "rgba(240,240,236,.82)";
+	g.textAlign = "center";
+	const ty = by + L.top * .42;
+	g.font = `800 ${Math.round(w * .04)}px "Helvetica Neue",Arial,sans-serif`;
+	g.save();
+	g.letterSpacing = `${Math.round(w * .006)}px`;
+	g.fillText(title, w / 2, ty);
+	g.font = `600 ${Math.round(w * .022)}px "Helvetica Neue",Arial,sans-serif`;
+	g.fillStyle = "rgba(240,240,236,.5)";
+	g.fillText(sub, w / 2, ty + w * .038);
+	g.restore();
+	const wx = L.marginX;
+	const wy = by + L.top;
+	const ww = w - L.marginX * 2;
+	const wh = h - by - L.top - L.bottom - 4;
+	const wr = Math.min(ww, wh) * .05;
+	g.fillStyle = "rgba(255,255,255,.14)";
+	rr(g, wx - 2, wy - 2 + 1.5, ww + 4, wh + 4, wr + 2);
+	g.fill();
+	g.fillStyle = "rgba(0,0,0,.7)";
+	rr(g, wx - 2, wy - 2 - 1, ww + 4, wh + 4, wr + 2);
+	g.fill();
+	g.fillStyle = "#07080a";
+	rr(g, wx, wy, ww, wh, wr);
+	g.fill();
+	g.save();
+	rr(g, wx, wy, ww, wh, wr);
+	g.clip();
+	const inner = g.createLinearGradient(0, wy, 0, wy + wh * .18);
+	inner.addColorStop(0, "rgba(0,0,0,.75)");
+	inner.addColorStop(1, "rgba(0,0,0,0)");
+	g.fillStyle = inner;
+	g.fillRect(wx, wy, ww, wh * .18);
+	const innerL = g.createLinearGradient(wx, 0, wx + ww * .06, 0);
+	innerL.addColorStop(0, "rgba(0,0,0,.55)");
+	innerL.addColorStop(1, "rgba(0,0,0,0)");
+	g.fillStyle = innerL;
+	g.fillRect(wx, wy, ww * .06, wh);
+	g.restore();
+	return c;
+}
+function renderGlass(w, h, d, L) {
+	const [c, g] = makeCanvas(w, h, d);
+	const wx = L.marginX;
+	const wy = 2 + L.top;
+	const ww = w - L.marginX * 2;
+	const wh = h - 2 - L.top - L.bottom - 4;
+	const wr = Math.min(ww, wh) * .05;
+	g.save();
+	rr(g, wx, wy, ww, wh, wr);
+	g.clip();
+	const gl = g.createLinearGradient(wx, wy, wx + ww * .7, wy + wh * .9);
+	gl.addColorStop(0, "rgba(255,255,255,.13)");
+	gl.addColorStop(.32, "rgba(255,255,255,.05)");
+	gl.addColorStop(.34, "rgba(255,255,255,0)");
+	g.fillStyle = gl;
+	g.fillRect(wx, wy, ww, wh);
+	const top = g.createLinearGradient(0, wy, 0, wy + 6);
+	top.addColorStop(0, "rgba(255,255,255,.22)");
+	top.addColorStop(1, "rgba(255,255,255,0)");
+	g.fillStyle = top;
+	g.fillRect(wx, wy, ww, 6);
+	g.restore();
+	return c;
+}
+function createDevice(title, sub, layout) {
+	let cache = null;
+	return { draw(g, w, h, scene) {
+		const d = g.getTransform().a || 1;
+		const L = layout(w, h);
+		const key = `${w}x${h}x${d}`;
+		if (!cache || cache.key !== key) cache = {
+			key,
+			body: renderBody(w, h, d, title, sub, L),
+			glass: renderGlass(w, h, d, L)
+		};
+		g.clearRect(0, 0, w, h);
+		g.drawImage(cache.body, 0, 0, w, h);
+		const wx = L.marginX;
+		const wy = 2 + L.top;
+		const ww = w - L.marginX * 2;
+		const wh = h - 2 - L.top - L.bottom - 4;
+		g.save();
+		g.beginPath();
+		g.roundRect(wx, wy, ww, wh, Math.min(ww, wh) * .05);
+		g.clip();
+		g.translate(wx, wy);
+		scene(g, ww, wh);
+		g.restore();
+		g.drawImage(cache.glass, 0, 0, w, h);
+	} };
+}
 // src/features/tuner/led.ts
 /** LED-Zeichner und Punktmatrix-Zeichensatz für die Stimmgerät-Anzeige im Retro-Stil. */
 /** Großbuchstaben A bis H als 5 mal 7 Punkte, Zeilen durch Leerzeichen getrennt (H ist die deutsche Note). */
@@ -5968,27 +6154,52 @@ function glyphDots(glyph) {
 	});
 	return out;
 }
-/** Eine LED: dunkel eingelassen, bei Helligkeit > 0 mit Kern und Schein (additiv). */
+/**
+* Eine LED wie im Gerät: eingelassene Fassung, Linse mit Glanzpunkt. Leuchtend mit weißglühendem Kern, gesättigtem Rand
+* und Schein (additiv). Aus: dunkle, leicht getönte Linse.
+*/
 function drawLed(g, x, y, r, hue, on) {
-	g.fillStyle = "rgba(255,255,255,.07)";
+	const h = hue.toFixed(0);
+	g.fillStyle = "rgba(0,0,0,.85)";
 	g.beginPath();
-	g.arc(x, y, r, 0, Math.PI * 2);
+	g.arc(x, y, r * 1.22, 0, Math.PI * 2);
 	g.fill();
-	if (on <= .02) return;
-	const a = Math.min(1, on);
-	g.fillStyle = `hsla(${hue.toFixed(0)},95%,${55 + 10 * a}%,${(.35 + .65 * a).toFixed(3)})`;
+	g.strokeStyle = "rgba(255,255,255,.08)";
+	g.lineWidth = 1;
 	g.beginPath();
-	g.arc(x, y, r, 0, Math.PI * 2);
-	g.fill();
-	g.globalCompositeOperation = "lighter";
-	const gr = g.createRadialGradient(x, y, 0, x, y, r * 2.5);
-	gr.addColorStop(0, `hsla(${hue.toFixed(0)},100%,60%,${(.38 * a).toFixed(3)})`);
-	gr.addColorStop(1, `hsla(${hue.toFixed(0)},100%,60%,0)`);
-	g.fillStyle = gr;
+	g.arc(x, y + .5, r * 1.22, .15, Math.PI - .15);
+	g.stroke();
+	const a = Math.min(1, Math.max(0, on));
+	if (a <= .02) {
+		g.fillStyle = `hsl(${h},35%,13%)`;
+		g.beginPath();
+		g.arc(x, y, r, 0, Math.PI * 2);
+		g.fill();
+	} else {
+		const core = g.createRadialGradient(x - r * .15, y - r * .15, 0, x, y, r);
+		core.addColorStop(0, `hsl(${h},100%,${70 + 22 * a}%)`);
+		core.addColorStop(.5, `hsl(${h},100%,${48 + 12 * a}%)`);
+		core.addColorStop(1, `hsl(${h},90%,${22 + 18 * a}%)`);
+		g.globalAlpha = .45 + .55 * a;
+		g.fillStyle = core;
+		g.beginPath();
+		g.arc(x, y, r, 0, Math.PI * 2);
+		g.fill();
+		g.globalAlpha = 1;
+		g.globalCompositeOperation = "lighter";
+		const bloom = g.createRadialGradient(x, y, 0, x, y, r * 2.8);
+		bloom.addColorStop(0, `hsla(${h},100%,60%,${(.42 * a).toFixed(3)})`);
+		bloom.addColorStop(1, `hsla(${h},100%,60%,0)`);
+		g.fillStyle = bloom;
+		g.beginPath();
+		g.arc(x, y, r * 2.8, 0, Math.PI * 2);
+		g.fill();
+		g.globalCompositeOperation = "source-over";
+	}
+	g.fillStyle = `rgba(255,255,255,${(.16 + .3 * a).toFixed(3)})`;
 	g.beginPath();
-	g.arc(x, y, r * 2.5, 0, Math.PI * 2);
+	g.ellipse(x - r * .3, y - r * .38, r * .3, r * .2, -.5, 0, Math.PI * 2);
 	g.fill();
-	g.globalCompositeOperation = "source-over";
 }
 /** Farbton einer LED an der Stelle cents der Skala: grün in der Mitte, Bernstein, Rot außen. */
 function ledHue(cents) {
@@ -6067,7 +6278,6 @@ function createPolyScene() {
 			}
 		},
 		draw(g, w, h) {
-			g.clearRect(0, 0, w, h);
 			const n = Math.max(1, cols.length);
 			const cw = w / n;
 			const top = h * .2;
@@ -6135,7 +6345,7 @@ function createSingleScene() {
 	};
 	let shown = null;
 	return {
-		heightFor: (w) => Math.round(Math.min(380, w * .9)),
+		heightFor: (w) => Math.round(Math.min(450, w * 1.02)),
 		update(dt, inp) {
 			input = inp;
 			time += dt;
@@ -6160,7 +6370,6 @@ function createSingleScene() {
 			phase += speed * dt;
 		},
 		draw(g, w, h) {
-			g.clearRect(0, 0, w, h);
 			const cx = w / 2;
 			const cents = pos.x;
 			const live = lvl > .03;
@@ -6315,6 +6524,16 @@ function createTunerView({ audio }) {
 		let lastSt = [];
 		const polyOk = [];
 		const polyScene = createPolyScene();
+		const polyDevice = createDevice("OPENFRET", "POLYPHONIC TUNER", () => ({
+			marginX: 8,
+			top: 44,
+			bottom: 10
+		}));
+		const singleDevice = createDevice("OPENFRET", "CHROMATIC TUNER", (w) => ({
+			marginX: w * .05,
+			top: w * .13,
+			bottom: w * .04
+		}));
 		const fitCanvas = (cv, heightFor) => {
 			const w = cv.clientWidth || 320;
 			const h = heightFor(w);
@@ -6336,7 +6555,7 @@ function createTunerView({ audio }) {
 		const drawMatrix = (dt) => {
 			const cv = $opt("#pcv");
 			if (!cv) return;
-			const f = fitCanvas(cv, (w) => Math.round(Math.min(300, Math.max(230, w * .7))));
+			const f = fitCanvas(cv, (w) => Math.round(Math.min(330, Math.max(250, w * .76))));
 			if (!f) return;
 			const py = $opt("#py");
 			if (py) {
@@ -6352,7 +6571,7 @@ function createTunerView({ audio }) {
 				live: x.live,
 				age: now - x.seen
 			})), polyOk);
-			polyScene.draw(f.g, f.w, f.h);
+			polyDevice.draw(f.g, f.w, f.h, (g, iw, ih) => polyScene.draw(g, iw, ih));
 		};
 		const drawPoly = () => {
 			const nt = notesNow();
@@ -6404,7 +6623,7 @@ function createTunerView({ audio }) {
 				ok: sOk,
 				strobe: S["tunerView"] === "strobe"
 			});
-			singleScene.draw(f.g, f.w, f.h);
+			singleDevice.draw(f.g, f.w, f.h, (g, iw, ih) => singleScene.draw(g, iw, ih));
 		};
 		const frame = (t) => {
 			sAnim = requestAnimationFrame(frame);
