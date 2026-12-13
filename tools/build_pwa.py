@@ -4,6 +4,17 @@ import json, os, re, shutil, subprocess
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PUB, OUT = os.path.join(ROOT, 'public'), os.path.join(ROOT, 'dist', 'pwa')
 
+def module_files(root):
+    """Alle Module der App: die JS-Dateien im Hauptordner (ohne Service Worker, PDF und Worker) und in Unterordnern."""
+    out = []
+    for dirpath, _, names in os.walk(root):
+        for f in sorted(names):
+            if not f.endswith('.js'): continue
+            if dirpath == root and (f in ('sw.js', 'pwa.js') or f.startswith(('pdf', 'beatnn-worker'))): continue
+            if os.path.relpath(dirpath, root).split(os.sep)[0] in ('ort', 'samples'): continue
+            out.append(os.path.join(dirpath, f))
+    return out
+
 def main():
     if os.path.isdir(OUT): shutil.rmtree(OUT)
     shutil.copytree(PUB, OUT)
@@ -16,17 +27,18 @@ def main():
     assert n == 1, 'APP_VERSION nicht gefunden'
     open(app, 'w', encoding='utf-8').write(js)
     # Module mit ?v=N importieren: so lädt der Browser nach einem Update nie eine veraltete audio.js oder app-Teil aus dem HTTP-Zwischenspeicher
-    for f in os.listdir(OUT):
-        if f.endswith('.js') and f not in ('sw.js', 'pwa.js') and not f.startswith(('pdf', 'beatnn-worker')):
-            fp = os.path.join(OUT, f); t = open(fp, encoding='utf-8').read()
-            t2 = re.sub(r"(from\s+'\./[A-Za-z0-9_-]+\.js)'", rf"\1?v={ver}'", t)
+    for fp in module_files(OUT):
+        if True:
+            t = open(fp, encoding='utf-8').read()
+            t2 = re.sub(r"(from\s+'\.{1,2}/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.js)'", rf"\1?v={ver}'", t)
             t2 = re.sub(r"(new URL\('\./beatnn-worker\.js)'", rf"\1?v={ver}'", t2)
             if t2 != t: open(fp, 'w', encoding='utf-8').write(t2)
     html = html.replace('</body>', '<script src="./pwa.js" defer></script>\n</body>', 1)
     open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8').write(html)
     open(os.path.join(OUT, 'pwa.js'), 'w', encoding='utf-8').write(PWA_JS)
     files = ['./', './index.html', f'./design/tokens.css?v={ver}', f'./design/glass.css?v={ver}', f'./design/components.css?v={ver}', f'./tokens-app.css?v={ver}', f'./style.css?v={ver}', f'./app.js?v={ver}', './pwa.js', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png']
-    files += ['./' + f + ('?v=' + ver if f.endswith('.js') and f not in ('pwa.js', 'beatnn-worker.js') else '') for f in sorted(os.listdir(PUB)) if f.endswith(('.js', '.json')) and f != 'app.js' and not f.startswith('pdf')]  # pdf.js (1,4 MB) wird erst beim ersten PDF geladen
+    files += ['./' + f + ('?v=' + ver if f.endswith('.js') and f not in ('pwa.js', 'beatnn-worker.js') else '') for f in sorted(os.listdir(PUB)) if f.endswith(('.js', '.json')) and f != 'app.js' and not f.startswith('pdf')]
+    files += ['./' + os.path.relpath(fp, OUT) + '?v=' + ver for fp in module_files(OUT) if os.path.dirname(fp) != OUT]  # Module in Unterordnern (player/)  # pdf.js (1,4 MB) wird erst beim ersten PDF geladen
     open(os.path.join(OUT, 'sw.js'), 'w', encoding='utf-8').write(SW_JS.replace('__V__', ver).replace('__FILES__', json.dumps(files)).replace('__SAMPLES__', json.dumps(['./samples/guitar/' + f for f in sorted(os.listdir(os.path.join(PUB, 'samples', 'guitar')))])))
     open(os.path.join(OUT, '.nojekyll'), 'w').write('')
     print('PWA fertig:', OUT, 'Version', ver)
