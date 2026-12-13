@@ -11,7 +11,7 @@ def main():
     ver = build_number() or re.search(r'style\.css\?v=(\d+)', html).group(1)
     # Versionsnummer automatisch: Cache-Nummer ?v=N und angezeigte Version 1.0.N
     html = re.sub(r'\?v=\d+', f'?v={ver}', html)
-    app = os.path.join(OUT, 'app.js'); js = open(app, encoding='utf-8').read()
+    app = os.path.join(OUT, 'version.js'); js = open(app, encoding='utf-8').read()
     js, n = re.subn(r"const APP_VERSION = '[^']*'", f"const APP_VERSION = '1.0.{ver}'", js)
     assert n == 1, 'APP_VERSION nicht gefunden'
     open(app, 'w', encoding='utf-8').write(js)
