@@ -13,8 +13,9 @@ export type Rect = readonly [number, number, number, number];
 export interface PedalState {
   /** Drehregler: 0 = Polyphonic, 1 = Chromatic */
   mode: number;
-  /** Fußschalter gedrückt */
+  /** Fußschalter gedrückt: links Mikrofon, rechts Stimmung */
   foot: number;
+  footTuning: number;
   /** Taster gedrückt */
   button: number;
   /** LEDs */
@@ -63,7 +64,8 @@ const grow = (r: readonly number[], d: number): Rect => [
  * gut treffen lassen.
  */
 export const PEDAL_HITS = {
-  foot: grow(layout.footswitch, 6),
+  foot: grow(layout.foot.mic, 6),
+  tuning: grow(layout.foot.tuning, 6),
   knob: [
     layout.knob.c[0]! - 92,
     layout.knob.c[1]! - 72,
@@ -151,7 +153,8 @@ export function createPedal(base = "./tuner/"): Pedal {
   const body = loadImage(`${base}body.webp`);
   const glass = loadImage(`${base}glass.webp`);
   const title = loadImage(`${base}title-chromatic.webp`);
-  const foot = loadImage(`${base}foot-down.webp`);
+  const foot = loadImage(`${base}foot-mic.webp`);
+  const footTuning = loadImage(`${base}foot-tuning.webp`);
   const button = loadImage(`${base}button-down.webp`);
   const knobs = Array.from({ length: layout.knobFrames }, (_, i) =>
     loadImage(`${base}knob-${i}.webp`),
@@ -177,13 +180,21 @@ export function createPedal(base = "./tuner/"): Pedal {
       else {
         g.drawImage(body.img, 0, 0, w, h);
         patch(g, title, layout.title as unknown as Rect, k, s.mode);
-        // Drehregler: zwischen zwei vorgerenderten Stellungen überblenden
+        // Drehregler: die nächstliegende der vorgerenderten Stellungen (5°-Schritte), ohne Überblenden
         const f = Math.max(0, Math.min(1, s.mode)) * (knobs.length - 1);
-        const i0 = Math.floor(f);
+        const ki = Math.round(f);
         const kr = box(kc[0], kc[1], KH);
-        patch(g, knobs[i0]!, kr, k, 1);
-        if (i0 + 1 < knobs.length) patch(g, knobs[i0 + 1]!, kr, k, f - i0);
-        patch(g, foot, grow(layout.footswitch, 26), k, s.foot);
+        if (knobs[ki]!.ok()) patch(g, knobs[ki]!, kr, k, 1);
+        else
+          patch(
+            g,
+            knobs[ki < knobs.length / 2 ? 0 : knobs.length - 1]!,
+            kr,
+            k,
+            1,
+          );
+        patch(g, foot, grow(layout.foot.mic, 22), k, s.foot);
+        patch(g, footTuning, grow(layout.foot.tuning, 22), k, s.footTuning);
         patch(g, button, box(bx, by, 40), k, s.button);
         patch(g, led.mic, ledRects.mic, k, s.mic);
         patch(g, led.needle, ledRects.needle, k, s.needle);
@@ -247,8 +258,13 @@ function drawFallback(
   rr(layout.panel, 34, "#111214");
   rr(grow(WIN, layout.bezel), WIN_R + layout.bezel, "#2a2b2e");
   rr(WIN, WIN_R, "#030304");
-  rr(layout.footswitch, 42, s.foot > 0.5 ? "#d6d4cf" : "#e3e1dc");
-  rr(grow(layout.footswitch, -32), 26, "#18191b");
+  for (const [r, on] of [
+    [layout.foot.mic, s.foot],
+    [layout.foot.tuning, s.footTuning],
+  ] as const) {
+    rr(r, 36, on > 0.5 ? "#d6d4cf" : "#e3e1dc");
+    rr([r[0]! + 24, r[1]! + 52, r[2]! - 24, r[3]! - 26], 22, "#18191b");
+  }
   const [cx, cy] = layout.knob.c as [number, number];
   g.fillStyle = "#b9bcc1";
   g.beginPath();
@@ -268,12 +284,12 @@ function drawFallback(
   );
   g.stroke();
   g.fillStyle = "#e33";
-  g.font = `700 ${50 * k}px system-ui,sans-serif`;
+  g.font = `700 ${42 * k}px system-ui,sans-serif`;
   g.textAlign = "right";
   g.textBaseline = "middle";
   g.fillText(
     s.mode > 0.5 ? "Chromatic Tuner" : "Polyphonic Tuner",
     760 * k,
-    720 * k,
+    683 * k,
   );
 }

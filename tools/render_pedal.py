@@ -5,8 +5,8 @@ Die Maße (Pixel im Pedalbild) stehen in src/features/tuner/device-layout.json u
 Ausgabe (WebP) nach public/tuner/:
   body.webp            ganzes Pedal (Polyphonic-Titel, Regler auf POLY, Fußschalter oben, LEDs aus, Fenster leer)
   title-chromatic.webp Ausschnitt mit dem Titel "Chromatic Tuner"
-  knob-<i>.webp        Ausschnitt um den Drehregler, i = 0 (POLY) .. n-1 (CHROM), Licht bleibt fest
-  foot-down.webp       Ausschnitt mit gedrücktem Fußschalter
+  knob-<i>.webp        Ausschnitt um den Drehregler in 5°-Schritten, i = 0 (POLY) .. n-1 (CHROM), Licht bleibt fest
+  foot-mic.webp, foot-tuning.webp  Ausschnitte mit gedrücktem Fußschalter (Mikrofon, Stimmung)
   button-down.webp     Ausschnitt mit gedrücktem Taster (Nadel/Strobe)
   led-mic.webp, led-needle.webp, led-strobe.webp  Ausschnitte mit leuchtender LED
   glass.webp           nur der Spiegelreflex des Displayglases (additiv über die LEDs zu legen)
@@ -340,12 +340,11 @@ mark2 = knob_part(bpy.context.object); mark2.scale = (3.0 * K, 7 * K, 0.0003); m
 
 # Seitenteile: Beschriftung, Klinkenbuchsen
 ZB = Z_SHELL + 0.00004
-tri(86, 640, 10, ZB, ink_r); text('OUTPUT', 22, 102, 641, ZB, ink_d, align='LEFT', spacing=1.08)
-tri(778, 640, 10, ZB, ink_r); text('INPUT', 22, 762, 641, ZB, ink_d, align='RIGHT', spacing=1.08)
-title1 = text(L['titles']['polyphonic'], 56, 762, 698, ZB, ink_r, font=FONT_B, align='RIGHT', spacing=0.98)
-text('Tuner', 56, 762, 752, ZB, ink_r, font=FONT_B, align='RIGHT', spacing=0.98)
-text('OPENFRET', 24, 104, 752, ZB, ink_d, font=FONT_K, align='LEFT', spacing=1.25)
-text('OF-1', 18, 104, 718, ZB, ink_r, font=FONT_B, align='LEFT', spacing=1.1)
+tri(86, 640, 10, ZB, ink_r); text('OUTPUT', 21, 102, 641, ZB, ink_d, align='LEFT', spacing=1.08)
+tri(778, 640, 10, ZB, ink_r); text('INPUT', 21, 762, 641, ZB, ink_d, align='RIGHT', spacing=1.08)
+TY = (L['title'][1] + L['title'][3]) / 2
+title1 = text(L['titles']['polyphonic'] + ' Tuner', 46, 762, TY, ZB, ink_r, font=FONT_B, align='RIGHT', spacing=0.98)
+text('OPENFRET', 22, 104, TY + 2, ZB, ink_d, font=FONT_K, align='LEFT', spacing=1.25)
 
 for side in (-1, 1):
     x_edge = body_r[0] if side < 0 else body_r[2]
@@ -358,22 +357,25 @@ for side in (-1, 1):
             for p in o.data.polygons: p.use_smooth = True
         bv = o.modifiers.new('b', 'BEVEL'); bv.width = 0.0004; bv.segments = 2; bv.harden_normals = True
 
-# Fußschalter: weiße Wippe mit Gummiauflage, Prägung OPENFRET, Rändelschraube unten
-F = L['footswitch']
-hinge = bpy.data.objects.new('hinge', None); col.objects.link(hinge)
-hinge.location = (0, Y(F[1]), Z_SHELL)
-bpy.context.view_layer.update()
-def to_hinge(ob):
-    ob.parent = hinge; ob.matrix_parent_inverse = hinge.matrix_world.inverted(); return ob
-# Spalt: dunkle Rinne unter der Wippe
-slab('gap', grow(F, 4), 46, Z_SHELL - 0.004, Z_SHELL + 0.0004, black_plastic, smooth=False)
-to_hinge(slab('pedal', F, 42, Z_SHELL - 0.002, Z_PEDAL, paint, bevel=(0.0026, 10, 30), n=16))
-R = [F[0] + 30, F[1] + 34, F[2] - 30, F[3] - 40]
-to_hinge(slab('rubber', R, 26, Z_PEDAL - 0.0005, Z_PEDAL + 0.0016, rubber, bevel=(0.0007, 4), n=14))
-lip = frame('lip', R, 26, grow(R, -12), 16, Z_PEDAL + 0.0012, Z_PEDAL + 0.0022, rubber2, bevel=(0.0004, 3, 25))
-to_hinge(lip)
-emb = text('OPENFRET', 62, (R[0] + R[2]) / 2, (R[1] + R[3]) / 2 - 4, Z_PEDAL + 0.0014, rubber2, font=FONT_BI, spacing=1.06, extrude=0.00025, bevel=0.00012)
-to_hinge(emb)
+# Zwei Fußschalter nebeneinander wie bei Doppelpedalen: weiße Wippe mit Gummiauflage, Aufdruck oben auf der Wippe,
+# Prägung im Gummi. Links Mikrofon an/aus, rechts Stimmung weiterschalten.
+hinges = {}
+for name, F, label, emboss in (('mic', L['foot']['mic'], 'MIC ON / OFF', 'OPENFRET'), ('tuning', L['foot']['tuning'], 'TUNING', 'TUNING')):
+    hinge = bpy.data.objects.new('hinge_' + name, None); col.objects.link(hinge)
+    hinge.location = (0, Y(F[1]), Z_SHELL)
+    bpy.context.view_layer.update()
+    def to_hinge(ob, hinge=hinge):
+        ob.parent = hinge; ob.matrix_parent_inverse = hinge.matrix_world.inverted(); return ob
+    slab('gap_' + name, grow(F, 4), 40, Z_SHELL - 0.004, Z_SHELL + 0.0004, black_plastic, smooth=False)  # dunkle Rinne
+    to_hinge(slab('pedal_' + name, F, 36, Z_SHELL - 0.002, Z_PEDAL, paint, bevel=(0.0024, 10, 30), n=16))
+    R = [F[0] + 24, F[1] + 52, F[2] - 24, F[3] - 26]
+    to_hinge(slab('rubber_' + name, R, 22, Z_PEDAL - 0.0005, Z_PEDAL + 0.0016, rubber, bevel=(0.0007, 4), n=14))
+    to_hinge(frame('lip_' + name, R, 22, grow(R, -11), 13, Z_PEDAL + 0.0012, Z_PEDAL + 0.0022, rubber2, bevel=(0.0004, 3, 25)))
+    to_hinge(text(emboss, 44 if emboss == 'OPENFRET' else 46, (R[0] + R[2]) / 2, (R[1] + R[3]) / 2, Z_PEDAL + 0.0014, rubber2, font=FONT_BI if emboss == 'OPENFRET' else FONT_K, spacing=1.06, extrude=0.00025, bevel=0.00012))
+    to_hinge(text(label, 19, (F[0] + F[2]) / 2, F[1] + 27, Z_PEDAL + 0.00004, ink_d, font=FONT_K, spacing=1.15))
+    if name == 'tuning':
+        to_hinge(tri((F[0] + F[2]) / 2 + 54, F[1] + 27, -8, Z_PEDAL + 0.00004, ink_r))  # Pfeil nach rechts: weiterschalten
+    hinges[name] = hinge
 # Rändelschraube unten (Batteriefach)
 bpy.ops.mesh.primitive_cylinder_add(radius=58 * K, depth=36 * K, vertices=72, location=(X(430), Y(body_r[3] + 6), 0.016), rotation=(math.radians(90), 0, 0))
 ts = bpy.context.object; ts.data.materials.append(nickel)
@@ -513,16 +515,17 @@ if want('body'):
 if want('knob'):
     kp = px_rect(kc[0], kc[1], L['knobPatch'] / 2)
     for i, a in enumerate(knob_angles):
-        set_knob(a); webp(render(f'knob-{i}', kp), f'knob-{i}', feather=14, q=88)
+        set_knob(a); webp(render(f'knob-{i}', kp), f'knob-{i}', feather=14, q=82)
     set_knob(knob_angles[0])
 if want('title'):
-    title1.data.body = L['titles']['chromatic']
+    title1.data.body = L['titles']['chromatic'] + ' Tuner'
     webp(render('title-chromatic', L['title']), 'title-chromatic', feather=12)
-    title1.data.body = L['titles']['polyphonic']
+    title1.data.body = L['titles']['polyphonic'] + ' Tuner'
 if want('foot'):
-    hinge.rotation_euler = (math.radians(2.2), 0, 0)
-    webp(render('foot-down', grow(F, 26)), 'foot-down', feather=16, q=84)
-    hinge.rotation_euler = (0, 0, 0)
+    for name, hinge in hinges.items():
+        hinge.rotation_euler = (math.radians(2.6), 0, 0)
+        webp(render('foot-' + name, grow(L['foot'][name], 22)), 'foot-' + name, feather=14, q=86)
+        hinge.rotation_euler = (0, 0, 0)
 if want('button'):
     button.location.z -= 0.0011
     webp(render('button-down', px_rect(bx, by, 40)), 'button-down', feather=10)

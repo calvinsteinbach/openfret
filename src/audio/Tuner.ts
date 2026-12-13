@@ -20,6 +20,57 @@ export interface TunerDeps {
   /** Zeit in ms, auch für das Auslaufen der Saiten. */
   now(): number;
   setTimeout(handler: () => void, ms: number): unknown;
+  /**
+   * Gemeinsames Mikrofon (optional): Beim Wechsel zwischen den Stimmgeräten bleibt der Mikrofonstrom offen, statt neu
+   * angefragt zu werden. Ohne Pool öffnet jedes Gerät sein eigenes Mikrofon.
+   */
+  mic?: MicPool;
+}
+
+/** Ein geteiltes Mikrofon mit Nachlaufzeit: freigegeben wird erst, wenn es eine Weile niemand mehr braucht. */
+export interface MicPool {
+  acquire(constraints: MediaStreamConstraints): Promise<MediaStream>;
+  /** onClosed läuft nur, wenn das Mikrofon tatsächlich geschlossen wurde (nicht, wenn es gleich weiterbenutzt wird). */
+  release(stream: MediaStream, onClosed: () => void): void;
+}
+
+export function createMicPool(
+  getUserMedia: (c: MediaStreamConstraints) => Promise<MediaStream>,
+  setTimer: (fn: () => void, ms: number) => unknown,
+  graceMs = 600,
+): MicPool {
+  let stream: MediaStream | null = null;
+  let pending: Promise<MediaStream> | null = null;
+  let users = 0;
+  let gen = 0;
+  const live = (s: MediaStream): boolean =>
+    s.getTracks().every((t) => t.readyState !== "ended");
+  return {
+    async acquire(c) {
+      users++;
+      gen++; // ein laufendes Schließen verwerfen
+      if (stream && live(stream)) return stream;
+      pending ??= getUserMedia(c).finally(() => (pending = null));
+      try {
+        stream = await pending;
+      } catch (e) {
+        users--;
+        throw e;
+      }
+      return stream;
+    },
+    release(s, onClosed) {
+      users = Math.max(0, users - 1);
+      if (users > 0) return;
+      const my = ++gen;
+      setTimer(() => {
+        if (my !== gen || users > 0) return; // inzwischen wieder benutzt
+        s.getTracks().forEach((t) => t.stop());
+        if (stream === s) stream = null;
+        onClosed();
+      }, graceMs);
+    },
+  };
 }
 
 const RAW_AUDIO: MediaStreamConstraints = {
@@ -44,9 +95,13 @@ class MicSession {
     const c = this.deps.audio.ac();
     this.deps.audio.audioMode("auto"); // iOS wählt für das Mikrofon selbst, ohne Zwang zum Telefon-Modus
     this.stopped = false;
-    const stream = await this.deps.getUserMedia(RAW_AUDIO);
+    const { mic } = this.deps;
+    const stream = mic
+      ? await mic.acquire(RAW_AUDIO)
+      : await this.deps.getUserMedia(RAW_AUDIO);
     if (this.stopped) {
-      stream.getTracks().forEach((t) => t.stop());
+      if (mic) mic.release(stream, () => this.resetAudio());
+      else stream.getTracks().forEach((t) => t.stop());
       return null; // Ansicht schon verlassen
     }
     this.stream = stream;
@@ -69,8 +124,18 @@ class MicSession {
       /* schon getrennt */
     }
     this.source = null;
-    this.stream?.getTracks().forEach((t) => t.stop());
+    const stream = this.stream;
     this.stream = null;
+    if (this.deps.mic) {
+      // offen lassen, falls gleich das andere Stimmgerät übernimmt; erst beim echten Schließen zurück auf Wiedergabe
+      if (stream) this.deps.mic.release(stream, () => this.resetAudio());
+      return;
+    }
+    stream?.getTracks().forEach((t) => t.stop());
+    this.resetAudio();
+  }
+
+  private resetAudio(): void {
     const { audio } = this.deps;
     audio.audioMode("playback");
     try {

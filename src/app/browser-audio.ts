@@ -1,6 +1,7 @@
 import {
   ChromaticTuner,
   Metronome,
+  createMicPool,
   PolyphonicTuner,
   createAudioContextProvider,
   createSampler,
@@ -34,10 +35,13 @@ export function createBrowserAudio({ samplesUrl }: BrowserAudioOptions) {
     fetch: (url) => fetch(url),
     onBlocked: () => window.dispatchEvent(new Event("of-audio-blocked")),
   });
+  const getUserMedia = (c: MediaStreamConstraints) =>
+    navigator.mediaDevices.getUserMedia(c);
   const tunerDeps = {
     audio: provider,
-    getUserMedia: (c: MediaStreamConstraints) =>
-      navigator.mediaDevices.getUserMedia(c),
+    getUserMedia,
+    // Polyphonic und Chromatic teilen sich das Mikrofon: Umschalten ohne neue Mikrofonanfrage
+    mic: createMicPool(getUserMedia, (fn, ms) => setTimeout(fn, ms)),
     requestFrame: (cb: (t: number) => void) => requestAnimationFrame(cb),
     cancelFrame: (h: number) => cancelAnimationFrame(h),
     now: () => performance.now(),

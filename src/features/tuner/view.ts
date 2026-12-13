@@ -1,19 +1,10 @@
 /**
- * Stimmgerät als Effektpedal: Fußschalter schaltet das Mikrofon, der Drehregler wählt Polyphonic oder Chromatic,
- * der kleine Taster wechselt im Chromatic-Modus zwischen Nadel und Strobe. Die Anzeige zeichnet live ins Fenster.
+ * Stimmgerät als Effektpedal: Der linke Fußschalter schaltet das Mikrofon, der rechte schaltet die Stimmung weiter
+ * (lang gedrückt: nächstes Instrument). Der Drehregler wählt Polyphonic oder Chromatic, der kleine Taster wechselt
+ * im Chromatic-Modus zwischen Nadel und Strobe. Die Anzeige zeichnet live ins Fenster, oben steht die Stimmung.
  */
 import { noteName } from "../../music";
-import {
-  $,
-  $opt,
-  S,
-  esc,
-  keepAwake,
-  main,
-  onLeave,
-  save,
-  setTop,
-} from "../../ui";
+import { $, $opt, S, keepAwake, main, onLeave, save, setTop } from "../../ui";
 import { centsFrom, createTuneHold, pickGoal } from "./display";
 import {
   PEDAL_ASPECT,
@@ -26,7 +17,13 @@ import {
 import { approach, clamp } from "./motion";
 import { createPolyScene } from "./scene-poly";
 import { createSingleScene } from "./scene-single";
-import { TUNINGS, nameToMidi } from "./tunings";
+import {
+  TUNINGS,
+  nameToMidi,
+  stepInstrument,
+  stepTuning,
+  type TuningId,
+} from "./tunings";
 
 /** Messwert einer Saite im polyphonen Modus. */
 export interface StringMeasure {
@@ -53,12 +50,19 @@ export interface TunerViewDeps {
   };
 }
 
-const tuningNotes = (id: string): readonly string[] => {
-  const t = (TUNINGS as Record<string, readonly [string, readonly string[]]>)[
-    id
-  ];
-  return t ? t[1] : TUNINGS["guitar-standard"][1];
-};
+const tuningNotes = (id: TuningId): readonly string[] => TUNINGS[id][1];
+/** Name der Stimmung für die LED-Schrift im Display */
+const tuningTitle = (id: TuningId): string =>
+  TUNINGS[id][0]
+    .toUpperCase()
+    .replace("CHROMATISCH (ALLE TÖNE)", "CHROMATISCH");
+
+/** Zeit bis ein gehaltener Stimmungs-Fußschalter das Instrument wechselt */
+const LONG_PRESS_MS = 550;
+/** Dauer einer Drehung des Reglers von Anschlag zu Anschlag */
+const TURN_S = 0.18;
+const easeInOut = (t: number): number =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 /** Unsichtbare Bedienfläche über einem Teil des Pedals, in Prozent der Pedalgröße */
 const hitStyle = (r: Rect): string => {
@@ -77,29 +81,23 @@ const buzz = (ms: number): void => {
 export function createTunerView({ audio }: TunerViewDeps) {
   return async function viewTuner(): Promise<void> {
     setTop(`<h1>Stimmen</h1>`);
-    const tun = Object.hasOwn(TUNINGS, S.tuning) ? S.tuning : "guitar-standard";
-    main.innerHTML = `<div style="margin-top:14px"><select class="inp" id="tu" aria-label="Stimmung">${Object.entries(
-      TUNINGS,
-    )
-      .map(
-        ([k, [l]]) =>
-          `<option value="${k}"${k === tun ? " selected" : ""}>${esc(l)}</option>`,
-      )
-      .join("")}</select></div>
-    <div class="tuner" id="tn">
+    main.innerHTML = `<div class="tuner" id="tn">
       <div class="pedal" id="pd">
         <canvas id="pcv" role="img" aria-label="Stimmpedal mit LED-Anzeige"></canvas>
         <button class="hit" id="kn" role="switch" aria-checked="false" style="${hitStyle(PEDAL_HITS.knob)}"></button>
         <button class="hit" id="vb" style="${hitStyle(PEDAL_HITS.button)}"></button>
         <button class="hit" id="ft" aria-pressed="false" style="${hitStyle(PEDAL_HITS.foot)}"></button>
+        <button class="hit" id="tg" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" style="${hitStyle(PEDAL_HITS.tuning)}"></button>
       </div>
-      <div class="hz num poly" id="pst">Alle Saiten zusammen anschlagen</div>
-      <div class="hz num single" id="hz">Eine Saite anschlagen</div>
-      <p class="help">Fußschalter: Mikrofon an und aus. Drehregler: Polyphonic oder Chromatic. Taster VIEW: Nadel oder Strobe. Das Mikrofon wird nur hier benutzt.</p>
+      <p class="sr" id="st" role="status"></p>
     </div>`;
     const off = 12 * Math.log2(440 / S.a4);
-    const currentTuning = (): string => $<HTMLSelectElement>("#tu").value;
-    const notesNow = (): readonly string[] => tuningNotes(currentTuning());
+    let tuningId: TuningId = Object.hasOwn(TUNINGS, S.tuning)
+      ? (S.tuning as TuningId)
+      : "guitar-standard";
+    const notesNow = (): readonly string[] => tuningNotes(tuningId);
+    let tuningFlash = 0; // Sekunden, solange der Name groß im Display steht
+    let micError = false;
     let tuner: Starter | null = null;
     const canPoly = (): boolean => notesNow().length >= 2;
     const modeNow = (): "poly" | "single" =>
@@ -116,12 +114,15 @@ export function createTunerView({ audio }: TunerViewDeps) {
     const ps: PedalState = {
       mode: modeNow() === "single" ? 1 : 0,
       foot: 0,
+      footTuning: 0,
       button: 0,
       mic: 0,
       needle: 0,
       strobe: 0,
     };
     let footDown = false;
+    let tuningDown = false;
+    let turn = { from: ps.mode, to: ps.mode, t: 1 }; // Drehbewegung des Reglers
     let buttonDown = false;
     let power = 0; // Anzeige an (Mikrofon läuft)
 
@@ -163,15 +164,25 @@ export function createTunerView({ audio }: TunerViewDeps) {
       g.setTransform(d, 0, 0, d, 0, 0);
       return { g, w, h };
     };
-    /** Pedal so groß wie möglich, aber der Fußschalter soll ohne Scrollen sichtbar bleiben. */
+    /**
+     * Pedal so groß wie möglich, aber ganz sichtbar: Es passt in die Breite und in die Höhe zwischen Überschrift und
+     * Tab-Leiste (sichtbarer Bildschirmbereich, Safe Area über den unteren Innenabstand der Seite).
+     */
     const sizePedal = (): void => {
       const pd = $opt("#pd");
       const tn = $opt("#tn");
       if (!pd || !tn) return;
-      const fit = (window.innerHeight - 170) / PEDAL_ASPECT;
-      pd.style.width =
-        Math.round(Math.min(tn.clientWidth || 360, 440, Math.max(270, fit))) +
-        "px";
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      const top = pd.getBoundingClientRect().top + window.scrollY;
+      const below =
+        parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+      const h = vh - top - below - 10;
+      const w = Math.min(
+        tn.clientWidth || 360,
+        440,
+        Math.max(240, h / PEDAL_ASPECT),
+      );
+      pd.style.width = Math.floor(w) + "px";
     };
 
     const drawOff = (g: CanvasRenderingContext2D, w: number, h: number) => {
@@ -183,10 +194,46 @@ export function createTunerView({ audio }: TunerViewDeps) {
       g.textBaseline = "middle";
       g.fillStyle = `rgba(255,120,60,${0.5 * a})`;
       g.font = `700 ${Math.round(w * 0.07)}px ui-monospace,monospace`;
-      g.fillText("MIC OFF", w / 2, h * 0.44);
+      g.fillText(micError ? "KEIN MIKROFON" : "MIC OFF", w / 2, h * 0.5);
       g.fillStyle = `rgba(255,255,255,${0.32 * a})`;
       g.font = `600 ${Math.round(w * 0.04)}px system-ui,sans-serif`;
-      g.fillText("Fußschalter drücken", w / 2, h * 0.6);
+      g.fillText(
+        micError
+          ? "Im Browser erlauben, dann Fußschalter"
+          : "Fußschalter MIC drücken",
+        w / 2,
+        h * 0.66,
+      );
+    };
+    /** Stimmung als LED-Schrift oben im Display; nach einem Wechsel kurz groß über der Anzeige */
+    const drawTuning = (
+      g: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      strip: number,
+    ): void => {
+      const name = tuningTitle(tuningId);
+      g.textBaseline = "middle";
+      g.textAlign = "center";
+      g.font = `700 ${Math.round(strip * 0.56)}px ui-monospace,monospace`;
+      g.fillStyle = "rgba(255,170,70,.78)";
+      g.shadowColor = "rgba(255,140,40,.6)";
+      g.shadowBlur = strip * 0.3;
+      g.fillText(name, w / 2, strip * 0.58, w * 0.94);
+      g.shadowBlur = 0;
+      if (tuningFlash <= 0) return;
+      const a = clamp(tuningFlash / 0.35, 0, 1);
+      g.fillStyle = `rgba(1,1,2,${0.88 * a})`;
+      g.fillRect(0, strip, w, h - strip);
+      const [first, ...rest] = name.split(" ");
+      const big = Math.round(h * 0.15);
+      g.font = `800 ${big}px ui-monospace,monospace`;
+      g.fillStyle = `rgba(255,170,70,${a})`;
+      g.shadowColor = `rgba(255,140,40,${0.7 * a})`;
+      g.shadowBlur = big * 0.35;
+      g.fillText(first ?? "", w / 2, h * 0.44, w * 0.92);
+      if (rest.length) g.fillText(rest.join(" "), w / 2, h * 0.66, w * 0.92);
+      g.shadowBlur = 0;
     };
 
     let sAnim = 0;
@@ -202,11 +249,12 @@ export function createTunerView({ audio }: TunerViewDeps) {
       const now = performance.now();
       // Regler dreht mechanisch gleichmäßig, Schalter und LEDs folgen schnell
       const goal = modeNow() === "single" ? 1 : 0;
-      ps.mode =
-        goal > ps.mode
-          ? Math.min(goal, ps.mode + dt / 0.22)
-          : Math.max(goal, ps.mode - dt / 0.22);
+      if (goal !== turn.to) turn = { from: ps.mode, to: goal, t: 0 };
+      turn.t = Math.min(1, turn.t + dt / TURN_S);
+      ps.mode = turn.from + (turn.to - turn.from) * easeInOut(turn.t);
       ps.foot = approach(ps.foot, footDown ? 1 : 0, 40, dt);
+      ps.footTuning = approach(ps.footTuning, tuningDown ? 1 : 0, 40, dt);
+      tuningFlash = Math.max(0, tuningFlash - dt);
       ps.button = approach(ps.button, buttonDown ? 1 : 0, 40, dt);
       ps.mic = approach(ps.mic, tuner ? 1 : 0, 25, dt);
       const single = ps.mode >= 0.5;
@@ -223,8 +271,8 @@ export function createTunerView({ audio }: TunerViewDeps) {
         dt,
       );
       power = approach(power, tuner ? 1 : 0, tuner ? 10 : 6, dt);
-      // Beim Umschalten geht die Anzeige kurz aus, während der Regler über die Mitte dreht
-      const blank = 1 - clamp(Math.abs(ps.mode - 0.5) * 2.6, 0, 1);
+      // Beim Umschalten geht die Anzeige nur ganz kurz aus, während der Regler über die Mitte dreht (rund 50 ms)
+      const blank = 1 - clamp(Math.abs(ps.mode - 0.5) * 6, 0, 1);
       if (single) {
         const present = sNote != null && now - sSeen < 450;
         singleScene.update(dt, {
@@ -247,12 +295,18 @@ export function createTunerView({ audio }: TunerViewDeps) {
           polyOk,
         );
       pedal.draw(f.g, f.w, f.h, ps, (g, iw, ih) => {
-        if (single) singleScene.draw(g, iw, ih);
-        else polyScene.draw(g, iw, ih);
+        // oben ein schmaler Streifen für die Stimmung, darunter die Anzeige
+        const strip = Math.round(ih * 0.12);
+        g.save();
+        g.translate(0, strip);
+        if (single) singleScene.draw(g, iw, ih - strip);
+        else polyScene.draw(g, iw, ih - strip);
+        g.restore();
         if (blank > 0.01) {
           g.fillStyle = `rgba(1,1,2,${blank})`;
-          g.fillRect(0, 0, iw, ih);
+          g.fillRect(0, strip, iw, ih - strip);
         }
+        drawTuning(g, iw, ih, strip);
         drawOff(g, iw, ih);
       });
     };
@@ -286,6 +340,10 @@ export function createTunerView({ audio }: TunerViewDeps) {
           ? "Fußschalter: Mikrofon ausschalten"
           : "Fußschalter: Mikrofon einschalten",
       );
+      $("#tg").setAttribute(
+        "aria-label",
+        `Fußschalter Stimmung: ${TUNINGS[tuningId][0]}. Drücken: nächste Stimmung, lang drücken: nächstes Instrument. Pfeiltasten links und rechts: Stimmung, oben und unten: Instrument.`,
+      );
     };
     const setupPoly = (): void => {
       polyScene.setLabels(notesNow().map((n) => label(nameToMidi(n))));
@@ -298,27 +356,25 @@ export function createTunerView({ audio }: TunerViewDeps) {
         polyOk[i] = h.update(x.cents, x.live, performance.now());
       });
       const all = st.length > 0 && st.every((x, i) => x.live && polyOk[i]);
-      $("#pst").textContent = all
-        ? "Alle Saiten gestimmt ✓"
-        : st.some((x) => x.live)
-          ? "Rot: noch nicht gestimmt. Höher heißt zu hoch."
-          : "Alle Saiten zusammen anschlagen";
-      $("#pst").style.color = all ? "var(--os-color-success)" : "";
+      if (all && !wasAll) announce("Alle Saiten gestimmt");
+      wasAll = all;
     };
-    const hz = $("#hz");
+    let wasAll = false;
+    /** Ansage für Screenreader (unsichtbar); die Werte stehen im Display */
+    const announce = (text: string): void => {
+      const st = $opt("#st");
+      if (st) st.textContent = text;
+    };
     const onPitch = (midi: number | null, rms: number): void => {
       if (midi == null) return;
       sSeen = performance.now();
       sRms = rms || 0;
       const m = midi + off; // auf A4=440 normiert
       const goal = pickGoal(m, notesNow().map(nameToMidi));
-      const cents = centsFrom(m, goal);
-      const hzv = S.a4 * Math.pow(2, (m - 69) / 12);
       sNote = goal;
-      sCents = cents;
-      hz.textContent = `${hzv.toFixed(1)} Hz · ${cents > 0 ? "+" : ""}${Math.round(cents)} Cent`;
+      sCents = centsFrom(m, goal);
     };
-    const startTuner = async (): Promise<void> => {
+    const startTuner = async (fresh = true): Promise<void> => {
       const t =
         modeNow() === "poly"
           ? audio.createPolyphonicTuner(freqsNow, onPoly)
@@ -330,10 +386,13 @@ export function createTunerView({ audio }: TunerViewDeps) {
         if (tuner === t) tuner = null;
         throw e;
       }
-      // neu einschalten: Einschaltlauf der Anzeige
-      polyScene = createPolyScene();
-      singleScene = createSingleScene();
+      // neu einschalten: Einschaltlauf der Anzeige (beim Umschalten nicht, die Anzeige läuft einfach weiter)
+      if (fresh) {
+        polyScene = createPolyScene();
+        singleScene = createSingleScene();
+      }
       setupPoly();
+      micError = false;
       updateControls();
       void keepAwake(true);
     };
@@ -344,16 +403,21 @@ export function createTunerView({ audio }: TunerViewDeps) {
       void keepAwake(false);
     };
     const showMicError = (): void => {
-      $("#pst").textContent = hz.textContent =
-        "Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Browsers erlauben.";
+      micError = true;
+      announce(
+        "Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Browsers erlauben.",
+      );
     };
+    /** Anderes Stimmgerät oder andere Saiten: altes Gerät aus, neues sofort an. Das Mikrofon bleibt dabei offen. */
     const restartTuner = async (): Promise<void> => {
       if (!tuner) return;
-      stopTuner();
+      tuner.stop();
       try {
-        await startTuner();
+        await startTuner(false);
       } catch {
+        tuner = null;
         updateControls();
+        void keepAwake(false);
       }
     };
     const setMode = (md: "poly" | "single"): void => {
@@ -434,15 +498,65 @@ export function createTunerView({ audio }: TunerViewDeps) {
       updateControls();
     };
 
-    $<HTMLSelectElement>("#tu").onchange = (e) => {
-      save({ tuning: (e.target as HTMLSelectElement).value });
+    // Fußschalter Stimmung: Tippen = nächste Stimmung, lang halten = nächstes Instrument (wie bisher gespeichert)
+    const setTuning = (id: TuningId): void => {
+      if (id === tuningId) return;
+      tuningId = id;
+      save({ tuning: id });
+      tuningFlash = 1.4;
       setupPoly();
       updateControls();
+      announce(TUNINGS[id][0]);
       void restartTuner();
+    };
+    const tg = $("#tg");
+    let holdT: ReturnType<typeof setTimeout> | undefined;
+    let held = false;
+    tg.onpointerdown = () => {
+      tuningDown = true;
+      held = false;
+      clearTimeout(holdT);
+      holdT = setTimeout(() => {
+        held = true;
+        buzz(25);
+        setTuning(stepInstrument(tuningId));
+      }, LONG_PRESS_MS);
+    };
+    tg.onpointerup =
+      tg.onpointercancel =
+      tg.onpointerleave =
+        () => {
+          tuningDown = false;
+          clearTimeout(holdT);
+        };
+    tg.oncontextmenu = (e) => e.preventDefault();
+    tg.onclick = () => {
+      tuningDown = false;
+      if (held) {
+        held = false;
+        return;
+      }
+      buzz(12);
+      ps.footTuning = 1;
+      setTuning(stepTuning(tuningId));
+    };
+    tg.onkeydown = (e) => {
+      const go: Record<string, () => TuningId> = {
+        ArrowRight: () => stepTuning(tuningId, 1),
+        ArrowLeft: () => stepTuning(tuningId, -1),
+        ArrowDown: () => stepInstrument(tuningId, 1),
+        ArrowUp: () => stepInstrument(tuningId, -1),
+      };
+      const f = go[e.key];
+      if (!f) return;
+      e.preventDefault();
+      ps.footTuning = 1;
+      setTuning(f());
     };
 
     sizePedal();
     window.addEventListener("resize", sizePedal);
+    window.visualViewport?.addEventListener("resize", sizePedal);
     setupPoly();
     updateControls();
     sAnim = requestAnimationFrame(frame);
@@ -463,6 +577,8 @@ export function createTunerView({ audio }: TunerViewDeps) {
       tuner = null;
       cancelAnimationFrame(sAnim);
       window.removeEventListener("resize", sizePedal);
+      window.visualViewport?.removeEventListener("resize", sizePedal);
+      clearTimeout(holdT);
       void keepAwake(false);
     });
   };

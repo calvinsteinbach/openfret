@@ -1,16 +1,16 @@
 {
-  "image": [860, 1360],
-  "body": [60, 24, 800, 1282],
+  "image": [860, 1080],
+  "body": [60, 24, 800, 1006],
   "panel": [92, 56, 768, 608],
   "window": [128, 92, 732, 448],
   "bezel": 14,
   "knob": { "c": [214, 534], "r": 46, "poly": -50, "chromatic": 50 },
   "knobPatch": 184,
-  "knobFrames": 5,
+  "knobFrames": 21,
   "micLed": [430, 520, 9],
   "button": [676, 534, 22],
   "viewLeds": { "needle": [580, 510, 6], "strobe": [580, 558, 6] },
-  "footswitch": [100, 792, 760, 1250],
-  "title": [240, 664, 790, 790],
+  "foot": { "mic": [100, 716, 424, 978], "tuning": [436, 716, 760, 978] },
+  "title": [330, 650, 790, 722],
   "titles": { "polyphonic": "Polyphonic", "chromatic": "Chromatic" }
 }

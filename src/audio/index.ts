@@ -18,8 +18,8 @@ export { Metronome } from "./Metronome";
 export type { BeatInfo, MetronomeMute, MetronomeTrainer } from "./Metronome";
 export { createSampler } from "./Sampler";
 export type { Sampler, StrumOptions } from "./Sampler";
-export { ChromaticTuner, PolyphonicTuner } from "./Tuner";
-export type { TunerDeps } from "./Tuner";
+export { ChromaticTuner, PolyphonicTuner, createMicPool } from "./Tuner";
+export type { MicPool, TunerDeps } from "./Tuner";
 export { createPlaybackEngine } from "./PlaybackEngine";
 export type {
   PlaybackEngine,
