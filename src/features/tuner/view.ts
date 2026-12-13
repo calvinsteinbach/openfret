@@ -185,11 +185,16 @@ export function createTunerView({ audio }: TunerViewDeps) {
       pd.style.width = Math.floor(w) + "px";
     };
 
-    const drawOff = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    const drawOff = (
+      g: CanvasRenderingContext2D,
+      w: number,
+      h: number,
+      strip: number,
+    ) => {
       const a = 1 - power;
       if (a <= 0.01) return;
       g.fillStyle = `rgba(1,1,2,${0.86 * a})`;
-      g.fillRect(0, 0, w, h);
+      g.fillRect(0, strip, w, h - strip); // die Stimmung oben bleibt lesbar
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.fillStyle = `rgba(255,120,60,${0.5 * a})`;
@@ -213,26 +218,65 @@ export function createTunerView({ audio }: TunerViewDeps) {
       strip: number,
     ): void => {
       const name = tuningTitle(tuningId);
+      const mono = (px: number, weight = 700): string =>
+        `${weight} ${Math.round(px)}px ui-monospace,monospace`;
       g.textBaseline = "middle";
       g.textAlign = "center";
-      g.font = `700 ${Math.round(strip * 0.56)}px ui-monospace,monospace`;
+      // Schrift bleibt immer in normalen Proportionen: zu lang heißt kleiner, und wenn das nicht reicht, Lauftext
+      const room = w * 0.94;
+      let size = strip * 0.56;
+      g.font = mono(size);
+      let tw = g.measureText(name).width;
+      if (tw > room) {
+        size = Math.max(strip * 0.42, (size * room) / tw);
+        g.font = mono(size);
+        tw = g.measureText(name).width;
+      }
       g.fillStyle = "rgba(255,170,70,.78)";
       g.shadowColor = "rgba(255,140,40,.6)";
       g.shadowBlur = strip * 0.3;
-      g.fillText(name, w / 2, strip * 0.58, w * 0.94);
+      if (tw <= room) g.fillText(name, w / 2, strip * 0.58);
+      else {
+        // ruhiger Lauftext: Pause am Anfang, langsam durchlaufen, Pause am Ende
+        const over = tw - room;
+        const speed = 28; // px pro Sekunde
+        const cycle = 1.6 + over / speed + 1.2;
+        const t = (performance.now() / 1000) % cycle;
+        const x = -clamp((t - 1.6) * speed, 0, over);
+        g.textAlign = "left";
+        g.fillText(name, (w - room) / 2 + x, strip * 0.58);
+        g.textAlign = "center";
+      }
       g.shadowBlur = 0;
       if (tuningFlash <= 0) return;
       const a = clamp(tuningFlash / 0.35, 0, 1);
       g.fillStyle = `rgba(1,1,2,${0.88 * a})`;
       g.fillRect(0, strip, w, h - strip);
-      const [first, ...rest] = name.split(" ");
-      const big = Math.round(h * 0.15);
-      g.font = `800 ${big}px ui-monospace,monospace`;
+      // groß: an Leerzeichen umbrechen, höchstens drei Zeilen; passt ein Wort nicht, wird alles gleichmäßig kleiner
+      const words = name.split(" ");
+      let big = h * 0.15;
+      let lines: string[] = [];
+      for (let tries = 0; tries < 12; tries++, big *= 0.9) {
+        g.font = mono(big, 800);
+        lines = [];
+        for (const word of words) {
+          const last = lines[lines.length - 1];
+          if (last && g.measureText(last + " " + word).width <= w * 0.9)
+            lines[lines.length - 1] = last + " " + word;
+          else lines.push(word);
+        }
+        if (
+          lines.length <= 3 &&
+          lines.every((l) => g.measureText(l).width <= w * 0.9)
+        )
+          break;
+      }
       g.fillStyle = `rgba(255,170,70,${a})`;
       g.shadowColor = `rgba(255,140,40,${0.7 * a})`;
       g.shadowBlur = big * 0.35;
-      g.fillText(first ?? "", w / 2, h * 0.44, w * 0.92);
-      if (rest.length) g.fillText(rest.join(" "), w / 2, h * 0.66, w * 0.92);
+      const lh = big * 1.25;
+      const y0 = strip + (h - strip) / 2 - ((lines.length - 1) * lh) / 2;
+      lines.forEach((l, k) => g.fillText(l, w / 2, y0 + k * lh));
       g.shadowBlur = 0;
     };
 
@@ -306,8 +350,8 @@ export function createTunerView({ audio }: TunerViewDeps) {
           g.fillStyle = `rgba(1,1,2,${blank})`;
           g.fillRect(0, strip, iw, ih - strip);
         }
+        drawOff(g, iw, ih, strip);
         drawTuning(g, iw, ih, strip);
-        drawOff(g, iw, ih);
       });
     };
 
