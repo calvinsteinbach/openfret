@@ -1,13 +1,13 @@
 // Backing-Track-Player mit Looper, Beat-Grid und Wellenform
-import { ac, audioMode } from './audio.js?v=72';
-import { decodeTrack } from './decode.js?v=72';
-import { makeGrid } from './grid.js?v=72';
-import { pal, paintOverview, paintZoom, resetOverview } from './waveform.js?v=72';
-import { detectBeats } from './beats.js?v=72';
-import { mb, MODELS, nnDetect, nnDownload, nnHas, nnRemove } from './nn.js?v=72';
-import { files as fileDb, persist, settings, uid } from './store.js?v=72';
-import { getSong, saveSong } from './library.js?v=72';
-import { $, $$, clamp, esc, fmtTime, I, keepAwake, save, toast } from './ui.js?v=72';
+import { ac, audioMode } from './audio.js?v=76';
+import { decodeTrack } from './decode.js?v=76';
+import { makeGrid } from './grid.js?v=76';
+import { pal, paintOverview, paintZoom, resetOverview } from './waveform.js?v=76';
+import { detectBeats } from './beats.js?v=76';
+import { mb, MODELS, nnDetect, nnDownload, nnHas, nnRemove } from './nn.js?v=76';
+import { files as fileDb, persist, settings, uid } from './store.js?v=76';
+import { getSong, saveSong } from './library.js?v=76';
+import { $, $$, clamp, esc, fmtTime, I, keepAwake, save, toast } from './ui.js?v=76';
 
 // ---------- Backing-Track-Player mit Looper ----------
 let audioEl = null, playerUrl = null, playerStop = null;

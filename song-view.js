@@ -1,14 +1,14 @@
 // Song: Ansicht mit Akkorden, Tabs, PDF und Bild, Menü
-import { strum, warm } from './audio.js?v=72';
-import { chordMidis, chordSvg } from './diagram.js?v=72';
-import * as M from './music.js?v=72';
-import { files as fileDb, persist, songs as songDb, uid } from './store.js?v=72';
-import { AUDIO_EXT } from './import.js?v=72';
-import { chordDb, chordDbReady, getSong, saveSong } from './library.js?v=72';
-import { renderPdf } from './pdfview.js?v=72';
-import { hidePlayer, playerSongId, showPlayer } from './player.js?v=72';
-import { markOpened, removeSong } from './songs-view.js?v=72';
-import { $, $$, download, esc, I, INST, keepAwake, main, nav, onLeave, own, pick, route, S, save, setTop, sheet } from './ui.js?v=72';
+import { strum, warm } from './audio.js?v=76';
+import { chordMidis, chordSvg } from './diagram.js?v=76';
+import * as M from './music.js?v=76';
+import { files as fileDb, persist, songs as songDb, uid } from './store.js?v=76';
+import { AUDIO_EXT } from './import.js?v=76';
+import { chordDb, chordDbReady, getSong, saveSong } from './library.js?v=76';
+import { renderPdf } from './pdfview.js?v=76';
+import { hidePlayer, playerSongId, showPlayer } from './player.js?v=76';
+import { markOpened, removeSong } from './songs-view.js?v=76';
+import { $, $$, download, esc, I, INST, keepAwake, main, nav, onLeave, own, pick, route, S, save, setTop, sheet } from './ui.js?v=76';
 
 let songView = null; // Zugriff des ⋯-Menüs auf die Anzeige der offenen Song-Ansicht
 // ---------- Song: Ansicht ----------
@@ -198,7 +198,7 @@ function chordSheet(tok, label, inst) {
 }
 
 function songMenu(s) {
-  sheet(`<div class="row"><h3 class="grow" style="color:var(--ink);font-size:20px">${esc(s.title)}</h3><button class="btn ghost sm" data-close>Schließen</button></div>
+  sheet(`<div class="row"><h3 class="grow" style="color:var(--os-color-text-primary);font-size:20px">${esc(s.title)}</h3><button class="btn ghost sm" data-close>Schließen</button></div>
     ${songView && songView.id === s.id && (s.kind === 'chordpro' || !s.kind) ? `<div class="card" style="margin-top:10px"><ul class="list">
       <li class="set"><div class="l">Schriftgröße</div><div class="row" style="gap:6px"><button class="btn sm" data-sa="f-">A−</button><span class="num" id="m-fs" style="min-width:28px;text-align:center">${songView.st.fs}</span><button class="btn sm" data-sa="f+">A+</button></div></li>
       <li class="set"><div class="l">Instrument</div><div class="seg" id="m-in"><button data-sa="ig" class="${songView.st.inst === 'guitar' ? 'on' : ''}">Gitarre</button><button data-sa="iu" class="${songView.st.inst === 'ukulele' ? 'on' : ''}">Ukulele</button></div></li>
@@ -208,7 +208,7 @@ function songMenu(s) {
       ${s.builtin ? '' : '<li><a class="item" id="m-sw">Titel und Interpret tauschen</a></li>'}
       ${s.kind === 'chordpro' ? '<li><a class="item" id="m-ex">Als ChordPro-Datei sichern</a></li><li><a class="item" id="m-pr">Drucken</a></li>' : ''}
       ${s.builtin && s.updatedAt ? '<li><a class="item" id="m-rs">Auf Original zurücksetzen</a></li>' : ''}
-      <li><a class="item" id="m-del" style="color:var(--bad)">${s.builtin ? 'Startsong ausblenden' : 'Song löschen'}</a></li>
+      <li><a class="item" id="m-del" style="color:var(--os-color-danger)">${s.builtin ? 'Startsong ausblenden' : 'Song löschen'}</a></li>
     </ul>`, (el, close) => {
     $$('[data-sa]', el).forEach(b => b.onclick = () => {
       songView.act(b.dataset.sa); const v = songView.st;

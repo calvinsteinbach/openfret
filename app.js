@@ -1,15 +1,15 @@
 // OpenFret: Songbuch, Tabs, Akkorde, Stimmgerät und Metronom. Alles bleibt auf dem Gerät. Hier: Router und Start.
-import { warm } from './audio.js?v=72';
-import { viewChords } from './chords-view.js?v=72';
-import { viewEdit } from './edit-view.js?v=72';
-import { viewMetronome } from './metronome-view.js?v=72';
-import { viewMore } from './more-view.js?v=72';
-import { pausePlayer } from './player.js?v=72';
-import { viewSong } from './song-view.js?v=72';
-import { viewSongs } from './songs-view.js?v=72';
-import { renderTabs, setTab } from './tabs.js?v=72';
-import { viewTuner } from './tuner-view.js?v=72';
-import { $, $$, applyTheme, esc, leave, main, setRoute, toast } from './ui.js?v=72';
+import { warm } from './audio.js?v=76';
+import { viewChords } from './chords-view.js?v=76';
+import { viewEdit } from './edit-view.js?v=76';
+import { viewMetronome } from './metronome-view.js?v=76';
+import { viewMore } from './more-view.js?v=76';
+import { pausePlayer } from './player.js?v=76';
+import { viewSong } from './song-view.js?v=76';
+import { viewSongs } from './songs-view.js?v=76';
+import { renderTabs, setTab } from './tabs.js?v=76';
+import { viewTuner } from './tuner-view.js?v=76';
+import { $, $$, applyTheme, esc, leave, main, setRoute, toast } from './ui.js?v=76';
 
 const routes = {
   songs: viewSongs, song: viewSong, edit: viewEdit, chords: viewChords, tuner: viewTuner, metronome: viewMetronome, more: viewMore,

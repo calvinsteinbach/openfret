@@ -1,7 +1,7 @@
 // Stimmgerät: polyphonic, chromatic, Nadel und Strobe
-import { ac, audioMode, PolyphonicTuner, refTone, ChromaticTuner, warm } from './audio.js?v=72';
-import * as M from './music.js?v=72';
-import { $, $$, esc, keepAwake, main, onLeave, S, save, setTop } from './ui.js?v=72';
+import { ac, audioMode, PolyphonicTuner, refTone, ChromaticTuner, warm } from './audio.js?v=76';
+import * as M from './music.js?v=76';
+import { $, $$, esc, keepAwake, main, onLeave, S, save, setTop } from './ui.js?v=76';
 
 // ---------- Stimmgerät ----------
 const TUNINGS = {
@@ -95,7 +95,7 @@ export async function viewTuner() {
       if (!(x.live && ok)) all = false;
     });
     $('#pst').textContent = all ? 'Alle Saiten gestimmt ✓' : st.some(x => x.live) ? 'Rot: noch nicht gestimmt. Höher heißt zu hoch.' : 'Alle Saiten zusammen anschlagen';
-    $('#pst').style.color = all ? 'var(--ok)' : '';
+    $('#pst').style.color = all ? 'var(--os-color-success)' : '';
   };
   addEventListener('resize', () => drawMatrix(lastSt));
   const startTuner = async () => {

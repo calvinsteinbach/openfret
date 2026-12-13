@@ -1,6 +1,6 @@
 // Wellenform im Deck: Zoom-Ansicht um den Abspielkopf und Übersicht über den ganzen Track.
 // Gezeichnet wird aus einem Schnappschuss v = { t, A, B, peaks, zoom, dur, cues, gridLines }, der Player hält den Zustand.
-import { $, clamp } from './ui.js?v=72';
+import { $, clamp } from './ui.js?v=76';
 
 // Deck-Farben kommen aus der gewählten Akzentfarbe (CSS-Variablen --dkc, --dkw, --dk1 bis --dk4), so bleibt die Palette stimmig
 let palKey = null, palV = null;

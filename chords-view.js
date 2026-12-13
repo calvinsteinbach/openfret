@@ -1,9 +1,9 @@
 // Akkorde: Griffbilder nachschlagen
-import { strum, warm } from './audio.js?v=72';
-import { chordMidis, chordSvg } from './diagram.js?v=72';
-import * as M from './music.js?v=72';
-import { chordDb, chordDbReady } from './library.js?v=72';
-import { $, $$, esc, main, S, setTop } from './ui.js?v=72';
+import { strum, warm } from './audio.js?v=76';
+import { chordMidis, chordSvg } from './diagram.js?v=76';
+import * as M from './music.js?v=76';
+import { chordDb, chordDbReady } from './library.js?v=76';
+import { $, $$, esc, main, S, setTop } from './ui.js?v=76';
 
 // ---------- Akkorde ----------
 const COMMON = [['major', 'Dur'], ['minor', 'Moll'], ['7', '7'], ['maj7', 'maj7'], ['m7', 'm7'], ['sus2', 'sus2'], ['sus4', 'sus4'], ['add9', 'add9'], ['6', '6'], ['m6', 'm6'], ['9', '9'], ['dim', 'dim'], ['dim7', 'dim7'], ['aug', 'aug'], ['7sus4', '7sus4'], ['m7b5', 'm7b5']];

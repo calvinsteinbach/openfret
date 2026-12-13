@@ -1,9 +1,9 @@
 // Mehr: Einstellungen, Sicherung, Takt-Erkennung, Lizenzen
-import { MODELS, nnDownload, nnHas, nnPersisted, nnRemove } from './nn.js?v=72';
-import { exportBackup, files as fileDb, importBackup, songs as songDb, usage } from './store.js?v=72';
-import { importSheet } from './songs-view.js?v=72';
-import { $, $$, ACCENTS, applyTheme, download, main, pick, reloadSettings, route, S, save, setTop, toast } from './ui.js?v=72';
-import { APP_VERSION } from './version.js?v=72';
+import { MODELS, nnDownload, nnHas, nnPersisted, nnRemove } from './nn.js?v=76';
+import { exportBackup, files as fileDb, importBackup, songs as songDb, usage } from './store.js?v=76';
+import { importSheet } from './songs-view.js?v=76';
+import { $, $$, ACCENTS, applyTheme, download, main, pick, reloadSettings, route, S, save, setTop, toast } from './ui.js?v=76';
+import { APP_VERSION } from './version.js?v=76';
 
 // ---------- Mehr ----------
 export async function viewMore() {

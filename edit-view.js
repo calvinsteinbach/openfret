@@ -1,8 +1,8 @@
 // Song bearbeiten
-import * as M from './music.js?v=72';
-import { persist, uid } from './store.js?v=72';
-import { getSong, saveSong } from './library.js?v=72';
-import { $, esc, main, nav, S, setTop } from './ui.js?v=72';
+import * as M from './music.js?v=76';
+import { persist, uid } from './store.js?v=76';
+import { getSong, saveSong } from './library.js?v=76';
+import { $, esc, main, nav, S, setTop } from './ui.js?v=76';
 
 // ---------- Editor ----------
 export async function viewEdit(id) {
