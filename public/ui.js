@@ -45,6 +45,7 @@ export const ACCENTS = [['indigo', '#5c5ad8', 'Indigo'], ['violett', '#a74acf', 
 export function save(patch) { S = settings.set(patch); }
 export function reloadSettings() { S = settings.get(); }
 export const INST = { guitar: 'Gitarre', ukulele: 'Ukulele' };
+export const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const fmtTime = s => !isFinite(s) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();

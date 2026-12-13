@@ -1,10 +1,13 @@
 // Backing-Track-Player mit Looper, Beat-Grid und Wellenform
 import { ac, audioMode } from './audio.js';
+import { decodeTrack } from './decode.js';
+import { makeGrid } from './grid.js';
+import { pal, paintOverview, paintZoom, resetOverview } from './waveform.js';
 import { detectBeats } from './beats.js';
 import { mb, MODELS, nnDetect, nnDownload, nnHas, nnRemove } from './nn.js';
 import { files as fileDb, persist, settings, uid } from './store.js';
 import { getSong, saveSong } from './library.js';
-import { $, $$, esc, fmtTime, I, keepAwake, save, toast } from './ui.js';
+import { $, $$, clamp, esc, fmtTime, I, keepAwake, save, toast } from './ui.js';
 
 // ---------- Backing-Track-Player mit Looper ----------
 let audioEl = null, playerUrl = null, playerStop = null;
@@ -16,28 +19,7 @@ export function hidePlayer() {
   $$('.deck').forEach(d => d.remove()); document.body.classList.remove('deck-open');
   $('#player').hidden = true; $('#player').innerHTML = ''; document.body.classList.remove('has-player');
 }
-// Dekodieren: Wellenform (100 Spitzenwerte pro Sekunde) und Mono-Signal mit 11025 Hz für die Beat-Erkennung.
-async function decodeTrack(blob) {
-  const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext, c = new Ctx(1, 1, 44100), data = await blob.arrayBuffer();
-  const buf = await new Promise((ok, no) => { const r = c.decodeAudioData(data, ok, no); if (r && r.then) r.then(ok, no); });
-  const chs = [...Array(buf.numberOfChannels).keys()].map(k => buf.getChannelData(k)), len = buf.length, per = Math.max(1, Math.floor(buf.sampleRate / 100)), n = Math.ceil(len / per), peaks = new Float32Array(n);
-  const q = Math.floor(len / 4), mono = new Float32Array(q); let mx = 0.0001;
-  for (let i = 0; i < n; i++) { let m = 0; for (let j = i * per, e = Math.min(len, j + per); j < e; j += 2) { let v = 0; for (const ch of chs) v += Math.abs(ch[j]); v /= chs.length; if (v > m) m = v; } peaks[i] = m; if (m > mx) mx = m; }
-  for (let i = 0; i < n; i++) peaks[i] = Math.pow(peaks[i] / mx, 0.75);
-  for (let i = 0; i < q; i++) { let v = 0; for (let k = 0; k < 4; k++) for (const ch of chs) v += ch[4 * i + k]; mono[i] = v / (4 * chs.length); }
-  return { peaks, mono, sr: buf.sampleRate / 4, buf };
-}
 const RATES = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25];
-// Deck-Farben kommen aus der gewählten Akzentfarbe (CSS-Variablen --dkc, --dkw, --dk1 bis --dk4), so bleibt die Palette stimmig
-let palKey = null, palV = null;
-const pal = () => {
-  const k = document.documentElement.dataset.accent || 'indigo';
-  if (k !== palKey || !palV) {
-    const cs = getComputedStyle(document.documentElement), g = n => cs.getPropertyValue(n).trim(), c = g('--dkc') || '#ff9f0a', n = parseInt(c.slice(1), 16);
-    palV = { c, w: g('--dkw') || '#5ac8fa', cues: [g('--dk1'), g('--dk2'), g('--dk3'), g('--dk4')].map((x, i) => x || ['#ff453a', '#30d158', '#0a84ff', '#ffd60a'][i]), rgb: `${n >> 16 & 255},${n >> 8 & 255},${n & 255}` }; palKey = k;
-  }
-  return palV;
-};
 export let playerKey = null, playerSongId = null, playerPause = null, playerPending = null;
 export function pausePlayer() { if (playerPause) playerPause(); }
 export async function showPlayer(s) {
@@ -66,7 +48,6 @@ export async function showPlayer(s) {
   };
   const applyRate = () => { a.defaultPlaybackRate = rate; a.playbackRate = rate; }; // iOS setzt das Tempo beim Laden und nach Pausen gern zurück
   const dur = () => isFinite(a.duration) ? a.duration : 0;
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const ft = t => { t = Math.max(0, t || 0); return `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`; };
   const md = () => meta[tracks[idx].id] || (meta[tracks[idx].id] = { bpm: 0, off: 0, cues: [null, null, null, null] });
   const myLoops = () => loops.filter(l => l.file === tracks[idx].id);
@@ -74,52 +55,7 @@ export async function showPlayer(s) {
   const canLoop = () => A != null && B != null && B - A > .1;
   const quantOn = () => settings.get().quant !== false;
   // ---------- Grid ----------
-  // Fest: bpm und off (Zeit der "Eins"). Dynamisch (vom neuronalen Netz): beats = alle Beat-Zeiten, downs = Zeiten der Taktanfänge.
-  const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
-  const lowerBound = (arr, t) => { let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] < t) lo = mid + 1; else hi = mid; } return lo; };
-  const dyn = () => !!(md().beats && md().beats.length > 8);
-  const hasGrid = () => dyn() || md().bpm > 0;
-  const beat = () => {
-    if (dyn()) { const bs = md().beats, i = clamp(lowerBound(bs, cur()), 1, bs.length - 1); return bs[i] - bs[i - 1]; }
-    return md().bpm > 0 ? 60 / md().bpm : 0;
-  };
-  const snap = t => {
-    if (dyn()) { const bs = md().beats, i = lowerBound(bs, t), c = [bs[i - 1], bs[i]].filter(x => x != null); return c.length ? c.reduce((p, q) => Math.abs(q - t) < Math.abs(p - t) ? q : p) : t; }
-    const b = beat(); return b ? Math.max(0, md().off + Math.round((t - md().off) / b) * b) : t;
-  };
-  const nearIdx = t => { const bs = md().beats, i = lowerBound(bs, t); return i <= 0 ? 0 : i >= bs.length ? bs.length - 1 : (Math.abs(bs[i] - t) < Math.abs(bs[i - 1] - t) ? i : i - 1); };
-  // Zeit, die n Beats nach einer Grid-Zeit liegt (n darf gebrochen sein), folgt auch einem schwankenden Tempo
-  const beatsFrom = (t0, n) => {
-    if (!dyn()) return t0 + n * 60 / md().bpm;
-    const bs = md().beats, i0 = nearIdx(t0), f = Math.floor(n), fr = n - f, j = clamp(i0 + f, 0, bs.length - 2), lo = bs[j], hi = bs[j + 1] ?? lo;
-    return lo + (hi - lo) * fr;
-  };
-  const beatsBetween = (t0, t1) => dyn() ? (() => { const bs = md().beats, i0 = nearIdx(t0), i1 = nearIdx(t1), seg = bs[Math.min(i1 + 1, bs.length - 1)] - bs[i1] || 1; return i1 - i0 + (t1 - bs[i1]) / seg; })() : (t1 - t0) / (60 / md().bpm);
-  const qnt = t => quantOn() && hasGrid() ? snap(t) : t;
-  const gridLines = (t0, t1) => {
-    const m = md(), out = [];
-    if (dyn()) { const ds = new Set((m.downs || []).map(x => Math.round(x * 1000))); for (let i = lowerBound(m.beats, t0); i < m.beats.length && m.beats[i] <= t1; i++) out.push({ t: m.beats[i], bar: ds.has(Math.round(m.beats[i] * 1000)) }); }
-    else if (m.bpm > 0) { const b = 60 / m.bpm; for (let k = Math.ceil((t0 - m.off) / b); k <= Math.floor((t1 - m.off) / b); k++) out.push({ t: m.off + k * b, bar: ((k % 4) + 4) % 4 === 0 }); }
-    return out;
-  };
-  // dynamisches Grid in ein festes umwandeln (Ausgleichsgerade durch alle Beats)
-  const fitConst = () => {
-    const m = md(); if (!dyn()) return; const bs = m.beats, n = bs.length; let sx = 0, sy = 0, sxx = 0, sxy = 0;
-    for (let i = 0; i < n; i++) { sx += i; sy += bs[i]; sxx += i * i; sxy += i * bs[i]; }
-    const c1 = (n * sxy - sx * sy) / (n * sxx - sx * sx), c0 = (sy - c1 * sx) / n;
-    const id = (m.downs && m.downs.length) ? Math.max(0, bs.findIndex(t => Math.abs(t - m.downs[0]) < .002)) : 0, bar = 4 * c1;
-    m.bpm = r2(60 / c1); m.off = (((c0 + c1 * id) % bar) + bar) % bar; delete m.beats; delete m.downs;
-  };
-  const shiftGrid = dt => {
-    const m = md(); if (dyn()) { m.beats = m.beats.map(t => r3(t + dt)); m.downs = (m.downs || []).map(t => r3(t + dt)); }
-    else { const bar = 240 / m.bpm; m.off = (((m.off + dt) % bar) + bar) % bar; }
-  };
-  const setBpmKeep = nb => { // Tempo ändern, die Grid-Linie am Abspielkopf bleibt stehen
-    const m = md(), t = cur(); fitConst();
-    if (!(m.bpm > 0)) { m.bpm = r2(nb); m.off = t; }
-    else { const p = 60 / m.bpm, k = Math.round((t - m.off) / p), tl = m.off + k * p; m.bpm = r2(clamp(nb, 20, 300)); const np = 60 / m.bpm, bar = 4 * np; m.off = (((tl - k * np) % bar) + bar) % bar; }
-    m.auto = false;
-  };
+  const { r2, r3, dyn, hasGrid, beat, snap, beatsFrom, beatsBetween, qnt, gridLines, fitConst, shiftGrid, setBpmKeep } = makeGrid({ md, cur: () => cur(), quantOn });
   const gridEdit = fn => { if (!hasGrid() && fn !== 'bpm') { toast('Erst ein Grid setzen (TAP oder Erkennung)'); return false; } return true; };
   const saveGrid = () => { saveDeck(); renderDeck(); };
   const load = () => {
@@ -129,7 +65,7 @@ export async function showPlayer(s) {
     const my = idx;
     decP = decodeTrack(tracks[idx].blob);
     decP.then(async d => {
-      if (gone || my !== idx) return; peaks = d.peaks; ovCache = null; paintAll();
+      if (gone || my !== idx) return; peaks = d.peaks; resetOverview(); paintAll();
       if (d.buf && d.buf.length * d.buf.numberOfChannels * 4 <= 210e6) { fullBuf = d.buf; if (!a.paused && rate === 1 && gap === 0) toEngine(); } // Puffer bereit: ab jetzt Wiedergabe über die Engine
       nnHave = { final0: await nnHas('final0'), small0: await nnHas('small0') }; renderDeck(); // vorhandene Netze immer erkennen, auch wenn das Grid schon steht
       if (hasGrid()) return; // schon erkannt oder von Hand gesetzt
@@ -220,7 +156,7 @@ export async function showPlayer(s) {
     B = clamp(nb, A + .1, dur()); if (eng) engLoop(); else if (cur() >= B) { idlePos = A; a.currentTime = A; } renderDeck();
   };
 
-  let beatMsg = "", ovCache = null, lastPaint = 0;
+  let beatMsg = "", lastPaint = 0;
   const analyse = async (mono, sr, my) => {
     beatMsg = 'Takt wird erkannt …'; renderDeck();
     try {
@@ -262,42 +198,8 @@ export async function showPlayer(s) {
   };
 
   // ---------- Zeichnen ----------
-  const canvasSize = cv => { const w = cv.clientWidth || 300, h = cv.clientHeight || 80, d = Math.min(2, window.devicePixelRatio || 1); if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); } const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; };
-  const paintAll = () => { if (!deck) return; paintZoom(); paintOverview(); };
-  const paintZoom = () => {
-    const cv = $('#wz', deck); if (!cv) return; const [g, w, h] = canvasSize(cv), t0 = cur(), pps = w / zoom, left = t0 - zoom / 2, X = t => (t - left) * pps;
-    if (A != null) { const xa = X(A), xb = B != null ? X(B) : w + 5; g.fillStyle = `rgba(${pal().rgb},.22)`; g.fillRect(xa, 0, xb - xa, h); }
-    for (const { t, bar } of gridLines(left, left + zoom)) { const x = Math.round(X(t)) + .5; g.strokeStyle = bar ? 'rgba(255,255,255,.4)' : 'rgba(255,255,255,.16)'; g.lineWidth = bar ? 1.5 : 1; g.beginPath(); g.moveTo(x, bar ? 0 : h * .3); g.lineTo(x, bar ? h : h * .7); g.stroke(); }
-    if (peaks) {
-      // Ein geschlossener Umriss aus den Spitzenwerten: jeder Wert wirkt anteilig, so wandert das Bild ruhig und ohne Flackern
-      const i0 = Math.max(0, Math.floor(left * 100) - 1), i1 = Math.min(peaks.length - 1, Math.ceil((left + zoom) * 100) + 1), mid = h / 2, amp = (h - 10) / 2;
-      if (i1 > i0) {
-        const step = Math.max(1, Math.floor((i1 - i0) / (w * 1.2))), pts = [];
-        for (let q = i0; q <= i1; q += step) { let m = peaks[q]; for (let r = 1; r < step && q + r <= i1; r++) if (peaks[q + r] > m) m = peaks[q + r]; pts.push([X((q + step / 2) / 100), Math.max(.6, m * amp)]); }
-        g.beginPath(); pts.forEach(([x, a], k) => k ? g.lineTo(x, mid - a) : g.moveTo(x, mid - a)); for (let k = pts.length - 1; k >= 0; k--) g.lineTo(pts[k][0], mid + pts[k][1]); g.closePath();
-        g.fillStyle = pal().w; g.fill();
-      }
-    }
-    g.font = '700 11px system-ui';
-    md().cues.forEach((c, i) => { if (c == null) return; const x = X(c); if (x < -4 || x > w + 4) return; g.fillStyle = pal().cues[i]; g.fillRect(x - 1, 0, 2, h); g.fillRect(x, 0, 14, 14); g.fillStyle = '#000'; g.fillText(i + 1, x + 4, 11); });
-    for (const [t, lab] of [[A, 'IN'], [B, 'OUT']]) if (t != null) { const x = X(t); g.fillStyle = pal().c; g.fillRect(x - 1.5, 0, 3, h); g.fillText(lab, clamp(x + (lab === 'IN' ? 5 : -24), 2, w - 26), h - 5); }
-    g.fillStyle = '#fff'; g.fillRect(w / 2 - 1, 0, 2, h);
-  };
-  const paintOverview = () => {
-    const cv = $('#wo', deck); if (!cv) return; const [g, w, h] = canvasSize(cv), D = dur() || 1, X = t => clamp(t / D, 0, 1) * w;
-    if (peaks && (!ovCache || ovCache.w !== w || ovCache.h !== h || ovCache.pk !== peaks)) {
-      const oc = document.createElement('canvas'); oc.width = cv.width; oc.height = cv.height; const og = oc.getContext('2d'), d = cv.width / w;
-      og.setTransform(d, 0, 0, d, 0, 0); og.fillStyle = pal().w; og.globalAlpha = .8;
-      const per = peaks.length / w; og.beginPath(); const top = [], bot = [];
-      for (let x = 0; x < w; x++) { let m = 0; for (let j = Math.floor(x * per); j < Math.min(peaks.length, Math.floor((x + 1) * per) + 1); j++) if (peaks[j] > m) m = peaks[j]; const a = Math.max(.5, m * (h - 4) / 2); top.push([x + .5, h / 2 - a]); bot.push([x + .5, h / 2 + a]); }
-      top.forEach(([x, y], k) => k ? og.lineTo(x, y) : og.moveTo(x, y)); for (let k = bot.length - 1; k >= 0; k--) og.lineTo(bot[k][0], bot[k][1]); og.closePath(); og.fill();
-      ovCache = { c: oc, w, h, pk: peaks };
-    }
-    if (A != null) { g.fillStyle = `rgba(${pal().rgb},.3)`; g.fillRect(X(A), 0, (B != null ? X(B) : w) - X(A), h); }
-    if (ovCache) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(ovCache.c, 0, 0); g.restore(); }
-    md().cues.forEach((c, i) => { if (c != null) { g.fillStyle = pal().cues[i]; g.fillRect(X(c) - 1, 0, 2, h); } });
-    g.fillStyle = '#fff'; g.fillRect(X(cur()) - 1, 0, 2, h);
-  };
+  const view = () => ({ t: cur(), A, B, peaks, zoom, dur: dur(), cues: md().cues, gridLines });
+  const paintAll = () => { if (!deck) return; const v = view(); paintZoom(deck, v); paintOverview(deck, v); };
 
   // ---------- Kompakter Player ----------
   const draw = () => {
