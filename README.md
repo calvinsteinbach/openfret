@@ -15,7 +15,9 @@ OpenFret ist eine Web-App (PWA). Kein App Store, keine Anmeldung.
 
 **Android:** Link in **Chrome** öffnen, Menü (drei Punkte) → **„Zum Startbildschirm hinzufügen“** oder **„App installieren“**.
 
-Danach OpenFret vom Startbildschirm öffnen. Die Startsongs sind schon da, eigene Songs kommen über das Import-Symbol dazu.
+Danach OpenFret vom Startbildschirm öffnen.
+
+**Mindestversionen:** iOS 17.5 (Safari), Chrome 123 oder Firefox 120 (Android und Desktop). Auf älteren Geräten stimmen Farben und Karten nicht, weil die Oberfläche moderne CSS-Funktionen nutzt (`light-dark()`). Die Startsongs sind schon da, eigene Songs kommen über das Import-Symbol dazu.
 
 **Datenschutz:** Alles bleibt **nur auf deinem Gerät** im Speicher der App. Es gibt keinen Server, kein Konto und
 keine Werbung. Auch der Entwickler sieht nichts. Das Mikrofon wird nur im Stimmgerät benutzt, nichts wird aufgenommen
