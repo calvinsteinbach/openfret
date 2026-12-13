@@ -49,6 +49,20 @@ await check('Mehr bedienen', '#/more', `async () => { const q = s => document.qu
   q('#ex1').click(); await w(500); HTMLAnchorElement.prototype.click = orig;
   const models = document.querySelectorAll('[data-nn]').length === 2;
   return dark && acc && before === '440 Hz' && after === '441 Hz' && /^OpenFret-Sicherung-\\d{4}-\\d{2}-\\d{2}\\.json$/.test(name) && models && /Version /.test(q('#appVer').textContent); }`);
+// Songliste bedienen: Suche, Filter, Sortierblatt, Importblatt
+await check('Songliste bedienen', '#/songs', `async () => { const q = s => document.querySelector(s), w = ms => new Promise(r => setTimeout(r, ms));
+  const total = document.querySelectorAll('#ls li[data-id]').length;
+  const inp = q('#q'); inp.value = 'stille nacht'; inp.dispatchEvent(new Event('input')); await w(50);
+  const found = document.querySelectorAll('#ls li[data-id]').length;
+  inp.value = 'zzzzgibtesnicht'; inp.dispatchEvent(new Event('input')); await w(50);
+  const none = /Nichts gefunden/.test(q('#ls').innerText);
+  inp.value = ''; inp.dispatchEvent(new Event('input'));
+  q('#flt [data-f="own"]').click(); await w(50); const own = document.querySelectorAll('#ls li[data-id]').length;
+  q('#flt [data-f="pd"]').click(); await w(50); const pd = document.querySelectorAll('#ls li[data-id]').length;
+  q('#flt [data-f="all"]').click();
+  q('#srt').click(); await w(50); const sortOpen = !!document.querySelector('.sheet [data-so="recent"]'); document.querySelector('.sheet [data-close]').click();
+  q('#imp').click(); await w(50); const impOpen = !!document.querySelector('.sheet #pf'); document.querySelector('.sheet [data-close]').click();
+  return total >= 20 && found >= 1 && found < total && none && pd === total - own && sortOpen && impOpen && !document.querySelector('.sheet-bg'); }`);
 // Gitarrenklang: Anschlag laden die Aufnahmen und planen den Ton, ohne Fehler (headless ohne Lautsprecher)
 await check('Gitarrenklang', '#/chords', `async () => { const a = await import('./audio.js'); a.strum([40, 45, 50, 55, 59, 64]); await new Promise(r => setTimeout(r, 2500)); const c = a.ac(); return c.state === 'running' && (await fetch('./samples/guitar/samples.json')).ok; }`);
 // Metronom startet und stoppt über die App-Schicht

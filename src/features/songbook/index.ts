@@ -16,3 +16,13 @@ export type { Library, LibraryDeps, LibrarySong } from "./library";
 export { createEditView } from "./edit-view";
 export type { EditViewDeps } from "./edit-view";
 export { renderPdf } from "./pdf-view";
+export { createSongsView } from "./songs-view";
+export type { SongsView, SongsViewDeps } from "./songs-view";
+export {
+  filterSongs,
+  markRecent,
+  readRecent,
+  recentSongs,
+  sortSongs,
+} from "./song-list";
+export type { FilterKey, RecentMap, SortKey } from "./song-list";
