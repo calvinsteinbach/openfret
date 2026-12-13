@@ -2,25 +2,11 @@
 // Spielt ein festes Szenario durch (Abspielen, Tempo, IN/OUT, Auto-Loop, Cues, Loops speichern, Grid, TAP, Training, Wellenform)
 // und schreibt alle beobachtbaren Werte als JSON. Aufruf: node tests/e2e/player.mjs <Ordner mit der App> <Port> <Ausgabe.json>
 // Ablauf siehe run.mjs. Die Referenz (player.golden.json) stammt aus dem Stand vor der Zerlegung von player.js.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import http from 'node:http';
-import fs from 'node:fs';
-import path from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { launch, sleep } from './harness.mjs';
 
 const [root, port, outFile] = process.argv.slice(2);
-const CDP = 9400 + (+port % 100);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-// --- statischer Server ---
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(req.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html';
-  const f = path.join(root, p);
-  if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
-  res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); fs.createReadStream(f).pipe(res);
-}).listen(+port);
+const { ev, errors, close } = await launch({ root, port });
 
 // --- Testton: 18 s, Klick alle 0,5 s (120 BPM) plus tiefer Ton ---
 function wav() {
@@ -37,26 +23,6 @@ function wav() {
 }
 
 // --- Chromium + CDP ---
-const prof = mkdtempSync(path.join(tmpdir(), 'ofe2e-'));
-const chrome = spawn('chromium', ['--headless=new', '--no-sandbox', '--disable-gpu', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${CDP}`, `--user-data-dir=${prof}`, '--window-size=430,900', 'about:blank'], { stdio: 'ignore' });
-let ws, id = 0; const pending = new Map(), errors = [];
-async function connect() {
-  for (let i = 0; i < 60; i++) { try { const t = await (await fetch(`http://127.0.0.1:${CDP}/json`)).json(); const pg = t.find(x => x.type === 'page'); if (pg) { ws = new WebSocket(pg.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; }); break; } } catch {} await sleep(250); }
-  ws.onmessage = e => {
-    const m = JSON.parse(e.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-    else if (m.method === 'Runtime.exceptionThrown') errors.push('EXC ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text).split('\n')[0]);
-    else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push('ERR ' + m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 160));
-  };
-}
-const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-const ev = async expr => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result.exceptionDetails) throw new Error(expr.slice(0, 80) + ' -> ' + JSON.stringify(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text).slice(0, 300)); return r.result.result.value; };
-
-await connect();
-await send('Runtime.enable'); await send('Page.enable');
-await send('Page.navigate', { url: `http://localhost:${port}/index.html#/songs` });
-await sleep(2500);
-
 // Hilfen in der Seite
 await ev(`window.__t = {
   q: s => document.querySelector(s),
@@ -174,4 +140,4 @@ trace.push({ label: 'Konsole', errors });
 
 writeFileSync(outFile, JSON.stringify(trace, null, 1));
 console.log('Schritte:', trace.length, 'Fehler:', errors.length, errors.slice(0, 5));
-chrome.kill(); server.close(); process.exit(0);
+close(); process.exit(0);
