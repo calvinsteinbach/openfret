@@ -17,3 +17,5 @@ export {
   tempoLines,
 } from "./html";
 export type { MetronomeView } from "./html";
+export { createMetronomeView } from "./view";
+export type { MetronomeViewDeps, ViewEngine } from "./view";
