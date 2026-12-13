@@ -3212,23 +3212,37 @@ function analyzeSpectrum(db, sampleRate, fftSize, freqs) {
 */
 function smoothStrings(previous, readings, now) {
 	return readings.map((r, i) => {
-		let { cents, seen, live } = previous[i] ?? {
+		const s = previous[i] ?? {
 			cents: 0,
 			seen: 0,
 			live: false,
-			fresh: false
+			fresh: false,
+			recent: []
 		};
+		let { cents, seen, live } = s;
+		let recent = s.recent ?? [];
 		if (r.active && r.cents !== null) {
-			const delta = Math.abs(r.cents - cents);
-			cents = live ? cents * (delta > 10 ? .4 : .72) + r.cents * (delta > 10 ? .6 : .28) : r.cents;
+			if (!live || Math.abs(r.cents - cents) > 40) recent = [];
+			recent = [...recent, r.cents].slice(-5);
+			const sorted = [...recent].sort((a, b) => a - b);
+			const target = sorted[sorted.length >> 1] ?? r.cents;
+			if (!live || recent.length === 1) cents = r.cents;
+			else {
+				const alpha = Math.min(.6, .12 + Math.abs(target - cents) / 50);
+				cents += (target - cents) * alpha;
+			}
 			seen = now;
 			live = true;
-		} else if (now - seen > 1500) live = false;
+		} else if (now - seen > 1500) {
+			live = false;
+			recent = [];
+		}
 		return {
 			cents,
 			seen,
 			live,
-			fresh: r.active
+			fresh: r.active,
+			recent
 		};
 	});
 }
@@ -3795,6 +3809,75 @@ function createSampler(deps) {
 		warm
 	};
 }
+// src/audio/dsp/stabilizer.ts
+var median = (xs) => {
+	const s = [...xs].sort((a, b) => a - b);
+	const m = s.length >> 1;
+	return s.length % 2 ? s[m] ?? 0 : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
+};
+function createStabilizer(opts = {}) {
+	const size = opts.window ?? 9;
+	const confirm = opts.confirm ?? 3;
+	const gapMs = opts.gapMs ?? 300;
+	const base = opts.smoothing ?? .14;
+	let hist = [];
+	let note = null;
+	let shown = 0;
+	let lastAt = -1e400;
+	let cand = null;
+	let misses = 0;
+	const reset = () => {
+		hist = [];
+		note = null;
+		shown = 0;
+		cand = null;
+		misses = 0;
+	};
+	return {
+		reset,
+		push(midi, now) {
+			if (midi === null) {
+				misses++;
+				if (now - lastAt > gapMs) reset();
+				return note === null ? null : note + shown / 100;
+			}
+			if (now - lastAt > gapMs) reset();
+			lastAt = now;
+			misses = 0;
+			const n = Math.round(midi);
+			if (note === null) {
+				note = n;
+				hist = [];
+				shown = (midi - n) * 100;
+			}
+			if (n !== note) {
+				if (cand && cand.note === n) cand.n++;
+				else cand = {
+					note: n,
+					n: 1
+				};
+				if (cand.n >= confirm) {
+					note = n;
+					hist = [];
+					shown = (midi - n) * 100;
+					cand = null;
+				}
+				return note + shown / 100;
+			}
+			cand = null;
+			const dev = (midi - note) * 100;
+			hist.push(dev);
+			if (hist.length > size) hist.shift();
+			const med = median(hist);
+			if (hist.length >= 4 && Math.abs(dev - med) > 30) return note + shown / 100;
+			const target = hist.length >= 3 ? med : dev;
+			const delta = Math.abs(target - shown);
+			const alpha = Math.min(.6, base + delta / 60);
+			shown += (target - shown) * alpha;
+			return note + shown / 100;
+		}
+	};
+}
 // src/audio/Tuner.ts
 /** Stimmgeräte mit Mikrofon: chromatisch (ein Ton) und polyphon (alle Saiten gleichzeitig). */
 var RAW_AUDIO = { audio: {
@@ -3860,7 +3943,7 @@ var MicSession = class {
 var ChromaticTuner = class extends MicSession {
 	onPitch;
 	getFreqs;
-	hist = [];
+	stab = createStabilizer();
 	last = 0;
 	/** onPitch bekommt den geglätteten MIDI-Ton (null, wenn unsicher), den Pegel und die Klarheit. */
 	constructor(deps, onPitch, getFreqs = () => []) {
@@ -3885,21 +3968,15 @@ var ChromaticTuner = class extends MicSession {
 			});
 			const freqs = this.getFreqs();
 			const known = freqs.length ? analyzeKnownString(buf, c.sampleRate, freqs, fft) : null;
-			if (known) {
-				this.hist = pushHistory(this.hist, freqToMidi(known.f));
-				this.onPitch(smoothMidi(this.hist), Math.max(r.rms, .002), 1);
-			} else if (r.f > 0) {
-				this.hist = pushHistory(this.hist, freqToMidi(r.f));
-				this.onPitch(smoothMidi(this.hist), r.rms, r.clarity);
-			} else {
-				this.hist = [];
-				this.onPitch(null, r.rms, 0);
-			}
+			const raw = known ? freqToMidi(known.f) : r.f > 0 ? freqToMidi(r.f) : null;
+			const out = this.stab.push(raw, t);
+			const rms = known ? Math.max(r.rms, .002) : r.rms;
+			this.onPitch(out, rms, known ? 1 : r.clarity);
 		};
 		this.raf = this.deps.requestFrame(loop);
 	}
 	stop() {
-		this.hist = [];
+		this.stab.reset();
 		this.leave();
 	}
 };
@@ -5814,6 +5891,33 @@ function tuningMidis(id) {
 /** Rechenhilfen der Stimmgerät-Anzeige: Haltezone, Zielnote, Abweichung. */
 /** Haltezone: einmal grün, bleibt grün bis 5,5 Cent; neu erst unter 3,2 Cent. */
 var isInTune = (cents, wasInTune) => Math.abs(cents) < (wasInTune ? 5.5 : 3.2);
+/**
+* "Gestimmt" mit Zeitkriterium: Grün erst, wenn der Ton eine Weile (holdMs) in der Haltezone lag, und grün bleibt es
+* bis 5,5 Cent. So blitzt die Anzeige nicht bei jedem zufälligen Treffer auf.
+*/
+function createTuneHold(holdMs = 250) {
+	let since = null;
+	let ok = false;
+	return { update(cents, present, now) {
+		if (!present) {
+			since = null;
+			ok = false;
+			return false;
+		}
+		if (ok) {
+			if (Math.abs(cents) >= 5.5) {
+				ok = false;
+				since = null;
+			}
+			return ok;
+		}
+		if (Math.abs(cents) < 3.2) {
+			since ??= now;
+			if (now - since >= holdMs) ok = true;
+		} else since = null;
+		return ok;
+	} };
+}
 /** Die Zielnote zu einem gespielten Ton: gewählte Saite, sonst die nächste Saite, weit weg der nächste Halbton. */
 function pickGoal(midi, notes, target) {
 	let goal = target;
@@ -6177,6 +6281,8 @@ function createTunerView({ audio }) {
 		let sSeen = 0;
 		let sRms = 0;
 		let sOk = false;
+		const sHold = createTuneHold(250);
+		const polyHold = [];
 		let sAnim = 0;
 		let sT0 = 0;
 		const singleScene = createSingleScene();
@@ -6199,7 +6305,7 @@ function createTunerView({ audio }) {
 			const f = fitCanvas(cv, singleScene.heightFor);
 			if (!f) return;
 			const present = sNote != null && performance.now() - sSeen < 450;
-			sOk = isInTune(sCents, sOk);
+			sOk = sHold.update(sCents, present, performance.now());
 			singleScene.update(dt, {
 				note: noteLabel(sNote),
 				cents: sCents,
@@ -6229,8 +6335,8 @@ function createTunerView({ audio }) {
 		const onPoly = (st) => {
 			lastSt = st;
 			st.forEach((x, i) => {
-				if (x.live) polyOk[i] = isInTune(x.cents, polyOk[i] === true);
-				else polyOk[i] = false;
+				const h = polyHold[i] ??= createTuneHold(350);
+				polyOk[i] = h.update(x.cents, x.live, performance.now());
 			});
 			const cols = $$("#py .pcol");
 			let all = st.length > 0;

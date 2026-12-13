@@ -1,11 +1,11 @@
 // OpenFret: Songbuch, Tabs, Akkorde, Stimmgerät und Metronom. Alles bleibt auf dem Gerät.
 // Router, Verdrahtung und Start liegen in src/app/main.ts (über bundle/core.js). Diese Datei übergibt nur die Adressen.
-import { startApp } from './bundle/core.js?v=117';
-import { APP_VERSION } from './version.js?v=117';
+import { startApp } from './bundle/core.js?v=118';
+import { APP_VERSION } from './version.js?v=118';
 
 startApp({
   root: new URL('./', import.meta.url).href,
   version: APP_VERSION,
-  beatsWorkerUrl: new URL('./bundle/beats-worker.js?v=117', import.meta.url).href,
-  beatThisWorkerUrl: new URL('./bundle/beat-this-worker.js?v=117', import.meta.url).href,
+  beatsWorkerUrl: new URL('./bundle/beats-worker.js?v=118', import.meta.url).href,
+  beatThisWorkerUrl: new URL('./bundle/beat-this-worker.js?v=118', import.meta.url).href,
 });
