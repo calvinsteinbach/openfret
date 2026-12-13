@@ -5929,11 +5929,12 @@ function nameToMidi(name) {
 function tuningMidis(id) {
 	return (TUNINGS[id] ?? TUNINGS["guitar-standard"])[1].map(nameToMidi);
 }
+/** Alle Stimmungen in fester Reihenfolge, nach Instrument gruppiert (so liegen sie auf dem Stimmungs-Regler). */
 var TUNING_IDS = Object.keys(TUNINGS);
 /** Instrument einer Stimmung: der Teil der Kennung vor dem ersten Bindestrich (guitar, ukulele, bass, chromatic). */
 var instrumentOf = (id) => id.split("-")[0] ?? id;
 var known = (id) => TUNING_IDS.includes(id) ? id : "guitar-standard";
-/** Nächste (dir = 1) oder vorige (dir = -1) Stimmung, ringsum; so erreicht der Fußschalter alle Stimmungen. */
+/** Nächste (dir = 1) oder vorige (dir = -1) Stimmung, ringsum; so erreicht der Regler per Tippen alle Stimmungen. */
 function stepTuning(id, dir = 1) {
 	const i = TUNING_IDS.indexOf(known(id));
 	const n = TUNING_IDS.length;
@@ -5985,90 +5986,138 @@ function pickGoal(midi, notes) {
 /** Abweichung in Cent, auf ±50 begrenzt. */
 var centsFrom = (midi, goal) => Math.max(-50, Math.min(50, (midi - goal) * 100));
 var device_layout_default = {
-	image: [860, 1080],
+	image: [860, 1306],
 	body: [
-		60,
+		40,
 		24,
-		800,
-		1006
+		820,
+		1232
 	],
 	panel: [
-		92,
+		70,
 		56,
-		768,
-		608
+		790,
+		682
 	],
 	window: [
-		128,
+		110,
 		92,
-		732,
-		448
+		750,
+		490
 	],
 	bezel: 14,
-	knob: {
-		"c": [214, 534],
-		"r": 46,
-		"poly": -50,
-		"chromatic": 50
+	knobR: 44,
+	modeKnob: {
+		"c": [205, 590],
+		"poly": -45,
+		"chromatic": 45
 	},
-	knobPatch: 184,
-	knobFrames: 21,
+	tuningKnob: {
+		"c": [655, 590],
+		"angles": [
+			-125.8,
+			-108.8,
+			-91.8,
+			-74.8,
+			-57.8,
+			-40.8,
+			-23.8,
+			-6.8,
+			20.4,
+			37.4,
+			54.4,
+			71.4,
+			98.6,
+			125.8
+		],
+		"groups": [
+			[
+				"GTR",
+				0,
+				7
+			],
+			[
+				"UKE",
+				8,
+				11
+			],
+			[
+				"BASS",
+				12,
+				12
+			],
+			[
+				"CHR",
+				13,
+				13
+			]
+		]
+	},
 	micLed: [
 		430,
-		520,
+		712,
 		9
 	],
 	button: [
-		676,
-		534,
+		430,
+		584,
 		22
 	],
 	viewLeds: {
 		"needle": [
-			580,
-			510,
+			364,
+			584,
 			6
 		],
 		"strobe": [
-			580,
-			558,
+			496,
+			584,
 			6
 		]
 	},
-	foot: {
-		"mic": [
-			100,
-			716,
-			424,
-			978
-		],
-		"tuning": [
-			436,
-			716,
-			760,
-			978
-		]
-	},
+	footswitch: [
+		80,
+		826,
+		780,
+		1204
+	],
 	title: [
 		330,
-		650,
-		790,
-		722
+		724,
+		800,
+		818
 	],
 	titles: {
 		"polyphonic": "Polyphonic",
 		"chromatic": "Chromatic"
-	}
+	},
+	jackY: 712,
+	stretch: [200, 330],
+	stretchMax: 420
 };
 // src/features/tuner/device.ts
 /**
 * Das Stimmpedal: ein mit Blender gerendertes Gehäuse (tools/render_pedal.py) mit Fenster, in das die App die LEDs
 * live zeichnet. Bewegliche Teile sind vorgerenderte Ausschnitte, die deckungsgleich über das Gehäuse gelegt werden:
-* Drehregler in mehreren Stellungen, gedrückter Fußschalter und Taster, leuchtende LEDs, Titel "Chromatic Tuner".
-* Das Licht im Bild bleibt dabei fest, wie bei einem Foto. Solange die Bilder fehlen, zeichnet ein schlichtes Ersatzpedal.
+* gedrückter Fußschalter und Taster, leuchtende LEDs, Titel "Chromatic Tuner". Die beiden Drehregler sind ohne
+* Markierung gerendert (runder Knopf, Licht bleibt beim Drehen gleich); ihre Markierung zeichnet die App als gedrehte
+* Linie, so drehen sie stufenlos. Solange die Bilder fehlen, zeichnet ein schlichtes Ersatzpedal.
 */
+/**
+* Das Pedal wächst mit dem Bildschirm in die Höhe: Ein Streifen mitten durchs Display (Fenster, Lünette, Platten- und
+* Gehäuserand laufen dort senkrecht gleichförmig) wird gestreckt. So bekommt ein hoher Bildschirm ein größeres Display
+* statt Leerraum, alles darunter rückt einfach nach unten. extra = zusätzliche Höhe in Bildpixeln.
+*/
+var [B0, B1] = device_layout_default.stretch;
+/** Größte zusätzliche Höhe (Bildpixel), damit das Pedal nicht wie ein Turm aussieht */
+var PEDAL_MAX_EXTRA = device_layout_default.stretchMax;
+/** Höhe des Pedals in CSS-Pixeln bei Breite w und Streckung extra */
+var pedalHeight = (w, extra) => w * (IH + extra) / IW;
+/** Streckung (Bildpixel), mit der das Pedal bei Breite w die Höhe h ausfüllt, begrenzt auf PEDAL_MAX_EXTRA */
+var extraFor = (w, h) => Math.max(0, Math.min(PEDAL_MAX_EXTRA, Math.floor(h * IW / w - IH)));
+var stretchY = (y, extra) => y <= B0 ? y : y >= B1 ? y + extra : B0 + (y - B0) * (B1 - B0 + extra) / (B1 - B0);
 var [IW, IH] = device_layout_default.image;
-var KH = device_layout_default.knobPatch / 2;
+var KR = device_layout_default.knobR;
 /** Seitenverhältnis (Höhe / Breite) des Pedalbilds */
 var PEDAL_ASPECT = IH / IW;
 var box = (cx, cy, half) => [
@@ -6088,28 +6137,73 @@ var grow = (r, d) => [
 * gut treffen lassen.
 */
 var PEDAL_HITS = {
-	foot: grow(device_layout_default.foot.mic, 6),
-	tuning: grow(device_layout_default.foot.tuning, 6),
-	knob: [
-		device_layout_default.knob.c[0] - 92,
-		device_layout_default.knob.c[1] - 72,
-		device_layout_default.knob.c[0] + 92,
-		device_layout_default.knob.c[1] + 72
-	],
+	foot: grow(device_layout_default.footswitch, 6),
+	knob: box(device_layout_default.modeKnob.c[0], device_layout_default.modeKnob.c[1] - 4, 84),
+	tuning: box(device_layout_default.tuningKnob.c[0], device_layout_default.tuningKnob.c[1] - 4, 84),
 	button: [
-		device_layout_default.viewLeds.needle[0] - 86,
-		device_layout_default.button[1] - 64,
+		device_layout_default.button[0] - 54,
+		device_layout_default.button[1] - 50,
 		device_layout_default.button[0] + 54,
-		device_layout_default.button[1] + 64
+		device_layout_default.button[1] + 58
 	]
 };
-/** Rechteck in Bruchteilen von Breite und Höhe, für CSS-Prozentangaben */
-var fraction = (r) => [
+/** Rastwinkel des Stimmungs-Reglers (Grad), je Stimmung einer, in der Reihenfolge der Stimmungsliste */
+var TUNING_ANGLES = device_layout_default.tuningKnob.angles;
+/** Mittelpunkte der beiden Regler im Pedalbild */
+var KNOB_CENTERS = {
+	mode: device_layout_default.modeKnob.c,
+	tuning: device_layout_default.tuningKnob.c
+};
+/** Winkel des Modus-Reglers (Grad) für 0 = Polyphonic bis 1 = Chromatic */
+var modeAngle = (m) => device_layout_default.modeKnob.poly + (device_layout_default.modeKnob.chromatic - device_layout_default.modeKnob.poly) * m;
+/** Gedruckte Markierung auf der Deckfläche eines Reglers: weiße Linie von der Mitte nach außen */
+function knobMark(g, k, c, deg) {
+	const a = deg * Math.PI / 180;
+	const dx = Math.sin(a);
+	const dy = -Math.cos(a);
+	const x = c[0] * k;
+	const y = c[1] * k;
+	const r0 = KR * .22 * k;
+	const r1 = KR * .84 * k;
+	g.save();
+	g.lineCap = "round";
+	g.strokeStyle = "rgba(0,0,0,.35)";
+	g.lineWidth = 7.5 * k;
+	g.beginPath();
+	g.moveTo(x + dx * r0, y + dy * r0 + .8 * k);
+	g.lineTo(x + dx * r1, y + dy * r1 + .8 * k);
+	g.stroke();
+	g.strokeStyle = "#f4f3ef";
+	g.lineWidth = 5.2 * k;
+	g.beginPath();
+	g.moveTo(x + dx * r0, y + dy * r0);
+	g.lineTo(x + dx * r1, y + dy * r1);
+	g.stroke();
+	g.restore();
+}
+/** Rechteck in Bruchteilen von Breite und Höhe, für CSS-Prozentangaben (Pedal um extra Bildpixel gestreckt) */
+var fraction = (r, extra = 0) => [
 	r[0] / IW,
-	r[1] / IH,
+	stretchY(r[1], extra) / (IH + extra),
 	r[2] / IW,
-	r[3] / IH
+	stretchY(r[3], extra) / (IH + extra)
 ];
+/** Bild senkrecht in drei Teilen zeichnen: über dem Streifen, gestreckter Streifen, darunter (y0 = Bildoberkante im Pedal) */
+function drawStretched(g, img, x0, y0, iw, ih, k, extra) {
+	const sx = img.naturalWidth / iw;
+	const sy = img.naturalHeight / ih;
+	const a = clampN(B0 - y0, 0, ih);
+	const b = clampN(B1 - y0, 0, ih);
+	const part = (s0, s1, d0, d1) => {
+		if (s1 <= s0) return;
+		g.drawImage(img, 0, s0 * sy, iw * sx, (s1 - s0) * sy, x0 * k, d0 * k, iw * k, (d1 - d0) * k);
+	};
+	part(0, a, y0, y0 + a);
+	part(a, b, y0 + a, y0 + b + (b > a ? extra : 0));
+	const e = b > a ? extra : b <= 0 ? extra : 0;
+	part(b, ih, y0 + b + e, y0 + ih + e);
+}
+var clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 function loadImage(src) {
 	const img = new Image();
 	img.decoding = "async";
@@ -6158,16 +6252,13 @@ function createPedal(base = "./tuner/") {
 	const body = loadImage(`${base}body.webp`);
 	const glass = loadImage(`${base}glass.webp`);
 	const title = loadImage(`${base}title-chromatic.webp`);
-	const foot = loadImage(`${base}foot-mic.webp`);
-	const footTuning = loadImage(`${base}foot-tuning.webp`);
+	const foot = loadImage(`${base}foot-down.webp`);
 	const button = loadImage(`${base}button-down.webp`);
-	const knobs = Array.from({ length: device_layout_default.knobFrames }, (_, i) => loadImage(`${base}knob-${i}.webp`));
 	const led = {
 		mic: loadImage(`${base}led-mic.webp`),
 		needle: loadImage(`${base}led-needle.webp`),
 		strobe: loadImage(`${base}led-strobe.webp`)
 	};
-	const kc = device_layout_default.knob.c;
 	const [bx, by] = device_layout_default.button;
 	const [mx, my] = device_layout_default.micLed;
 	const ledRects = {
@@ -6177,18 +6268,15 @@ function createPedal(base = "./tuner/") {
 	};
 	return { draw(g, w, h, s, scene) {
 		const k = w / IW;
+		const E = Math.max(0, h / k - IH);
 		g.clearRect(0, 0, w, h);
-		if (!body.ok()) drawFallback(g, k, s);
-		else {
-			g.drawImage(body.img, 0, 0, w, h);
+		if (!body.ok()) drawFallback(g, k, s, E);
+		else drawStretched(g, body.img, 0, 0, IW, IH, k, E);
+		g.save();
+		g.translate(0, E * k);
+		if (body.ok()) {
 			patch(g, title, device_layout_default.title, k, s.mode);
-			const f = Math.max(0, Math.min(1, s.mode)) * (knobs.length - 1);
-			const ki = Math.round(f);
-			const kr = box(kc[0], kc[1], KH);
-			if (knobs[ki].ok()) patch(g, knobs[ki], kr, k, 1);
-			else patch(g, knobs[ki < knobs.length / 2 ? 0 : knobs.length - 1], kr, k, 1);
-			patch(g, foot, grow(device_layout_default.foot.mic, 22), k, s.foot);
-			patch(g, footTuning, grow(device_layout_default.foot.tuning, 22), k, s.footTuning);
+			patch(g, foot, grow(device_layout_default.footswitch, 26), k, s.foot);
 			patch(g, button, box(bx, by, 40), k, s.button);
 			patch(g, led.mic, ledRects.mic, k, s.mic);
 			patch(g, led.needle, ledRects.needle, k, s.needle);
@@ -6199,10 +6287,13 @@ function createPedal(base = "./tuner/") {
 			const [lx, ly] = device_layout_default.viewLeds[key];
 			glow(g, lx * k, ly * k, 24 * k, "60,255,90", s[key]);
 		}
+		knobMark(g, k, KNOB_CENTERS.mode, modeAngle(s.mode));
+		knobMark(g, k, KNOB_CENTERS.tuning, s.tuning);
+		g.restore();
 		const wx = WIN[0] * k;
 		const wy = WIN[1] * k;
 		const ww = (WIN[2] - WIN[0]) * k;
-		const wh = (WIN[3] - WIN[1]) * k;
+		const wh = (WIN[3] - WIN[1] + E) * k;
 		g.save();
 		g.beginPath();
 		g.roundRect(wx, wy, ww, wh, WIN_R * k);
@@ -6215,49 +6306,52 @@ function createPedal(base = "./tuner/") {
 			const gr = grow(WIN, device_layout_default.bezel);
 			g.save();
 			g.globalCompositeOperation = "lighter";
-			g.drawImage(glass.img, gr[0] * k, gr[1] * k, (gr[2] - gr[0]) * k, (gr[3] - gr[1]) * k);
+			g.translate(gr[0] * k, 0);
+			drawStretched(g, glass.img, 0, gr[1], gr[2] - gr[0], gr[3] - gr[1], k, E);
 			g.restore();
 		}
 	} };
 }
 /** Schlichtes Ersatzpedal, solange die Bilder laden oder fehlen */
-function drawFallback(g, k, s) {
+function drawFallback(g, k, s, E) {
+	g.save();
 	const rr = (r, rad, fill) => {
 		g.fillStyle = fill;
 		g.beginPath();
 		g.roundRect(r[0] * k, r[1] * k, (r[2] - r[0]) * k, (r[3] - r[1]) * k, rad * k);
 		g.fill();
 	};
-	rr(device_layout_default.body, 64, "#e9e7e2");
-	rr(device_layout_default.panel, 34, "#111214");
-	rr(grow(WIN, device_layout_default.bezel), WIN_R + device_layout_default.bezel, "#2a2b2e");
-	rr(WIN, WIN_R, "#030304");
-	for (const [r, on] of [[device_layout_default.foot.mic, s.foot], [device_layout_default.foot.tuning, s.footTuning]]) {
-		rr(r, 36, on > .5 ? "#d6d4cf" : "#e3e1dc");
-		rr([
-			r[0] + 24,
-			r[1] + 52,
-			r[2] - 24,
-			r[3] - 26
-		], 22, "#18191b");
-	}
-	const [cx, cy] = device_layout_default.knob.c;
+	const tall = (r) => [
+		r[0],
+		r[1],
+		r[2],
+		r[3] + E
+	];
+	rr(tall(device_layout_default.body), 64, "#e9e7e2");
+	rr(tall(device_layout_default.panel), 34, "#111214");
+	rr(tall(grow(WIN, device_layout_default.bezel)), WIN_R + device_layout_default.bezel, "#2a2b2e");
+	rr(tall(WIN), WIN_R, "#030304");
+	g.translate(0, E * k);
+	const F = device_layout_default.footswitch;
+	rr(F, 42, s.foot > .5 ? "#d6d4cf" : "#e3e1dc");
+	rr([
+		F[0] + 30,
+		F[1] + 32,
+		F[2] - 30,
+		F[3] - 36
+	], 26, "#18191b");
 	g.fillStyle = "#b9bcc1";
-	g.beginPath();
-	g.arc(cx * k, cy * k, device_layout_default.knob.r * k, 0, Math.PI * 2);
-	g.fill();
-	const a = (device_layout_default.knob.poly + (device_layout_default.knob.chromatic - device_layout_default.knob.poly) * s.mode) * Math.PI / 180;
-	g.strokeStyle = "#fff";
-	g.lineWidth = 4 * k;
-	g.beginPath();
-	g.moveTo(cx * k, cy * k);
-	g.lineTo((cx + Math.sin(a) * device_layout_default.knob.r * .8) * k, (cy - Math.cos(a) * device_layout_default.knob.r * .8) * k);
-	g.stroke();
+	for (const c of [KNOB_CENTERS.mode, KNOB_CENTERS.tuning]) {
+		g.beginPath();
+		g.arc(c[0] * k, c[1] * k, KR * k, 0, Math.PI * 2);
+		g.fill();
+	}
 	g.fillStyle = "#e33";
-	g.font = `700 ${42 * k}px system-ui,sans-serif`;
+	g.font = `700 ${46 * k}px system-ui,sans-serif`;
 	g.textAlign = "right";
 	g.textBaseline = "middle";
-	g.fillText(s.mode > .5 ? "Chromatic Tuner" : "Polyphonic Tuner", 760 * k, 683 * k);
+	g.fillText(s.mode > .5 ? "Chromatic Tuner" : "Polyphonic Tuner", 782 * k, (device_layout_default.title[1] + device_layout_default.title[3]) / 2 * k);
+	g.restore();
 }
 // src/features/tuner/motion.ts
 /** Feder mit Dämpfung (leichtes Überschwingen). Rechnet in kleinen Schritten, damit lange Bildpausen nichts sprengen. */
@@ -6637,21 +6731,20 @@ function createSingleScene() {
 }
 // src/features/tuner/view.ts
 /**
-* Stimmgerät als Effektpedal: Der linke Fußschalter schaltet das Mikrofon, der rechte schaltet die Stimmung weiter
-* (lang gedrückt: nächstes Instrument). Der Drehregler wählt Polyphonic oder Chromatic, der kleine Taster wechselt
-* im Chromatic-Modus zwischen Nadel und Strobe. Die Anzeige zeichnet live ins Fenster, oben steht die Stimmung.
+* Stimmgerät als Effektpedal: Der Fußschalter schaltet das Mikrofon. Der linke Drehregler wählt Polyphonic oder
+* Chromatic, der rechte die Stimmung (eine Raste je Stimmung, nach Instrument gruppiert; Tippen = nächste Raste,
+* Ziehen = drehen). Der Taster in der Mitte wechselt im Chromatic-Modus zwischen Nadel und Strobe. Die Anzeige
+* zeichnet live ins Fenster, oben steht die Stimmung.
 */
 var tuningNotes = (id) => TUNINGS[id][1];
 /** Name der Stimmung für die LED-Schrift im Display */
 var tuningTitle = (id) => TUNINGS[id][0].toUpperCase().replace("CHROMATISCH (ALLE TÖNE)", "CHROMATISCH");
-/** Zeit bis ein gehaltener Stimmungs-Fußschalter das Instrument wechselt */
-var LONG_PRESS_MS = 550;
 /** Dauer einer Drehung des Reglers von Anschlag zu Anschlag */
 var TURN_S = .18;
 var easeInOut = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 /** Unsichtbare Bedienfläche über einem Teil des Pedals, in Prozent der Pedalgröße */
-var hitStyle = (r) => {
-	const [x0, y0, x1, y1] = fraction(r);
+var hitStyle = (r, extra = 0) => {
+	const [x0, y0, x1, y1] = fraction(r, extra);
 	return `left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%`;
 };
 var buzz = (ms) => {
@@ -6665,10 +6758,10 @@ function createTunerView({ audio }) {
 		main.innerHTML = `<div class="tuner" id="tn">
       <div class="pedal" id="pd">
         <canvas id="pcv" role="img" aria-label="Stimmpedal mit LED-Anzeige"></canvas>
-        <button class="hit" id="kn" role="switch" aria-checked="false" style="${hitStyle(PEDAL_HITS.knob)}"></button>
+        <button class="hit knob" id="kn" role="switch" aria-checked="false" style="${hitStyle(PEDAL_HITS.knob)}"></button>
         <button class="hit" id="vb" style="${hitStyle(PEDAL_HITS.button)}"></button>
+        <button class="hit knob" id="tk" role="slider" aria-label="Stimmung" aria-valuemin="1" aria-valuemax="${TUNING_IDS.length}" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown PageUp PageDown Home End" style="${hitStyle(PEDAL_HITS.tuning)}"></button>
         <button class="hit" id="ft" aria-pressed="false" style="${hitStyle(PEDAL_HITS.foot)}"></button>
-        <button class="hit" id="tg" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" style="${hitStyle(PEDAL_HITS.tuning)}"></button>
       </div>
       <p class="sr" id="st" role="status"></p>
     </div>`;
@@ -6689,15 +6782,17 @@ function createTunerView({ audio }) {
 		const pedal = createPedal();
 		const ps = {
 			mode: modeNow() === "single" ? 1 : 0,
+			tuning: TUNING_ANGLES[TUNING_IDS.indexOf(tuningId)] ?? 0,
 			foot: 0,
-			footTuning: 0,
 			button: 0,
 			mic: 0,
 			needle: 0,
 			strobe: 0
 		};
 		let footDown = false;
-		let tuningDown = false;
+		/** Zielwinkel des Stimmungs-Reglers; beim Ziehen folgt er dem Finger, sonst rastet er ein */
+		let tuningGoal = ps.tuning;
+		let tuningDrag = false;
 		let turn = {
 			from: ps.mode,
 			to: ps.mode,
@@ -6727,7 +6822,7 @@ function createTunerView({ audio }) {
 		};
 		const fitCanvas = (cv) => {
 			const w = cv.clientWidth || 320;
-			const h = Math.round(w * PEDAL_ASPECT);
+			const h = Math.round(pedalHeight(w, extra));
 			const d = Math.min(2, window.devicePixelRatio || 1);
 			cv.style.height = h + "px";
 			if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) {
@@ -6747,6 +6842,7 @@ function createTunerView({ audio }) {
 		* Pedal so groß wie möglich, aber ganz sichtbar: Es passt in die Breite und in die Höhe zwischen Überschrift und
 		* Tab-Leiste (sichtbarer Bildschirmbereich, Safe Area über den unteren Innenabstand der Seite).
 		*/
+		let extra = 0;
 		const sizePedal = () => {
 			const pd = $opt("#pd");
 			const tn = $opt("#tn");
@@ -6754,9 +6850,16 @@ function createTunerView({ audio }) {
 			const vh = window.visualViewport?.height ?? window.innerHeight;
 			const top = pd.getBoundingClientRect().top + window.scrollY;
 			const below = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
-			const h = vh - top - below - 10;
+			const h = vh - top - below - 18;
 			const w = Math.min(tn.clientWidth || 360, 440, Math.max(240, h / PEDAL_ASPECT));
 			pd.style.width = Math.floor(w) + "px";
+			extra = extraFor(Math.floor(w), h);
+			for (const [id, key] of Object.entries({
+				kn: "knob",
+				vb: "button",
+				tk: "tuning",
+				ft: "foot"
+			})) $(`#${id}`).setAttribute("style", hitStyle(PEDAL_HITS[key], extra));
 		};
 		const drawOff = (g, w, h, strip) => {
 			const a = 1 - power;
@@ -6846,7 +6949,7 @@ function createTunerView({ audio }) {
 			turn.t = Math.min(1, turn.t + dt / TURN_S);
 			ps.mode = turn.from + (turn.to - turn.from) * easeInOut(turn.t);
 			ps.foot = approach(ps.foot, footDown ? 1 : 0, 40, dt);
-			ps.footTuning = approach(ps.footTuning, tuningDown ? 1 : 0, 40, dt);
+			ps.tuning = tuningDrag ? tuningGoal : approach(ps.tuning, tuningGoal, 22, dt);
 			tuningFlash = Math.max(0, tuningFlash - dt);
 			ps.button = approach(ps.button, buttonDown ? 1 : 0, 40, dt);
 			ps.mic = approach(ps.mic, tuner ? 1 : 0, 25, dt);
@@ -6906,7 +7009,9 @@ function createTunerView({ audio }) {
 			const ft = $("#ft");
 			ft.setAttribute("aria-pressed", tuner ? "true" : "false");
 			ft.setAttribute("aria-label", tuner ? "Fußschalter: Mikrofon ausschalten" : "Fußschalter: Mikrofon einschalten");
-			$("#tg").setAttribute("aria-label", `Fußschalter Stimmung: ${TUNINGS[tuningId][0]}. Drücken: nächste Stimmung, lang drücken: nächstes Instrument. Pfeiltasten links und rechts: Stimmung, oben und unten: Instrument.`);
+			const tk = $("#tk");
+			tk.setAttribute("aria-valuenow", String(TUNING_IDS.indexOf(tuningId) + 1));
+			tk.setAttribute("aria-valuetext", TUNINGS[tuningId][0]);
 		};
 		const setupPoly = () => {
 			polyScene.setLabels(notesNow().map((n) => label(nameToMidi(n))));
@@ -7046,7 +7151,9 @@ function createTunerView({ audio }) {
 			updateControls();
 		};
 		const setTuning = (id) => {
+			tuningGoal = TUNING_ANGLES[TUNING_IDS.indexOf(id)] ?? 0;
 			if (id === tuningId) return;
+			buzz(8);
 			tuningId = id;
 			save({ tuning: id });
 			tuningFlash = 1.4;
@@ -7055,44 +7162,84 @@ function createTunerView({ audio }) {
 			announce(TUNINGS[id][0]);
 			restartTuner();
 		};
-		const tg = $("#tg");
-		let holdT;
-		let held = false;
-		tg.onpointerdown = () => {
-			tuningDown = true;
-			held = false;
-			clearTimeout(holdT);
-			holdT = setTimeout(() => {
-				held = true;
-				buzz(25);
-				setTuning(stepInstrument(tuningId));
-			}, LONG_PRESS_MS);
+		const A_MIN = TUNING_ANGLES[0];
+		const A_MAX = TUNING_ANGLES[TUNING_ANGLES.length - 1];
+		const nearestDetent = (a) => {
+			let best = 0;
+			TUNING_ANGLES.forEach((d, i) => {
+				if (Math.abs(d - a) < Math.abs(TUNING_ANGLES[best] - a)) best = i;
+			});
+			return TUNING_IDS[best];
 		};
-		tg.onpointerup = tg.onpointercancel = tg.onpointerleave = () => {
-			tuningDown = false;
-			clearTimeout(holdT);
+		/** Winkel des Fingers um die Reglermitte (0 = oben, im Uhrzeigersinn), oder null zu nah an der Mitte */
+		const fingerAngle = (e) => {
+			const r = $("#pcv").getBoundingClientRect();
+			const [c0, c1] = KNOB_CENTERS.tuning;
+			const [fx, fy] = fraction([
+				c0,
+				c1,
+				c0,
+				c1
+			], extra);
+			const dx = e.clientX - (r.left + fx * r.width);
+			const dy = e.clientY - (r.top + fy * r.height);
+			if (Math.hypot(dx, dy) < 10) return null;
+			return Math.atan2(dx, -dy) * 180 / Math.PI;
 		};
-		tg.oncontextmenu = (e) => e.preventDefault();
-		tg.onclick = () => {
-			tuningDown = false;
-			if (held) {
-				held = false;
-				return;
+		const tk = $("#tk");
+		let tdrag = null;
+		tk.onpointerdown = (e) => {
+			const a = fingerAngle(e);
+			tdrag = {
+				x: e.clientX,
+				y: e.clientY,
+				moved: false,
+				off: (a ?? 0) - ps.tuning
+			};
+			try {
+				tk.setPointerCapture(e.pointerId);
+			} catch {}
+		};
+		tk.onpointermove = (e) => {
+			if (!tdrag) return;
+			if (!tdrag.moved && Math.hypot(e.clientX - tdrag.x, e.clientY - tdrag.y) < 8) return;
+			const a = fingerAngle(e);
+			if (a == null) return;
+			if (!tdrag.moved) {
+				tdrag.moved = true;
+				tdrag.off = a - ps.tuning;
 			}
-			buzz(12);
-			ps.footTuning = 1;
+			let v = a - tdrag.off;
+			v = ((v - ps.tuning + 180) % 360 + 360) % 360 - 180 + ps.tuning;
+			v = clamp$1(v, A_MIN, A_MAX);
+			tuningDrag = true;
+			tuningGoal = v;
+			const id = nearestDetent(v);
+			if (id !== tuningId) setTuning(id);
+			tuningGoal = v;
+		};
+		tk.onpointerup = tk.onpointercancel = () => {
+			tuningDrag = false;
+			tuningGoal = TUNING_ANGLES[TUNING_IDS.indexOf(tuningId)] ?? 0;
+			setTimeout(() => tdrag = null, 0);
+		};
+		tk.onclick = () => {
+			if (tdrag?.moved) return;
 			setTuning(stepTuning(tuningId));
 		};
-		tg.onkeydown = (e) => {
+		tk.onkeydown = (e) => {
 			const f = {
 				ArrowRight: () => stepTuning(tuningId, 1),
+				ArrowUp: () => stepTuning(tuningId, 1),
 				ArrowLeft: () => stepTuning(tuningId, -1),
-				ArrowDown: () => stepInstrument(tuningId, 1),
-				ArrowUp: () => stepInstrument(tuningId, -1)
+				ArrowDown: () => stepTuning(tuningId, -1),
+				PageUp: () => stepInstrument(tuningId, 1),
+				PageDown: () => stepInstrument(tuningId, -1),
+				Home: () => TUNING_IDS[0],
+				End: () => TUNING_IDS[TUNING_IDS.length - 1]
 			}[e.key];
 			if (!f) return;
 			e.preventDefault();
-			ps.footTuning = 1;
 			setTuning(f());
 		};
 		sizePedal();
@@ -7117,7 +7264,6 @@ function createTunerView({ audio }) {
 			cancelAnimationFrame(sAnim);
 			window.removeEventListener("resize", sizePedal);
 			window.visualViewport?.removeEventListener("resize", sizePedal);
-			clearTimeout(holdT);
 			keepAwake(false);
 		});
 	};
