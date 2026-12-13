@@ -1,6 +1,6 @@
 // Verhaltenstest für das Stimmgerät in einem echten Chromium (headless), ohne Zusatzpakete.
-// Schaltet mit dem Fußschalter TUNING durch alle Stimmungen (Tippen, lang halten, Pfeiltasten), dreht den Modus-Regler,
-// drückt den Taster VIEW und tritt den Fußschalter MIC (Mikrofon) mit
+// Dreht den Stimmungs-Regler TUNING durch alle Stimmungen (Tippen, Ziehen, Pfeil- und Bildtasten), dreht den
+// Modus-Regler, drückt den Taster VIEW und tritt den Fußschalter (Mikrofon) mit
 // einem Test-Ton. Pro Schritt: Texte, Zustand der Bedienteile, Zeichenfläche, gespeicherte Einstellungen.
 // Aufruf: node tests/e2e/tuner.mjs <Ordner mit der App> <Port> <Ausgabe.json>. Ablauf siehe run.mjs.
 import { writeFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ const observe = async (label, live = false) => {
     const at = (s, a) => q(s)?.getAttribute(a) ?? null;
     return { html: live ? null : hs(q('#main').innerHTML),
       mode: q('#tn')?.dataset.mode, knob: at('#kn', 'aria-checked'), knobOff: at('#kn', 'aria-disabled'), view: at('#vb', 'aria-pressed'), foot: at('#ft', 'aria-pressed'),
-      tuning: st.tuning, tuningLabel: at('#tg', 'aria-label'), status: norm(txt('#st')),
+      tuning: st.tuning, tuningKnob: [at('#tk', 'aria-valuenow'), at('#tk', 'aria-valuetext')].join(' '), status: norm(txt('#st')),
       cv: live ? null : drawn(q('#pcv')), cvSize: q('#pcv')?.width + 'x' + q('#pcv')?.height,
       saved: [st.tuning, st.tunerMode, st.tunerView].join() };
   })()`) });
@@ -34,14 +34,19 @@ const step = async (label, js, wait = 200, live = false) => {
 };
 
 await ev(`location.hash = '#/tuner'`); await sleep(1500); await observe('öffnen (kein Mikrofon)');
-const key = k => `document.querySelector('#tg').dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }))`;
-for (const k of TUNINGS) await step('Fußschalter TUNING (vorher ' + k + ')', `t.click('#tg')`, 300);
+const key = k => `document.querySelector('#tk').dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }))`;
+for (const k of TUNINGS) await step('Regler TUNING tippen (vorher ' + k + ')', `t.click('#tk')`, 300);
 await step('TUNING Pfeil links (zurück)', key('ArrowLeft'));
 await step('TUNING Pfeil rechts', key('ArrowRight'));
-await step('TUNING Pfeil runter (nächstes Instrument)', key('ArrowDown'));
-await step('TUNING Pfeil hoch (voriges Instrument)', key('ArrowUp'));
-await step('TUNING lang halten (nächstes Instrument)', `const b = document.querySelector('#tg'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); setTimeout(() => { b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); b.click(); }, 700)`, 1000);
-const goTo = id => `(async () => { for (let i = 0; i < 20 && JSON.parse(localStorage.getItem('of:settings') || '{}').tuning !== '${id}'; i++) document.querySelector('#tg').click(); })()`;
+await step('TUNING Bild auf (nächstes Instrument)', key('PageUp'));
+await step('TUNING Bild ab (voriges Instrument)', key('PageDown'));
+await step('TUNING Ende (chromatisch)', key('End'));
+await step('TUNING Pos1 (Gitarre Standard)', key('Home'));
+// Ziehen: Finger kreist im Uhrzeigersinn um die Reglermitte, der Knopf dreht mit und rastet beim Loslassen ein
+await step('TUNING ziehen (im Uhrzeigersinn)', `const b = document.querySelector('#tk'), r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const p = (type, deg) => b.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: cx + Math.sin(deg * Math.PI / 180) * 30, clientY: cy - Math.cos(deg * Math.PI / 180) * 30 }));
+  p('pointerdown', -120); for (let d = -110; d <= 120; d += 10) p('pointermove', d); p('pointerup', 120); b.click();`, 600);
+const goTo = id => `(async () => { for (let i = 0; i < 20 && JSON.parse(localStorage.getItem('of:settings') || '{}').tuning !== '${id}'; i++) document.querySelector('#tk').click(); })()`;
 await step('Stimmung Gitarre', goTo('guitar-standard'));
 await step('Regler auf Chromatic', `t.click('#kn')`);
 await step('Taster: Strobe', `t.click('#vb')`);
@@ -60,7 +65,7 @@ await step('Fußschalter: Mikrofon aus', `t.click('#ft')`, 300, true);
 await step('Regler auf Chromatic', `t.click('#kn')`);
 await step('Fußschalter: Mikrofon an (Chromatic)', `t.click('#ft')`, 1800, true);
 await step('Regler drehen bei laufendem Mikrofon', `t.click('#kn')`, 1800, true);
-await step('Stimmung wechseln bei laufendem Mikrofon', `t.click('#tg')`, 1500, true);
+await step('Stimmung wechseln bei laufendem Mikrofon', `t.click('#tk')`, 1500, true);
 await step('Regler schnell hin und her bei laufendem Mikrofon', `const k = document.querySelector('#kn'); for (let i = 0; i < 5; i++) k.click()`, 1500, true);
 await step('Fußschalter: Mikrofon aus 2', `t.click('#ft')`, 300, true);
 

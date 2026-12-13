@@ -17,6 +17,6 @@ Die Browsertests teilen sich `tests/e2e/harness.mjs` (Server, Chromium, Protokol
 
 `metronome.golden.json` enthält eine bewusste Verbesserung gegenüber dem alten Code: Das von Hand eingetippte Tempo wird jetzt übernommen und angezeigt (vorher wirkte der Fehler `TypeError` in `header()` und das Eingabefeld blieb stehen).
 
-Beim Stimmgerät prüft der Browsertest alle 14 Stimmungen und die Bedienteile des Pedals (Drehregler, Taster VIEW, Fußschalter) samt Zustand der Zeichenfläche. Während das Test-Mikrofon läuft, schwanken die Messwerte; dort zählt nur die Form der Anzeige. Die Anzeige-Szenen (`tuner/scenes.js`) und die Nadel sind deshalb zusätzlich als reine Funktionen unit-getestet.
+Beim Stimmgerät prüft der Browsertest alle 14 Stimmungen und die Bedienteile des Pedals (Drehregler MODE und TUNING mit Tippen, Ziehen und Tasten, Taster VIEW, Fußschalter) samt Zustand der Zeichenfläche. Während das Test-Mikrofon läuft, schwanken die Messwerte; dort zählt nur die Form der Anzeige. Die Anzeige-Szenen (`tuner/scenes.js`) und die Nadel sind deshalb zusätzlich als reine Funktionen unit-getestet.
 
 `song.golden.json` enthält eine bewusste Verbesserung gegenüber dem alten Code: Der Favoriten-Knopf überschreibt nicht mehr die gespeicherten Werte für Tonhöhe, Capo und Scroll-Tempo.

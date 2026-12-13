@@ -1,14 +1,19 @@
 /**
- * Stimmgerät als Effektpedal: Der linke Fußschalter schaltet das Mikrofon, der rechte schaltet die Stimmung weiter
- * (lang gedrückt: nächstes Instrument). Der Drehregler wählt Polyphonic oder Chromatic, der kleine Taster wechselt
- * im Chromatic-Modus zwischen Nadel und Strobe. Die Anzeige zeichnet live ins Fenster, oben steht die Stimmung.
+ * Stimmgerät als Effektpedal: Der Fußschalter schaltet das Mikrofon. Der linke Drehregler wählt Polyphonic oder
+ * Chromatic, der rechte die Stimmung (eine Raste je Stimmung, nach Instrument gruppiert; Tippen = nächste Raste,
+ * Ziehen = drehen). Der Taster in der Mitte wechselt im Chromatic-Modus zwischen Nadel und Strobe. Die Anzeige
+ * zeichnet live ins Fenster, oben steht die Stimmung.
  */
 import { noteName } from "../../music";
 import { $, $opt, S, keepAwake, main, onLeave, save, setTop } from "../../ui";
 import { centsFrom, createTuneHold, pickGoal } from "./display";
 import {
+  KNOB_CENTERS,
   PEDAL_ASPECT,
   PEDAL_HITS,
+  extraFor,
+  pedalHeight,
+  TUNING_ANGLES,
   createPedal,
   fraction,
   type PedalState,
@@ -19,6 +24,7 @@ import { createPolyScene } from "./scene-poly";
 import { createSingleScene } from "./scene-single";
 import {
   TUNINGS,
+  TUNING_IDS,
   nameToMidi,
   stepInstrument,
   stepTuning,
@@ -57,16 +63,14 @@ const tuningTitle = (id: TuningId): string =>
     .toUpperCase()
     .replace("CHROMATISCH (ALLE TÖNE)", "CHROMATISCH");
 
-/** Zeit bis ein gehaltener Stimmungs-Fußschalter das Instrument wechselt */
-const LONG_PRESS_MS = 550;
 /** Dauer einer Drehung des Reglers von Anschlag zu Anschlag */
 const TURN_S = 0.18;
 const easeInOut = (t: number): number =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
 /** Unsichtbare Bedienfläche über einem Teil des Pedals, in Prozent der Pedalgröße */
-const hitStyle = (r: Rect): string => {
-  const [x0, y0, x1, y1] = fraction(r);
+const hitStyle = (r: Rect, extra = 0): string => {
+  const [x0, y0, x1, y1] = fraction(r, extra);
   return `left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%`;
 };
 
@@ -84,10 +88,10 @@ export function createTunerView({ audio }: TunerViewDeps) {
     main.innerHTML = `<div class="tuner" id="tn">
       <div class="pedal" id="pd">
         <canvas id="pcv" role="img" aria-label="Stimmpedal mit LED-Anzeige"></canvas>
-        <button class="hit" id="kn" role="switch" aria-checked="false" style="${hitStyle(PEDAL_HITS.knob)}"></button>
+        <button class="hit knob" id="kn" role="switch" aria-checked="false" style="${hitStyle(PEDAL_HITS.knob)}"></button>
         <button class="hit" id="vb" style="${hitStyle(PEDAL_HITS.button)}"></button>
+        <button class="hit knob" id="tk" role="slider" aria-label="Stimmung" aria-valuemin="1" aria-valuemax="${TUNING_IDS.length}" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown PageUp PageDown Home End" style="${hitStyle(PEDAL_HITS.tuning)}"></button>
         <button class="hit" id="ft" aria-pressed="false" style="${hitStyle(PEDAL_HITS.foot)}"></button>
-        <button class="hit" id="tg" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown" style="${hitStyle(PEDAL_HITS.tuning)}"></button>
       </div>
       <p class="sr" id="st" role="status"></p>
     </div>`;
@@ -113,15 +117,17 @@ export function createTunerView({ audio }: TunerViewDeps) {
     const pedal = createPedal();
     const ps: PedalState = {
       mode: modeNow() === "single" ? 1 : 0,
+      tuning: TUNING_ANGLES[TUNING_IDS.indexOf(tuningId)] ?? 0,
       foot: 0,
-      footTuning: 0,
       button: 0,
       mic: 0,
       needle: 0,
       strobe: 0,
     };
     let footDown = false;
-    let tuningDown = false;
+    /** Zielwinkel des Stimmungs-Reglers; beim Ziehen folgt er dem Finger, sonst rastet er ein */
+    let tuningGoal = ps.tuning;
+    let tuningDrag = false;
     let turn = { from: ps.mode, to: ps.mode, t: 1 }; // Drehbewegung des Reglers
     let buttonDown = false;
     let power = 0; // Anzeige an (Mikrofon läuft)
@@ -152,7 +158,7 @@ export function createTunerView({ audio }: TunerViewDeps) {
       cv: HTMLCanvasElement,
     ): { g: CanvasRenderingContext2D; w: number; h: number } | null => {
       const w = cv.clientWidth || 320;
-      const h = Math.round(w * PEDAL_ASPECT);
+      const h = Math.round(pedalHeight(w, extra));
       const d = Math.min(2, window.devicePixelRatio || 1);
       cv.style.height = h + "px";
       if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) {
@@ -168,6 +174,7 @@ export function createTunerView({ audio }: TunerViewDeps) {
      * Pedal so groß wie möglich, aber ganz sichtbar: Es passt in die Breite und in die Höhe zwischen Überschrift und
      * Tab-Leiste (sichtbarer Bildschirmbereich, Safe Area über den unteren Innenabstand der Seite).
      */
+    let extra = 0;
     const sizePedal = (): void => {
       const pd = $opt("#pd");
       const tn = $opt("#tn");
@@ -176,13 +183,23 @@ export function createTunerView({ audio }: TunerViewDeps) {
       const top = pd.getBoundingClientRect().top + window.scrollY;
       const below =
         parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
-      const h = vh - top - below - 10;
+      const h = vh - top - below - 18; // etwas Luft, sonst rollt die Seite um Rundungspixel
       const w = Math.min(
         tn.clientWidth || 360,
         440,
         Math.max(240, h / PEDAL_ASPECT),
       );
       pd.style.width = Math.floor(w) + "px";
+      // Höhe übrig: Pedal (Display) strecken statt Leerraum darunter
+      extra = extraFor(Math.floor(w), h);
+      const ids = {
+        kn: "knob",
+        vb: "button",
+        tk: "tuning",
+        ft: "foot",
+      } as const;
+      for (const [id, key] of Object.entries(ids))
+        $(`#${id}`).setAttribute("style", hitStyle(PEDAL_HITS[key], extra));
     };
 
     const drawOff = (
@@ -297,7 +314,9 @@ export function createTunerView({ audio }: TunerViewDeps) {
       turn.t = Math.min(1, turn.t + dt / TURN_S);
       ps.mode = turn.from + (turn.to - turn.from) * easeInOut(turn.t);
       ps.foot = approach(ps.foot, footDown ? 1 : 0, 40, dt);
-      ps.footTuning = approach(ps.footTuning, tuningDown ? 1 : 0, 40, dt);
+      ps.tuning = tuningDrag
+        ? tuningGoal
+        : approach(ps.tuning, tuningGoal, 22, dt);
       tuningFlash = Math.max(0, tuningFlash - dt);
       ps.button = approach(ps.button, buttonDown ? 1 : 0, 40, dt);
       ps.mic = approach(ps.mic, tuner ? 1 : 0, 25, dt);
@@ -384,10 +403,12 @@ export function createTunerView({ audio }: TunerViewDeps) {
           ? "Fußschalter: Mikrofon ausschalten"
           : "Fußschalter: Mikrofon einschalten",
       );
-      $("#tg").setAttribute(
-        "aria-label",
-        `Fußschalter Stimmung: ${TUNINGS[tuningId][0]}. Drücken: nächste Stimmung, lang drücken: nächstes Instrument. Pfeiltasten links und rechts: Stimmung, oben und unten: Instrument.`,
+      const tk = $("#tk");
+      tk.setAttribute(
+        "aria-valuenow",
+        String(TUNING_IDS.indexOf(tuningId) + 1),
       );
+      tk.setAttribute("aria-valuetext", TUNINGS[tuningId][0]);
     };
     const setupPoly = (): void => {
       polyScene.setLabels(notesNow().map((n) => label(nameToMidi(n))));
@@ -542,9 +563,13 @@ export function createTunerView({ audio }: TunerViewDeps) {
       updateControls();
     };
 
-    // Fußschalter Stimmung: Tippen = nächste Stimmung, lang halten = nächstes Instrument (wie bisher gespeichert)
+    // Stimmungs-Regler: eine Raste je Stimmung. Tippen = nächste Raste (nach der letzten zurück zur ersten),
+    // Ziehen dreht den Knopf um seine Mitte und wählt dabei laufend die nächste Raste, beim Loslassen rastet er ein.
+    // Tastatur: Pfeile = Stimmung, Bild auf/ab = Instrument, Pos1/Ende = erste/letzte.
     const setTuning = (id: TuningId): void => {
+      tuningGoal = TUNING_ANGLES[TUNING_IDS.indexOf(id)] ?? 0;
       if (id === tuningId) return;
+      buzz(8);
       tuningId = id;
       save({ tuning: id });
       tuningFlash = 1.4;
@@ -553,48 +578,89 @@ export function createTunerView({ audio }: TunerViewDeps) {
       announce(TUNINGS[id][0]);
       void restartTuner();
     };
-    const tg = $("#tg");
-    let holdT: ReturnType<typeof setTimeout> | undefined;
-    let held = false;
-    tg.onpointerdown = () => {
-      tuningDown = true;
-      held = false;
-      clearTimeout(holdT);
-      holdT = setTimeout(() => {
-        held = true;
-        buzz(25);
-        setTuning(stepInstrument(tuningId));
-      }, LONG_PRESS_MS);
+    const A_MIN = TUNING_ANGLES[0]!;
+    const A_MAX = TUNING_ANGLES[TUNING_ANGLES.length - 1]!;
+    const nearestDetent = (a: number): TuningId => {
+      let best = 0;
+      TUNING_ANGLES.forEach((d, i) => {
+        if (Math.abs(d - a) < Math.abs(TUNING_ANGLES[best]! - a)) best = i;
+      });
+      return TUNING_IDS[best]!;
     };
-    tg.onpointerup =
-      tg.onpointercancel =
-      tg.onpointerleave =
-        () => {
-          tuningDown = false;
-          clearTimeout(holdT);
-        };
-    tg.oncontextmenu = (e) => e.preventDefault();
-    tg.onclick = () => {
-      tuningDown = false;
-      if (held) {
-        held = false;
-        return;
+    /** Winkel des Fingers um die Reglermitte (0 = oben, im Uhrzeigersinn), oder null zu nah an der Mitte */
+    const fingerAngle = (e: PointerEvent): number | null => {
+      const r = $("#pcv").getBoundingClientRect();
+      const [c0, c1] = KNOB_CENTERS.tuning;
+      const [fx, fy] = fraction([c0, c1, c0, c1], extra);
+      const dx = e.clientX - (r.left + fx * r.width);
+      const dy = e.clientY - (r.top + fy * r.height);
+      if (Math.hypot(dx, dy) < 10) return null;
+      return (Math.atan2(dx, -dy) * 180) / Math.PI;
+    };
+    const tk = $("#tk");
+    let tdrag: { x: number; y: number; moved: boolean; off: number } | null =
+      null;
+    tk.onpointerdown = (e) => {
+      const a = fingerAngle(e);
+      // der Knopf dreht relativ zum Griffpunkt, springt also nicht unter den Finger
+      tdrag = {
+        x: e.clientX,
+        y: e.clientY,
+        moved: false,
+        off: (a ?? 0) - ps.tuning,
+      };
+      try {
+        tk.setPointerCapture(e.pointerId);
+      } catch {
+        /* Zeiger schon weg */
       }
-      buzz(12);
-      ps.footTuning = 1;
+    };
+    tk.onpointermove = (e) => {
+      if (!tdrag) return;
+      if (
+        !tdrag.moved &&
+        Math.hypot(e.clientX - tdrag.x, e.clientY - tdrag.y) < 8
+      )
+        return;
+      const a = fingerAngle(e);
+      if (a == null) return;
+      if (!tdrag.moved) {
+        tdrag.moved = true;
+        tdrag.off = a - ps.tuning;
+      }
+      let v = a - tdrag.off;
+      // über die Lücke unten hinweg nicht umspringen: am Anschlag bleiben, der näher am bisherigen Winkel liegt
+      v = ((((v - ps.tuning + 180) % 360) + 360) % 360) - 180 + ps.tuning;
+      v = clamp(v, A_MIN, A_MAX);
+      tuningDrag = true;
+      tuningGoal = v;
+      const id = nearestDetent(v);
+      if (id !== tuningId) setTuning(id);
+      tuningGoal = v;
+    };
+    tk.onpointerup = tk.onpointercancel = () => {
+      tuningDrag = false;
+      tuningGoal = TUNING_ANGLES[TUNING_IDS.indexOf(tuningId)] ?? 0;
+      setTimeout(() => (tdrag = null), 0);
+    };
+    tk.onclick = () => {
+      if (tdrag?.moved) return;
       setTuning(stepTuning(tuningId));
     };
-    tg.onkeydown = (e) => {
+    tk.onkeydown = (e) => {
       const go: Record<string, () => TuningId> = {
         ArrowRight: () => stepTuning(tuningId, 1),
+        ArrowUp: () => stepTuning(tuningId, 1),
         ArrowLeft: () => stepTuning(tuningId, -1),
-        ArrowDown: () => stepInstrument(tuningId, 1),
-        ArrowUp: () => stepInstrument(tuningId, -1),
+        ArrowDown: () => stepTuning(tuningId, -1),
+        PageUp: () => stepInstrument(tuningId, 1),
+        PageDown: () => stepInstrument(tuningId, -1),
+        Home: () => TUNING_IDS[0]!,
+        End: () => TUNING_IDS[TUNING_IDS.length - 1]!,
       };
       const f = go[e.key];
       if (!f) return;
       e.preventDefault();
-      ps.footTuning = 1;
       setTuning(f());
     };
 
@@ -622,7 +688,6 @@ export function createTunerView({ audio }: TunerViewDeps) {
       cancelAnimationFrame(sAnim);
       window.removeEventListener("resize", sizePedal);
       window.visualViewport?.removeEventListener("resize", sizePedal);
-      clearTimeout(holdT);
       void keepAwake(false);
     });
   };

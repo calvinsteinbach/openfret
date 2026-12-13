@@ -1,16 +1,41 @@
 {
-  "image": [860, 1080],
-  "body": [60, 24, 800, 1006],
-  "panel": [92, 56, 768, 608],
-  "window": [128, 92, 732, 448],
+  "image": [860, 1306],
+  "body": [40, 24, 820, 1232],
+  "panel": [70, 56, 790, 682],
+  "window": [110, 92, 750, 490],
   "bezel": 14,
-  "knob": { "c": [214, 534], "r": 46, "poly": -50, "chromatic": 50 },
-  "knobPatch": 184,
-  "knobFrames": 21,
-  "micLed": [430, 520, 9],
-  "button": [676, 534, 22],
-  "viewLeds": { "needle": [580, 510, 6], "strobe": [580, 558, 6] },
-  "foot": { "mic": [100, 716, 424, 978], "tuning": [436, 716, 760, 978] },
-  "title": [330, 650, 790, 722],
-  "titles": { "polyphonic": "Polyphonic", "chromatic": "Chromatic" }
+  "knobR": 44,
+  "modeKnob": {
+    "c": [205, 590],
+    "poly": -45,
+    "chromatic": 45
+  },
+  "tuningKnob": {
+    "c": [655, 590],
+    "angles": [
+      -125.8, -108.8, -91.8, -74.8, -57.8, -40.8, -23.8, -6.8, 20.4, 37.4, 54.4,
+      71.4, 98.6, 125.8
+    ],
+    "groups": [
+      ["GTR", 0, 7],
+      ["UKE", 8, 11],
+      ["BASS", 12, 12],
+      ["CHR", 13, 13]
+    ]
+  },
+  "micLed": [430, 712, 9],
+  "button": [430, 584, 22],
+  "viewLeds": {
+    "needle": [364, 584, 6],
+    "strobe": [496, 584, 6]
+  },
+  "footswitch": [80, 826, 780, 1204],
+  "title": [330, 724, 800, 818],
+  "titles": {
+    "polyphonic": "Polyphonic",
+    "chromatic": "Chromatic"
+  },
+  "jackY": 712,
+  "stretch": [200, 330],
+  "stretchMax": 420
 }

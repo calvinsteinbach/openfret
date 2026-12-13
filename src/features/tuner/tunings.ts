@@ -51,13 +51,14 @@ export function tuningMidis(id: string): number[] {
   return t[1].map(nameToMidi);
 }
 
-const TUNING_IDS = Object.keys(TUNINGS) as TuningId[];
+/** Alle Stimmungen in fester Reihenfolge, nach Instrument gruppiert (so liegen sie auf dem Stimmungs-Regler). */
+export const TUNING_IDS = Object.keys(TUNINGS) as TuningId[];
 /** Instrument einer Stimmung: der Teil der Kennung vor dem ersten Bindestrich (guitar, ukulele, bass, chromatic). */
 const instrumentOf = (id: string): string => id.split("-")[0] ?? id;
 const known = (id: string): TuningId =>
   (TUNING_IDS as string[]).includes(id) ? (id as TuningId) : "guitar-standard";
 
-/** Nächste (dir = 1) oder vorige (dir = -1) Stimmung, ringsum; so erreicht der Fußschalter alle Stimmungen. */
+/** Nächste (dir = 1) oder vorige (dir = -1) Stimmung, ringsum; so erreicht der Regler per Tippen alle Stimmungen. */
 export function stepTuning(id: string, dir: 1 | -1 = 1): TuningId {
   const i = TUNING_IDS.indexOf(known(id));
   const n = TUNING_IDS.length;

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import layout from "../../src/features/tuner/device-layout.json";
 import {
   TUNINGS,
+  TUNING_IDS,
   stepInstrument,
   stepTuning,
 } from "../../src/features/tuner/tunings";
@@ -25,5 +27,25 @@ describe("Stimmung am Pedal weiterschalten", () => {
   });
   it("unbekannte Kennung zählt als Gitarre Standard", () => {
     expect(stepTuning("gibts-nicht")).toBe("guitar-dropd");
+  });
+});
+
+describe("Rasten des Stimmungs-Reglers", () => {
+  const { angles, groups } = layout.tuningKnob;
+  it("hat je Stimmung eine Raste, aufsteigend innerhalb des Drehbereichs", () => {
+    expect(angles).toHaveLength(TUNING_IDS.length);
+    for (let i = 1; i < angles.length; i++)
+      expect(angles[i]!).toBeGreaterThan(angles[i - 1]!);
+    expect(Math.max(...angles.map(Math.abs))).toBeLessThan(150);
+  });
+  it("Gruppen auf der Skala decken die Instrumente lückenlos ab", () => {
+    let next = 0;
+    for (const [, from, to] of groups) {
+      expect(from).toBe(next);
+      const ids = TUNING_IDS.slice(from as number, (to as number) + 1);
+      expect(new Set(ids.map((t) => t.split("-")[0])).size).toBe(1);
+      next = (to as number) + 1;
+    }
+    expect(next).toBe(TUNING_IDS.length);
   });
 });
