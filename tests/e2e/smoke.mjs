@@ -23,6 +23,21 @@ await check('Editor', '#/edit/pd-stille-nacht', `() => ${main} > 20 || !!documen
 // Akkord-Griffbilder im Song: SVG vorhanden
 await check('Griffbilder', '#/song/pd-stille-nacht', `() => document.querySelectorAll('#main svg').length > 0`);
 
+// Akkorde bedienen: Grundton und Art wählen, suchen, Instrument wechseln
+await check('Akkorde bedienen', '#/chords', `async () => { const q = s => document.querySelector(s), w = ms => new Promise(r => setTimeout(r, ms)); const click = el => el.click();
+  click(q('#roots [data-r="2"]')); await w(50); const d = q('#nm').textContent;
+  click(q('#sufs [data-s="m7"]')); await w(50); const dm7 = q('#nm').textContent, notes = q('#nt').textContent;
+  const inp = q('#cq'); inp.value = 'F#m'; inp.dispatchEvent(new Event('input')); await w(50); const fsm = q('#nm').textContent;
+  click(q('#ins [data-i="ukulele"]')); await w(50); const uke = q('#pos svg') ? q('#pos svg').getAttribute('viewBox') : '';
+  const grids = document.querySelectorAll('#pos .pos').length;
+  return d === 'D' && dm7 === 'Dm7' && /^Töne: /.test(notes) && fsm === 'F#m' && grids > 0 && /^0 0 \\d+ \\d+$/.test(uke); }`);
+// Editor: Text eingeben, einfügen, sichern, danach erscheint der Song mit den Angaben aus dem Text
+await check('Editor speichern', '#/edit/new', `async () => { const q = s => document.querySelector(s), w = ms => new Promise(r => setTimeout(r, ms));
+  q('#ti').value = ''; q('#tx').value = '{title: Rauchtest-Lied}\\n{artist: Test}\\n[C]Hallo [G]Welt'; q('[data-ins="sec"]').click(); await w(50);
+  const hasSec = q('#tx').value.includes('{start_of_chorus}');
+  q('#sv').click(); await w(1500);
+  const t = document.body.innerText.replace(/\\s+/g, ' ');
+  return hasSec && location.hash.startsWith('#/song/') && /Rauchtest-Lied/.test(t); }`);
 // Gitarrenklang: Anschlag laden die Aufnahmen und planen den Ton, ohne Fehler (headless ohne Lautsprecher)
 await check('Gitarrenklang', '#/chords', `async () => { const a = await import('./audio.js'); a.strum([40, 45, 50, 55, 59, 64]); await new Promise(r => setTimeout(r, 2500)); const c = a.ac(); return c.state === 'running' && (await fetch('./samples/guitar/samples.json')).ok; }`);
 // Metronom startet und stoppt über die App-Schicht
