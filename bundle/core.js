@@ -3161,6 +3161,7 @@ function judge(found) {
 		active: false,
 		cents: null
 	};
+	const strength = strong.reduce((s, x) => s + x.prom, 0);
 	const sorted = strong.map((x) => x.cents).sort((x, y) => x - y);
 	const med = at$1(sorted, sorted.length >> 1);
 	const good = strong.filter((x) => Math.abs(x.cents - med) < 25);
@@ -3173,7 +3174,8 @@ function judge(found) {
 	}
 	return {
 		active: true,
-		cents: sc / sw
+		cents: sc / sw,
+		strength
 	};
 }
 /**
@@ -3245,6 +3247,37 @@ function pushHistory(history, midi) {
 	const next = [...history, midi];
 	if (next.length > 7) next.shift();
 	return next;
+}
+/**
+* Einzelner Ton, bei bekannten Saiten: Das Zeitsignal wird gefenstert und im Spektrum an den Obertönen der Sollsaiten
+* gesucht. Das findet auch tiefe Saiten, deren Grundton das Handy-Mikrofon kaum aufnimmt (es zählen die Obertöne),
+* und kennt keine Oktavfehler. Gibt die stärkste Saite als Frequenz zurück, sonst null.
+*/
+function analyzeKnownString(buf, sampleRate, freqs, fft) {
+	const n = buf.length;
+	let size = 1;
+	while (size < n * 4) size <<= 1;
+	const re = new Float32Array(size);
+	const im = new Float32Array(size);
+	let mean = 0;
+	for (let i = 0; i < n; i++) mean += at$1(buf, i);
+	mean /= n;
+	for (let i = 0; i < n; i++) re[i] = (at$1(buf, i) - mean) * (.5 - .5 * Math.cos(2 * Math.PI * i / (n - 1)));
+	fft(re, im);
+	const db = new Float32Array(size / 2);
+	for (let i = 0; i < size / 2; i++) db[i] = 20 * Math.log10(Math.hypot(at$1(re, i), at$1(im, i)) / (n / 4) + 1e-9);
+	const r = analyzeSpectrum(db, sampleRate, size, freqs);
+	let best = null;
+	r.forEach((x, i) => {
+		if (!x.active || x.cents === null) return;
+		const s = x.strength ?? 0;
+		if (!best || s > best.strength) best = {
+			f: at$1(freqs, i) * Math.pow(2, x.cents / 1200),
+			string: i,
+			strength: s
+		};
+	});
+	return best;
 }
 // src/audio/context.ts
 function createAudioContextProvider(env) {
@@ -3826,12 +3859,14 @@ var MicSession = class {
 /** Chromatisch: MPM mit Oberton-Verfeinerung, Fenster 16384 Werte (tiefe Saiten brauchen viele Perioden), rund 20 Messungen pro Sekunde. */
 var ChromaticTuner = class extends MicSession {
 	onPitch;
+	getFreqs;
 	hist = [];
 	last = 0;
 	/** onPitch bekommt den geglätteten MIDI-Ton (null, wenn unsicher), den Pegel und die Klarheit. */
-	constructor(deps, onPitch) {
+	constructor(deps, onPitch, getFreqs = () => []) {
 		super(deps);
 		this.onPitch = onPitch;
+		this.getFreqs = getFreqs;
 	}
 	async start() {
 		const session = await this.open(16384, 0);
@@ -3848,7 +3883,12 @@ var ChromaticTuner = class extends MicSession {
 				maxF: 1400,
 				minRms: .001
 			});
-			if (r.f > 0) {
+			const freqs = this.getFreqs();
+			const known = freqs.length ? analyzeKnownString(buf, c.sampleRate, freqs, fft) : null;
+			if (known) {
+				this.hist = pushHistory(this.hist, freqToMidi(known.f));
+				this.onPitch(smoothMidi(this.hist), Math.max(r.rms, .002), 1);
+			} else if (r.f > 0) {
 				this.hist = pushHistory(this.hist, freqToMidi(r.f));
 				this.onPitch(smoothMidi(this.hist), r.rms, r.clarity);
 			} else {
@@ -5406,7 +5446,7 @@ function createBrowserAudio({ samplesUrl }) {
 		refTone: sampler.refTone,
 		warm: sampler.warm,
 		createMetronome: () => new Metronome(provider),
-		createChromaticTuner: (onPitch) => new ChromaticTuner(tunerDeps, onPitch),
+		createChromaticTuner: (onPitch, getFreqs) => new ChromaticTuner(tunerDeps, onPitch, getFreqs),
 		createPolyphonicTuner: (getFreqs, onFrame) => new PolyphonicTuner(tunerDeps, getFreqs, onFrame)
 	};
 }
@@ -5805,96 +5845,25 @@ function tuneHue(cents) {
 	return lerp(48, 2, clamp$1((a - 20) / 25, 0, 1));
 }
 var tuneColor = (cents, alpha = 1, light = 58) => `hsla(${tuneHue(cents).toFixed(0)},92%,${light}%,${alpha.toFixed(3)})`;
-/** Funken aus einem Punkt: gleichmäßig im Winkelbereich, mit Streuung in Tempo und Lebensdauer. */
-function burst(sparks, x, y, count, speed, hues, from = 0, to = Math.PI * 2, random = Math.random) {
-	for (let i = 0; i < count; i++) {
-		const a = lerp(from, to, random());
-		const s = speed * (.35 + .65 * random());
-		sparks.push({
-			x,
-			y,
-			vx: Math.cos(a) * s,
-			vy: Math.sin(a) * s,
-			life: 0,
-			max: .7 + random() * .9,
-			size: 1.2 + random() * 2.4,
-			hue: hues[Math.floor(random() * hues.length)] ?? 135
-		});
-	}
-	if (sparks.length > 400) sparks.splice(0, sparks.length - 400);
-}
-/** Funken bewegen, mit Schwerkraft und Luftwiderstand. Abgelaufene werden entfernt. */
-function stepSparks(sparks, dt, gravity = 90) {
-	for (let i = sparks.length - 1; i >= 0; i--) {
-		const p = sparks[i];
-		if (!p) continue;
-		p.life += dt;
-		if (p.life >= p.max) {
-			sparks.splice(i, 1);
-			continue;
-		}
-		p.vx *= Math.exp(-1.6 * dt);
-		p.vy = p.vy * Math.exp(-1.6 * dt) + gravity * dt;
-		p.x += p.vx * dt;
-		p.y += p.vy * dt;
-	}
-}
-/** Kleiner Verlauf: neue Punkte vorn, ältere werden schwächer; nur die letzten max. */
-function pushTrail(trail, item, max) {
-	trail.unshift(item);
-	if (trail.length > max) trail.length = max;
-}
 // src/features/tuner/scene-poly.ts
 /**
-* Polyphon-Szene: eine schwingende Saite je Spalte. Ein leuchtender Punkt gleitet je nach Abweichung nach oben (zu hoch)
-* oder unten (zu tief), zieht einen Schweif und rastet in der grünen Zone mit einer Welle ein. Pfeile zeigen die Richtung.
-* Sind alle Saiten gestimmt, gibt es ein Funkenfeuerwerk.
+* Polyphon-Szene, bewusst ruhig: je Saite eine dünne senkrechte Skala mit Strichen alle 10 Cent und einer grünen
+* Mitte. Ein Marker gleitet nach oben (zu hoch) oder unten (zu tief). Ist die Saite gestimmt, füllt sich ihre Spalte grün.
 */
-function createPolyScene(random = Math.random) {
+function createPolyScene() {
 	let cols = [];
-	let time = 0;
-	let allOkFor = 0;
-	let fired = false;
-	let party = 0;
-	let width = 320;
-	let height = 280;
-	const sparks = [];
-	const mk = () => ({
-		pos: {
-			x: 0,
-			v: 0
-		},
-		level: 0,
-		ok: 0,
-		wasOk: false,
-		wasLive: false,
-		phase: random() * 6,
-		trail: [],
-		trailT: 0,
-		ripples: []
-	});
-	const geo = () => {
-		const top = 26;
-		const bot = height - 26;
-		return {
-			top,
-			bot,
-			mid: (top + bot) / 2,
-			half: (bot - top) / 2 - 6
-		};
-	};
 	return {
-		get celebrating() {
-			return party > 0;
-		},
 		update(dt, input, ok) {
-			time += dt;
-			while (cols.length < input.length) cols.push(mk());
+			while (cols.length < input.length) cols.push({
+				pos: {
+					x: 0,
+					v: 0
+				},
+				level: 0,
+				ok: 0,
+				wasLive: false
+			});
 			if (cols.length > input.length) cols = cols.slice(0, input.length);
-			const n = Math.max(1, input.length);
-			const cw = width / n;
-			const { mid } = geo();
-			let all = input.length > 0;
 			input.forEach((inp, i) => {
 				const c = cols[i];
 				if (!c) return;
@@ -5903,217 +5872,86 @@ function createPolyScene(random = Math.random) {
 						c.pos.x = inp.cents;
 						c.pos.v = 0;
 					}
-					springStep(c.pos, clamp$1(inp.cents, -60, 60), dt, 150, 16);
-				} else springStep(c.pos, 0, dt, 40, 12);
-				const target = inp.live ? clamp$1(1 - inp.age / 1500, .2, 1) : 0;
-				c.level = approach(c.level, target, target > c.level ? 22 : 3, dt);
-				const isOk = inp.live && ok[i] === true;
-				c.ok = approach(c.ok, isOk ? 1 : 0, 7, dt);
-				if (isOk && !c.wasOk) {
-					c.ripples.push({
-						r: 4,
-						a: 1
-					});
-					burst(sparks, (i + .5) * cw, mid, 14, 110, [
-						128,
-						140,
-						90
-					], 0, Math.PI * 2, random);
+					springStep(c.pos, clamp$1(inp.cents, -60, 60), dt, 170, 24);
 				}
-				c.wasOk = isOk;
 				c.wasLive = inp.live;
-				c.phase += dt * (22 - Math.min(10, i * 2.2)) * (.4 + c.level);
-				c.trailT += dt;
-				if (c.trailT > .022) {
-					c.trailT = 0;
-					pushTrail(c.trail, { y: c.pos.x }, 16);
-				}
-				for (const r of c.ripples) {
-					r.r += dt * 70;
-					r.a -= dt * 1.3;
-				}
-				c.ripples = c.ripples.filter((r) => r.a > 0);
-				if (!(inp.live && isOk)) all = false;
+				const target = inp.live ? clamp$1(1 - inp.age / 1500, .35, 1) : 0;
+				c.level = approach(c.level, target, target > c.level ? 20 : 3, dt);
+				c.ok = approach(c.ok, inp.live && ok[i] === true ? 1 : 0, 9, dt);
 			});
-			if (all) {
-				allOkFor += dt;
-				if (allOkFor > .55 && !fired) {
-					fired = true;
-					party = 2.4;
-					for (let k = 0; k < 4; k++) burst(sparks, width * (.2 + .2 * k), height * .62, 34, 300, [
-						135,
-						100,
-						48,
-						170
-					], -Math.PI * .95, -Math.PI * .05, random);
-				}
-			} else {
-				allOkFor = 0;
-				fired = false;
-			}
-			party = Math.max(0, party - dt);
-			stepSparks(sparks, dt, 220);
 		},
 		draw(g, w, h) {
-			width = w;
-			height = h;
-			const n = Math.max(1, cols.length || 1);
-			const cw = w / n;
-			const { top, bot, mid, half } = geo();
 			g.clearRect(0, 0, w, h);
 			g.lineCap = "round";
-			g.lineJoin = "round";
-			if (party > 0) {
-				const a = Math.min(1, party) * .22;
-				const gr = g.createRadialGradient(w / 2, mid, 0, w / 2, mid, w * .7);
-				gr.addColorStop(0, `hsla(135,90%,55%,${a})`);
-				gr.addColorStop(1, "hsla(135,90%,55%,0)");
-				g.fillStyle = gr;
-				g.fillRect(0, 0, w, h);
-			}
+			const cw = w / Math.max(1, cols.length);
+			const top = 22;
+			const bot = h - 22;
+			const mid = (top + bot) / 2;
+			const half = (bot - top) / 2;
 			cols.forEach((c, i) => {
 				const x = (i + .5) * cw;
-				const thick = 1.1 + (n - 1 - i) / Math.max(1, n - 1) * 2.6;
-				const cents = c.pos.x;
-				const col = tuneColor(cents, 1);
+				g.fillStyle = `hsla(140,70%,50%,${.04 + .2 * c.ok})`;
+				g.beginPath();
+				g.roundRect(x - cw / 2 + 4, 6, cw - 8, h - 12, 14);
+				g.fill();
+				g.strokeStyle = "rgba(255,255,255,.16)";
 				g.lineWidth = 1.5;
-				g.strokeStyle = "rgba(255,255,255,.06)";
 				g.beginPath();
 				g.moveTo(x, top);
 				g.lineTo(x, bot);
 				g.stroke();
-				for (const t of [
-					-50,
-					-25,
-					-10,
-					10,
-					25,
-					50
-				]) {
+				for (let t = -50; t <= 50; t += 10) {
 					const y = mid - t / 50 * half;
-					g.strokeStyle = "rgba(255,255,255,.13)";
-					g.lineWidth = 1;
+					const len = t === 0 ? 11 : t % 50 === 0 ? 8 : 4;
+					g.strokeStyle = t === 0 ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.2)";
 					g.beginPath();
-					g.moveTo(x - 5, y);
-					g.lineTo(x + 5, y);
+					g.moveTo(x - len, y);
+					g.lineTo(x + len, y);
 					g.stroke();
 				}
 				const zh = .1 * half;
-				g.fillStyle = `hsla(135,90%,55%,${.07 + .2 * c.ok})`;
+				g.strokeStyle = `hsla(140,80%,58%,${.35 + .65 * c.ok})`;
+				g.lineWidth = 3;
 				g.beginPath();
-				g.roundRect(x - 15, mid - zh, 30, zh * 2, 9);
-				g.fill();
-				g.strokeStyle = `hsla(135,90%,60%,${.25 + .55 * c.ok})`;
-				g.lineWidth = 1.2;
+				g.moveTo(x, mid - zh);
+				g.lineTo(x, mid + zh);
 				g.stroke();
-				const amp = (3 + 8 * c.level) * (1 - .55 * c.ok);
-				const alpha = .22 + .78 * c.level;
-				const draw = (wd, al, a) => {
-					g.lineWidth = wd;
-					g.strokeStyle = c.level < .03 ? `rgba(200,205,215,${al * .5})` : tuneColor(cents, al * alpha);
+				if (c.level > .02) {
+					const y = mid - clamp$1(c.pos.x, -55, 55) / 50 * half;
+					const r = 8 + 2 * c.ok;
+					g.globalAlpha = c.level;
+					g.fillStyle = tuneColor(c.pos.x, 1, 60);
 					g.beginPath();
-					for (let y = top; y <= bot; y += 6) {
-						const s = (y - top) / (bot - top);
-						const dx = a * Math.sin(Math.PI * s) * Math.sin(c.phase + s * .7) * (c.level < .03 ? 0 : 1);
-						if (y === top) g.moveTo(x + dx, y);
-						else g.lineTo(x + dx, y);
-					}
-					g.stroke();
-				};
-				g.globalCompositeOperation = "lighter";
-				if (c.level > .03) {
-					draw(thick * 5, .1, amp);
-					draw(thick * 2.4, .22, amp);
-				}
-				g.globalCompositeOperation = "source-over";
-				draw(thick, 1, amp);
-				for (const r of c.ripples) {
-					g.strokeStyle = `hsla(135,92%,62%,${r.a * .7})`;
-					g.lineWidth = 2;
-					g.beginPath();
-					g.arc(x, mid, r.r, 0, Math.PI * 2);
-					g.stroke();
-				}
-				const live = c.level > .12;
-				const off = c.pos.x;
-				if (live && Math.abs(off) > 6 && c.ok < .5) {
-					const dir = off > 0 ? 1 : -1;
-					const oy = mid - clamp$1(off, -50, 50) / 50 * half;
-					const dist = Math.abs(oy - mid) - 22;
-					if (dist > 12) for (let k = 0; k < 3; k++) {
-						const ph = (time * 1.6 + k / 3) % 1;
-						const y = oy + dir * (16 + ph * Math.max(0, dist - 10));
-						g.strokeStyle = tuneColor(off, Math.sin(ph * Math.PI) * .8 * c.level);
-						g.lineWidth = 2;
+					g.arc(x, y, r, 0, Math.PI * 2);
+					g.fill();
+					if (c.ok > .5) {
+						g.strokeStyle = "rgba(10,25,14,.9)";
+						g.lineWidth = 2.2;
 						g.beginPath();
-						g.moveTo(x - 6, y - dir * 4);
-						g.lineTo(x, y + dir * 3);
-						g.lineTo(x + 6, y - dir * 4);
+						g.moveTo(x - 3.5, y);
+						g.lineTo(x - 1, y + 3);
+						g.lineTo(x + 4, y - 3);
 						g.stroke();
 					}
-				}
-				if (c.level > .05) {
-					g.globalCompositeOperation = "lighter";
-					c.trail.forEach((t, k) => {
-						const y = mid - clamp$1(t.y, -55, 55) / 50 * half;
-						const f = 1 - k / c.trail.length;
-						g.fillStyle = tuneColor(t.y, .4 * f * c.level);
-						g.beginPath();
-						g.arc(x, y, 2 + 5 * f, 0, Math.PI * 2);
-						g.fill();
-					});
-					g.globalCompositeOperation = "source-over";
-					const oy = mid - clamp$1(cents, -55, 55) / 50 * half;
-					const rad = 8 + 2.5 * c.level + 3 * c.ok * Math.sin(time * 6);
-					const gr = g.createRadialGradient(x, oy, 0, x, oy, rad * 3);
-					gr.addColorStop(0, tuneColor(cents, .55 * c.level));
-					gr.addColorStop(1, `hsla(${tuneHue(cents).toFixed(0)},92%,58%,0)`);
-					g.fillStyle = gr;
-					g.beginPath();
-					g.arc(x, oy, rad * 3, 0, Math.PI * 2);
-					g.fill();
-					g.fillStyle = col;
-					g.beginPath();
-					g.arc(x, oy, rad, 0, Math.PI * 2);
-					g.fill();
-					g.fillStyle = `rgba(255,255,255,${.55 * c.level})`;
-					g.beginPath();
-					g.arc(x - rad * .3, oy - rad * .3, rad * .32, 0, Math.PI * 2);
-					g.fill();
+					g.globalAlpha = 1;
 				}
 			});
-			g.globalCompositeOperation = "lighter";
-			for (const p of sparks) {
-				const f = 1 - p.life / p.max;
-				g.fillStyle = `hsla(${p.hue},95%,62%,${f * .9})`;
-				g.beginPath();
-				g.arc(p.x, p.y, p.size * (.4 + f), 0, Math.PI * 2);
-				g.fill();
-			}
-			g.globalCompositeOperation = "source-over";
 		}
 	};
 }
 // src/features/tuner/scene-single.ts
 /**
-* Szene des chromatischen Stimmgeräts. Ein Zifferblatt mit Federnadel und Kometenschweif, in der Mitte der Notenname.
-* Der Strobe-Modus zeigt drei Ringe, die sich je nach Abweichung drehen und bei gestimmtem Ton stehen bleiben, wie bei
-* einem echten Strobe-Stimmgerät. Beim Einrasten läuft eine Welle über die Anzeige und es sprühen Funken.
+* Szene des chromatischen Stimmgeräts, nach dem Vorbild klarer Tuner-Apps: oben der große Notenname, darunter die
+* Abweichung in Cent, unten eine waagerechte Skala mit gleitendem Marker. Bei gestimmtem Ton färbt sich alles grün.
+* Der Strobe-Modus zeigt ein Streifenband, das nach links oder rechts läuft und bei gestimmtem Ton stehen bleibt.
 */
-var SWEEP = 112 * Math.PI / 180;
-var angleOf = (cents) => -Math.PI / 2 + clamp$1(cents, -55, 55) / 50 * SWEEP;
-function createSingleScene(random = Math.random) {
-	const needle = {
+function createSingleScene() {
+	const pos = {
 		x: 0,
 		v: 0
 	};
-	const trail = [];
-	let trailT = 0;
 	let lvl = 0;
-	let amp = 0;
 	let okAmt = 0;
-	let wasOk = false;
-	let time = 0;
 	let wasPresent = false;
 	let phase = 0;
 	let speed = 0;
@@ -6126,247 +5964,114 @@ function createSingleScene(random = Math.random) {
 		strobe: false
 	};
 	let shown = null;
-	let swap = 1;
-	let lastKey = "";
-	const ripples = [];
-	const sparks = [];
-	let geoW = 340;
-	let geoH = 300;
-	const geo = () => {
-		const R = Math.min(geoW * .43, geoH * .58);
-		return {
-			cx: geoW / 2,
-			cy: R + 28,
-			R
-		};
-	};
 	return {
-		heightFor: (w) => Math.round(Math.min(w * .43, 190) * 1.95 + 36),
+		heightFor: (w) => Math.round(Math.min(340, w * .82)),
 		update(dt, inp) {
 			input = inp;
-			time += dt;
-			if (inp.note) {
-				const key = `${inp.note.letter}${inp.note.acc}${inp.note.octave}`;
-				if (key !== lastKey) {
-					swap = 0;
-					lastKey = key;
-				}
-				shown = inp.note;
-			}
-			swap = approach(swap, 1, 12, dt);
+			if (inp.note) shown = inp.note;
 			if (inp.present) {
 				if (!wasPresent) {
-					needle.x = inp.cents;
-					needle.v = 0;
+					pos.x = inp.cents;
+					pos.v = 0;
 				}
-				springStep(needle, inp.cents, dt, 220, 19);
+				springStep(pos, inp.cents, dt, 200, 26);
 			}
 			wasPresent = inp.present;
-			lvl = approach(lvl, inp.present ? 1 : 0, inp.present ? 22 : 2.4, dt);
-			amp = approach(amp, inp.present ? clamp$1(inp.level * 14, 0, 1) : 0, 8, dt);
+			lvl = approach(lvl, inp.present ? 1 : 0, inp.present ? 18 : 2.5, dt);
 			const ok = inp.present && inp.ok;
-			okAmt = approach(okAmt, ok ? 1 : 0, 7, dt);
-			if (ok && !wasOk) {
-				ripples.push({
-					r: 0,
-					a: 1
-				});
-				const { cx, cy, R } = geo();
-				burst(sparks, cx, cy - R * .92, 26, 190, [
-					135,
-					120,
-					160,
-					60
-				], -Math.PI * .9, -Math.PI * .1, random);
-			}
-			wasOk = ok;
-			const want = ok ? 0 : clamp$1(inp.cents, -50, 50) * .11;
+			okAmt = approach(okAmt, ok ? 1 : 0, 8, dt);
+			const want = ok ? 0 : clamp$1(inp.cents, -50, 50) * 1.6;
 			speed = approach(speed, inp.present ? want : 0, 6, dt);
 			phase += speed * dt;
-			trailT += dt;
-			if (trailT > .018) {
-				trailT = 0;
-				pushTrail(trail, { c: needle.x }, 22);
-			}
-			for (const r of ripples) {
-				r.r += dt * 1.4;
-				r.a -= dt * 1.2;
-			}
-			while (ripples.length && (ripples[0]?.a ?? 1) <= 0) ripples.shift();
-			stepSparks(sparks, dt, 60);
 		},
 		draw(g, w, h) {
-			geoW = w;
-			geoH = h;
-			const { cx, cy, R } = geo();
 			g.clearRect(0, 0, w, h);
 			g.lineCap = "round";
-			const live = lvl > .03;
-			const cents = needle.x;
-			const colA = (a, l = 58) => tuneColor(cents, a, l);
-			const glow = g.createRadialGradient(cx, cy, R * .1, cx, cy, R * 1.25);
-			glow.addColorStop(0, colA(.16 * lvl + .1 * okAmt));
-			glow.addColorStop(1, `hsla(${tuneHue(cents).toFixed(0)},90%,55%,0)`);
-			g.fillStyle = glow;
-			g.fillRect(0, 0, w, h);
-			g.lineWidth = 5;
-			for (let c = -50; c < 50; c++) {
-				const a0 = angleOf(c);
-				const a1 = angleOf(c + 1.15);
-				const near = Math.max(0, 1 - Math.abs(c - cents) / 14);
-				g.strokeStyle = tuneColor(c, .1 + .55 * near * lvl + .35 * (Math.abs(c) < 5 ? okAmt : 0), 55);
-				g.beginPath();
-				g.arc(cx, cy, R + 9, a0, a1);
-				g.stroke();
-			}
-			for (let c = -50; c <= 50; c += 5) {
-				const a = angleOf(c);
-				const len = c === 0 ? 22 : c % 10 === 0 ? 14 : 8;
-				const near = Math.max(0, 1 - Math.abs(c - cents) / 9) * lvl;
-				g.strokeStyle = near > .05 ? tuneColor(c, .35 + .65 * near) : "rgba(255,255,255,.26)";
-				g.lineWidth = c === 0 ? 3 : 2;
-				g.beginPath();
-				g.moveTo(cx + Math.cos(a) * (R - len), cy + Math.sin(a) * (R - len));
-				g.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
-				g.stroke();
-			}
-			g.fillStyle = "rgba(255,255,255,.45)";
-			g.font = `600 ${Math.round(R * .15)}px system-ui,sans-serif`;
 			g.textAlign = "center";
-			g.textBaseline = "middle";
-			g.fillText("♭", cx + Math.cos(angleOf(-50)) * (R + 28), cy + Math.sin(angleOf(-50)) * (R + 28));
-			g.fillText("♯", cx + Math.cos(angleOf(50)) * (R + 28), cy + Math.sin(angleOf(50)) * (R + 28));
-			if (input.strobe) {
-				const rings = [
-					{
-						r: R * .8,
-						n: 36,
-						m: 1,
-						wd: R * .085
-					},
-					{
-						r: R * .7,
-						n: 24,
-						m: 2,
-						wd: R * .085
-					},
-					{
-						r: R * .6,
-						n: 16,
-						m: 4,
-						wd: R * .085
-					}
-				];
-				for (const [k, ring] of rings.entries()) {
-					const seg = Math.PI * 2 / ring.n;
-					g.lineWidth = ring.wd;
-					g.lineCap = "butt";
-					const rot = phase * ring.m * (k % 2 ? -1 : 1);
-					const al = (.15 + .7 * lvl) * (.6 + .4 * amp);
-					for (let j = 0; j < ring.n; j++) {
-						const a0 = rot + j * seg;
-						g.strokeStyle = tuneColor(cents, al);
-						g.beginPath();
-						g.arc(cx, cy, ring.r, a0, a0 + seg * .5);
-						g.stroke();
-					}
-				}
-				g.lineCap = "round";
-				g.fillStyle = "rgba(10,10,12,.9)";
-				g.beginPath();
-				g.arc(cx, cy, R * .52, 0, Math.PI * 2);
-				g.fill();
-				g.fillStyle = colA(.4 + .6 * lvl);
-				g.beginPath();
-				g.moveTo(cx, cy - R * .97);
-				g.lineTo(cx - 8, cy - R * 1.1);
-				g.lineTo(cx + 8, cy - R * 1.1);
-				g.closePath();
-				g.fill();
-			} else if (live) {
-				g.globalCompositeOperation = "lighter";
-				for (let k = 1; k < trail.length; k++) {
-					const a = trail[k - 1];
-					const b = trail[k];
-					if (!a || !b) continue;
-					const f = 1 - k / trail.length;
-					g.strokeStyle = tuneColor(b.c, .5 * f * lvl);
-					g.lineWidth = 3 + 11 * f;
-					g.beginPath();
-					g.arc(cx, cy, R * .8, angleOf(a.c), angleOf(b.c), b.c < a.c);
-					g.stroke();
-				}
-				g.globalCompositeOperation = "source-over";
-				const a = angleOf(cents);
-				const r0 = R * .66;
-				const r1 = R * 1;
-				const px = -Math.sin(a);
-				const py = Math.cos(a);
-				g.shadowColor = tuneColor(cents, 1);
-				g.shadowBlur = 14 * lvl;
-				g.fillStyle = colA(lvl);
-				g.beginPath();
-				g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-				g.lineTo(cx + Math.cos(a) * r0 + px * 5, cy + Math.sin(a) * r0 + py * 5);
-				g.lineTo(cx + Math.cos(a) * r0 - px * 5, cy + Math.sin(a) * r0 - py * 5);
-				g.closePath();
-				g.fill();
-				g.shadowBlur = 0;
-				g.fillStyle = "rgba(255,255,255,.85)";
-				g.beginPath();
-				g.arc(cx + Math.cos(a) * (r1 - 3), cy + Math.sin(a) * (r1 - 3), 2.5, 0, Math.PI * 2);
-				g.fill();
+			const cents = pos.x;
+			const cx = w / 2;
+			const col = (a = 1) => okAmt > .5 ? `hsla(140,80%,60%,${a})` : `rgba(255,255,255,${a})`;
+			if (okAmt > .01) {
+				const gr = g.createRadialGradient(cx, h * .4, 0, cx, h * .4, w * .6);
+				gr.addColorStop(0, `hsla(140,80%,50%,${.22 * okAmt})`);
+				gr.addColorStop(1, "hsla(140,80%,50%,0)");
+				g.fillStyle = gr;
+				g.fillRect(0, 0, w, h);
 			}
-			for (const rp of ripples) {
-				g.strokeStyle = `hsla(135,92%,62%,${Math.max(0, rp.a) * .6})`;
-				g.lineWidth = 3;
-				g.beginPath();
-				g.arc(cx, cy, R * (.55 + rp.r * .6), 0, Math.PI * 2);
-				g.stroke();
-			}
-			const fs = R * .6;
-			g.textAlign = "center";
+			const fs = h * .4;
+			const baseY = h * .42;
 			g.textBaseline = "alphabetic";
-			if (shown && (live || lvl > .01)) {
-				const letter = shown.letter;
+			if (shown) {
+				g.globalAlpha = .25 + .75 * lvl;
 				g.font = `700 ${Math.round(fs)}px system-ui,sans-serif`;
-				const lw = g.measureText(letter).width;
-				const al = (.25 + .75 * lvl) * (.55 + .45 * swap);
-				g.fillStyle = colA(al, 62 + 8 * okAmt);
-				g.shadowColor = tuneColor(cents, .8);
-				g.shadowBlur = (6 + 14 * okAmt) * lvl;
-				const baseY = cy + fs * .2 + (1 - swap) * 8;
-				g.fillText(letter, cx, baseY);
-				g.shadowBlur = 0;
-				g.font = `700 ${Math.round(fs * .38)}px system-ui,sans-serif`;
-				if (shown.acc) g.fillText(shown.acc === "#" ? "♯" : "♭", cx + lw / 2 + fs * .2, baseY - fs * .45);
-				g.font = `600 ${Math.round(fs * .3)}px system-ui,sans-serif`;
-				g.fillStyle = colA(al * .7);
-				g.fillText(String(shown.octave), cx + lw / 2 + fs * .17, baseY + fs * .02);
-				const rc = Math.round(clamp$1(input.cents, -99, 99));
-				g.font = `600 ${Math.round(R * .17)}px system-ui,sans-serif`;
-				g.fillStyle = colA(.9 * lvl);
-				g.fillText(okAmt > .5 ? "gestimmt" : input.strobe ? `${rc > 0 ? "+" : ""}${rc} Cent` : `${rc > 0 ? "+" : ""}${rc} Cent · ${rc > 0 ? "zu hoch" : "zu tief"}`, cx, baseY + (input.strobe ? R * .24 : R * .3));
+				g.fillStyle = col();
+				g.fillText(shown.letter, cx, baseY);
+				const lw = g.measureText(shown.letter).width;
+				g.font = `600 ${Math.round(fs * .34)}px system-ui,sans-serif`;
+				if (shown.acc) g.fillText(shown.acc === "#" ? "♯" : "♭", cx + lw / 2 + fs * .18, baseY - fs * .55);
+				g.fillStyle = col(.6);
+				g.fillText(String(shown.octave), cx + lw / 2 + fs * .16, baseY);
+				g.globalAlpha = 1;
 			} else {
-				const br = .5 + .5 * Math.sin(time * 1.6);
-				g.strokeStyle = `rgba(255,255,255,${.06 + .07 * br})`;
+				g.fillStyle = "rgba(255,255,255,.22)";
+				g.font = `700 ${Math.round(fs)}px system-ui,sans-serif`;
+				g.fillText("–", cx, baseY);
+			}
+			const rc = Math.round(clamp$1(input.cents, -99, 99));
+			g.font = `600 ${Math.round(h * .075)}px system-ui,sans-serif`;
+			g.fillStyle = col(.75 * lvl + .001);
+			g.fillText(okAmt > .5 ? "gestimmt" : `${rc > 0 ? "+" : ""}${rc} Cent`, cx, baseY + h * .14);
+			const x0 = w * .08;
+			const x1 = w * .92;
+			const X = (c) => cx + clamp$1(c, -55, 55) / 50 * ((x1 - x0) / 2);
+			const my = h * .82;
+			if (input.strobe) {
+				const bh = h * .13;
+				g.save();
+				g.beginPath();
+				g.roundRect(x0, my - bh / 2, x1 - x0, bh, bh / 2);
+				g.clip();
+				g.fillStyle = "rgba(255,255,255,.07)";
+				g.fillRect(x0, my - bh / 2, x1 - x0, bh);
+				const sp = 22;
+				g.fillStyle = tuneColor(cents, (.15 + .8 * lvl) * (okAmt > .5 ? 1 : .9), 58);
+				const off = (phase % sp + sp) % sp;
+				for (let x = x0 - sp + off; x < x1; x += sp) g.fillRect(x, my - bh / 2, sp / 2, bh);
+				g.restore();
+				g.strokeStyle = "rgba(255,255,255,.6)";
 				g.lineWidth = 2;
 				g.beginPath();
-				g.arc(cx, cy, R * (.3 + .03 * br), 0, Math.PI * 2);
+				g.moveTo(cx, my - bh / 2 - 7);
+				g.lineTo(cx, my + bh / 2 + 7);
 				g.stroke();
-				g.fillStyle = `rgba(255,255,255,${.28 + .2 * br})`;
-				g.font = `700 ${Math.round(R * .3)}px system-ui,sans-serif`;
-				g.fillText("♪", cx, cy + R * .1);
-			}
-			g.globalCompositeOperation = "lighter";
-			for (const p of sparks) {
-				const f = 1 - p.life / p.max;
-				g.fillStyle = `hsla(${p.hue},95%,62%,${f * .9})`;
+			} else {
+				g.fillStyle = `hsla(140,80%,55%,${.14 + .3 * okAmt})`;
 				g.beginPath();
-				g.arc(p.x, p.y, p.size * (.4 + f), 0, Math.PI * 2);
+				g.roundRect(X(-5), my - 18, X(5) - X(-5), 36, 10);
 				g.fill();
+				for (let c = -50; c <= 50; c += 5) {
+					const len = c === 0 ? 14 : c % 10 === 0 ? 9 : 5;
+					g.strokeStyle = c === 0 ? "rgba(255,255,255,.6)" : "rgba(255,255,255,.22)";
+					g.lineWidth = c === 0 ? 2.5 : 1.5;
+					g.beginPath();
+					g.moveTo(X(c), my - len);
+					g.lineTo(X(c), my + len);
+					g.stroke();
+				}
+				g.fillStyle = "rgba(255,255,255,.4)";
+				g.font = `600 ${Math.round(h * .06)}px system-ui,sans-serif`;
+				g.textBaseline = "middle";
+				g.fillText("♭", x0 - 2, my + 30);
+				g.fillText("♯", x1 + 2, my + 30);
+				if (lvl > .02) {
+					g.globalAlpha = lvl;
+					g.fillStyle = tuneColor(cents, 1, 60);
+					g.beginPath();
+					g.roundRect(X(cents) - 4, my - 26, 8, 52, 4);
+					g.fill();
+					g.globalAlpha = 1;
+				}
 			}
-			g.globalCompositeOperation = "source-over";
 		}
 	};
 }
@@ -6437,7 +6142,7 @@ function createTunerView({ audio }) {
 		const drawMatrix = (dt) => {
 			const cv = $opt("#pcv");
 			if (!cv) return;
-			const f = fitCanvas(cv, (w) => Math.round(Math.min(300, Math.max(220, w * .72))));
+			const f = fitCanvas(cv, (w) => Math.round(Math.min(230, Math.max(180, w * .55))));
 			if (!f) return;
 			const py = $opt("#py");
 			if (py) {
@@ -6555,7 +6260,7 @@ function createTunerView({ audio }) {
 			$$("#ss button").forEach((b) => b.classList.toggle("on", +(b.dataset["m"] ?? 0) === goal && Math.abs(cents) <= 5));
 		};
 		const startTuner = async () => {
-			tuner = modeNow() === "poly" ? audio.createPolyphonicTuner(freqsNow, onPoly) : audio.createChromaticTuner(onPitch);
+			tuner = modeNow() === "poly" ? audio.createPolyphonicTuner(freqsNow, onPoly) : audio.createChromaticTuner(onPitch, freqsNow);
 			await tuner.start();
 			$("#go").textContent = "Stoppen";
 			keepAwake(true);
