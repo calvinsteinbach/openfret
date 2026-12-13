@@ -17,3 +17,4 @@ export { createBrowserAudio } from "./browser-audio";
 export { createBrowserAi } from "./browser-ai";
 export * from "../features/chords";
 export * from "../features/tuner";
+export * from "../ui";
