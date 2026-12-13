@@ -8,18 +8,21 @@ public/: rund 3.700 Zeilen JavaScript ohne Typen. Größte Dateien: songs.js (St
 ## Reihenfolge (nach Risiko und Nutzen)
 1. **Bundle-Brücke und erste Funktion** (fertig): isDownbeat ersetzt die Taktrechnung in grid.js.
 2. **Reine Logik nach src/music**: music.js, loop-math, grid (erledigt), Tuning-Tabellen aus tuner-view.js. Kein DOM, gut testbar, geringes Risiko. Je Datei: Referenztests zuerst, dann Wechsel.
-3. **Speicher nach src/storage**: store.js mit Repositories und Migrationen. Vor dem Wechsel Tests mit Daten aus dem alten Format und simuliertem Abbruch (AGENTS.md). Höchstes Datenrisiko, deshalb erst nach 2.
+3. **Speicher nach src/storage** (erledigt).
 4. **Audio-Kern**: Transport und Mixer aus player/engine.js und audio.js nach src/audio, Metronom-Zeitplanung nach src/audio mit tests/audio.
 5. **KI-Schicht**: nn.js und beatnn-worker.js nach src/ai (ModelManager mit Quelle, Version, Lizenz, Prüfsumme; Worker mit Abbruch und Fortschritt).
 6. **Oberfläche**: Views nach src/features und src/ui, zuletzt, weil sie von allem abhängen. Stem-Modell nur nach gesonderter Prüfung (Lizenz, Laufzeit, Speicher).
 
 ## Erledigt
 - Gerüst auf aktuellen main-Stand übertragen, check-Skript um alte Tests erweitert.
+- Schritt 4: Speicher nach src/storage (database/idb mit Migrationen, repositories für Songs und Einstellungen, files, backup). Gleiche Datenbank (openfret, Version 1), gleiche Datensatzformen, gleiche Sicherungsdatei (Version 1). Neu: Sicherungen werden vor dem Schreiben vollständig geprüft und entschlüsselt (kaputte oder neuere Dateien ändern nichts). 25 Tests mit Fake-IndexedDB (inklusive simuliertem Abbruch der Transaktion) und tests/e2e/storage.mjs in echtem Chromium mit Altdaten im früheren Format, auch über einen Seitenneustart. public/store.js reicht nur noch weiter. `npm run test:browser` führt alle drei Browsertests aus.
 - Schritt 3: Player-Logik nach TypeScript: core/format (clamp, esc, fmtTime, createId), music/rhythm/grid und loop-math (inkl. Tap-Tempo), features/player/{state, format, loops, grid-actions}. Die fünf bestehenden Testdateien laufen unverändert in ihren Aussagen weiter, nur die Importe zeigen auf src (jetzt unter vitest, 163 Tests). public/util.js, grid.js und player/{loop-math, format, loops, grid-actions, state}.js sind entfernt. Der Ablauf in loops.ts bekommt die ID-Erzeugung als Parameter statt store.js zu importieren.
 - Schritt 2: music.js nach src/music (pitch, chords, transpose, chordpro) in strengem TypeScript. Referenz: tests/golden/music.json, erzeugt aus dem alten Code (1.505 Transponierfälle, 32 Songs, Akkordsuche). Alle sieben Oberflächendateien importieren aus bundle/core.js, public/music.js ist entfernt. Neuer Rauchtest tests/e2e/smoke.mjs (`npm run test:smoke`) öffnet alle Bereiche und meldet JavaScript-Fehler.
 - Schritt 1: Bundle-Pipeline (Vite → build/bundle/core.js → dist/pwa/bundle, im SW-Cache, im Workflow). grid.js nutzt isDownbeat. Zusatztests für gridLines mit Auftakt.
 
 ## Technische Schulden
+- Der Import einer Sicherung schreibt Dateien, Songs und Einstellungen in getrennten Transaktionen. Geprüft wird vorher alles, aber ein Abbruch mitten im Schreiben (Speicher voll) lässt einen Teil eingespielt. Eine Transaktion über beide Speicher wäre möglich, braucht aber große Mengen Arbeitsspeicher bei Audiodateien.
+- library.js und die Ansichten greifen noch auf die Songs-Struktur ohne Typen zu (StoredSong hat einen offenen Index).
 - Das Grid kennt keine Taktart (fest 4 Schläge). shiftGrid und fitConst rechnen ebenfalls mit 4. Für 3/4 oder 6/8 braucht meta einen Wert beatsPerBar.
 - Offline-Neustart mit dem neuen Bundle ist nur über die SW-Dateiliste geprüft, nicht im Browser. Gerätetest auf iPhone und Android steht aus.
 - Die Python-Build-Schritte setzen jetzt npm voraus (README „ohne npm“ ist überholt).
