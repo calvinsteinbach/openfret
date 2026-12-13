@@ -18,7 +18,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         subprocess.run([sys.executable, '-I', os.path.join(repo, 'tools', 'build.py'), '--out', tmp], check=True)
         os.makedirs(DEST, exist_ok=True)
-        for f in ('tokens.css', 'glass.css'):
+        for f in ('tokens.css', 'glass.css', 'components.css'):
             shutil.copy(os.path.join(tmp, f), os.path.join(DEST, f))
     rev = git(repo, 'rev-parse', 'HEAD')
     when = git(repo, 'show', '-s', '--format=%cs', 'HEAD')
