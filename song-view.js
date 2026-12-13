@@ -1,14 +1,14 @@
 // Song: Ansicht mit Akkorden, Tabs, PDF und Bild, Menü
-import { strum, warm } from './audio.js?v=77';
-import { chordMidis, chordSvg } from './diagram.js?v=77';
-import * as M from './music.js?v=77';
-import { files as fileDb, persist, songs as songDb, uid } from './store.js?v=77';
-import { AUDIO_EXT } from './import.js?v=77';
-import { chordDb, chordDbReady, getSong, saveSong } from './library.js?v=77';
-import { renderPdf } from './pdfview.js?v=77';
-import { hidePlayer, playerSongId, showPlayer } from './player.js?v=77';
-import { markOpened, removeSong } from './songs-view.js?v=77';
-import { $, $$, download, esc, I, INST, keepAwake, main, nav, onLeave, own, pick, route, S, save, setTop, sheet } from './ui.js?v=77';
+import { strum, warm } from './audio.js?v=81';
+import { chordMidis, chordSvg } from './diagram.js?v=81';
+import * as M from './music.js?v=81';
+import { files as fileDb, persist, songs as songDb, uid } from './store.js?v=81';
+import { AUDIO_EXT } from './import.js?v=81';
+import { chordDb, chordDbReady, getSong, saveSong } from './library.js?v=81';
+import { renderPdf } from './pdfview.js?v=81';
+import { hidePlayer, playerSongId, showPlayer } from './player.js?v=81';
+import { markOpened, removeSong } from './songs-view.js?v=81';
+import { $, $$, download, esc, I, INST, keepAwake, main, nav, onLeave, own, pick, route, S, save, setTop, sheet } from './ui.js?v=81';
 
 let songView = null; // Zugriff des ⋯-Menüs auf die Anzeige der offenen Song-Ansicht
 // ---------- Song: Ansicht ----------

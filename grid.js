@@ -1,6 +1,6 @@
 // Beat-Grid-Rechnung (ohne Oberfläche): fest (bpm und off) oder dynamisch (beats und downs vom neuronalen Netz).
 // Fest: bpm und off (Zeit der "Eins"). Dynamisch (vom neuronalen Netz): beats = alle Beat-Zeiten, downs = Zeiten der Taktanfänge.
-import { clamp } from './ui.js?v=77';
+import { clamp } from './util.js?v=81';
 
 export function makeGrid({ md, cur, quantOn }) {
   const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;

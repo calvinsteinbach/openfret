@@ -1,7 +1,7 @@
 // Import: Text, ChordPro, PDF, Bilder, Audio und ZIP (auch ganze Ordner)
-import * as M from './music.js?v=77';
-import { files as fileDb, persist, songs as songDb, uid } from './store.js?v=77';
-import { own } from './ui.js?v=77';
+import * as M from './music.js?v=81';
+import { files as fileDb, persist, songs as songDb, uid } from './store.js?v=81';
+import { own } from './ui.js?v=81';
 
 // ---------- Import ----------
 export const TEXT_EXT = ['txt', 'cho', 'chopro', 'chordpro', 'crd', 'pro', 'tab', 'chord', 'md'];

@@ -1,7 +1,7 @@
 // Bibliothek: Startsongs und eigene Songs, Akkorddatenbank
-import * as M from './music.js?v=77';
-import { PD_SONGS } from './songs.js?v=77';
-import { songs as songDb } from './store.js?v=77';
+import * as M from './music.js?v=81';
+import { PD_SONGS } from './songs.js?v=81';
+import { songs as songDb } from './store.js?v=81';
 
 export let chordDb = null;
 export const chordDbReady = fetch('./chords.json').then(r => r.json()).then(j => (chordDb = j));
