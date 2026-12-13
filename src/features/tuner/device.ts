@@ -185,11 +185,44 @@ function drawStretched(
 const clampN = (x: number, lo: number, hi: number): number =>
   Math.max(lo, Math.min(hi, x));
 
-function loadImage(src: string): { img: HTMLImageElement; ok: () => boolean } {
-  const img = new Image();
-  img.decoding = "async";
-  img.src = src;
-  return { img, ok: () => img.complete && img.naturalWidth > 0 };
+const imageCache = new Map<string, HTMLImageElement>();
+
+/** Bild laden und dekodieren; derselbe Pfad wird nur einmal geladen (Vorladen beim App-Start, Pedal nutzt es dann sofort). */
+function loadImage(src: string): {
+  img: HTMLImageElement;
+  ok: () => boolean;
+  failed: () => boolean;
+} {
+  let img = imageCache.get(src);
+  if (!img) {
+    img = new Image();
+    img.decoding = "async";
+    img.src = src;
+    void img.decode().catch(() => undefined);
+    imageCache.set(src, img);
+  }
+  const im = img;
+  return {
+    img: im,
+    ok: () => im.complete && im.naturalWidth > 0,
+    failed: () => im.complete && im.naturalWidth === 0,
+  };
+}
+
+/** Alle Pedal-Bilder im Hintergrund laden, damit beim ersten Öffnen des Stimmen-Tabs nichts nachspringt */
+export function preloadPedal(base = "./tuner/"): void {
+  if (typeof Image === "undefined") return;
+  for (const n of [
+    "body",
+    "glass",
+    "title-chromatic",
+    "foot-down",
+    "button-down",
+    "led-mic",
+    "led-needle",
+    "led-strobe",
+  ])
+    loadImage(`${base}${n}.webp`);
 }
 
 type Img = ReturnType<typeof loadImage>;
@@ -269,8 +302,8 @@ export function createPedal(base = "./tuner/"): Pedal {
       const k = w / IW;
       const E = Math.max(0, h / k - IH);
       g.clearRect(0, 0, w, h);
-      if (!body.ok()) drawFallback(g, k, s, E);
-      else drawStretched(g, body.img, 0, 0, IW, IH, k, E);
+      if (body.failed()) drawFallback(g, k, s, E);
+      else if (body.ok()) drawStretched(g, body.img, 0, 0, IW, IH, k, E);
       // alles unter dem Streifen rückt um die Streckung nach unten
       g.save();
       g.translate(0, E * k);

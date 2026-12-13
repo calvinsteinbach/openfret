@@ -16,7 +16,7 @@ import {
   createSongsView,
   renderPdf,
 } from "../features/songbook";
-import { createTunerView } from "../features/tuner";
+import { createTunerView, preloadPedal } from "../features/tuner";
 import {
   $,
   $$,
@@ -34,6 +34,9 @@ import { createBrowserAi } from "./browser-ai";
 import { createBrowserAudio } from "./browser-audio";
 import { storage } from "./browser-storage";
 import { createPlayerSystem } from "./player-system";
+
+// Pedal-Bilder gleich beim Start laden, damit der Stimmen-Tab sofort fertig aussieht
+preloadPedal();
 
 export interface AppOptions {
   /** Adresse des App-Ordners mit Schrägstrich am Ende (dort liegen samples/, ort/ und chords.json). */
