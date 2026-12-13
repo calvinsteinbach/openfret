@@ -3796,12 +3796,9 @@ function createSampler(deps) {
 			t += spread * (1 + rnd() * .25);
 		});
 	}
-	/** Referenzton fürs Stimmgerät. */
-	const refTone = (midi) => void pluck(midi, 0, .6);
 	return {
 		pluck,
 		strum,
-		refTone,
 		warm
 	};
 }
@@ -5521,7 +5518,6 @@ function createBrowserAudio({ samplesUrl }) {
 		audioMode: provider.audioMode,
 		pluck: sampler.pluck,
 		strum: sampler.strum,
-		refTone: sampler.refTone,
 		warm: sampler.warm,
 		createMetronome: () => new Metronome(provider),
 		createChromaticTuner: (onPitch, getFreqs) => new ChromaticTuner(tunerDeps, onPitch, getFreqs),
@@ -5919,217 +5915,131 @@ function createTuneHold(holdMs = 250) {
 		return ok;
 	} };
 }
-/** Die Zielnote zu einem gespielten Ton: gewählte Saite, sonst die nächste Saite, weit weg der nächste Halbton. */
-function pickGoal(midi, notes, target) {
-	let goal = target;
-	if (goal == null) goal = notes.length ? notes.reduce((a, b) => Math.abs(b - midi) < Math.abs(a - midi) ? b : a) : Math.round(midi);
+/** Die Zielnote zu einem gespielten Ton: die nächste Saite, weit weg der nächste Halbton. */
+function pickGoal(midi, notes) {
+	let goal = notes.length ? notes.reduce((a, b) => Math.abs(b - midi) < Math.abs(a - midi) ? b : a) : Math.round(midi);
 	if (Math.abs(goal - midi) > 1.5) goal = Math.round(midi);
 	return goal;
 }
 /** Abweichung in Cent, auf ±50 begrenzt. */
 var centsFrom = (midi, goal) => Math.max(-50, Math.min(50, (midi - goal) * 100));
 var device_layout_default = {
-	chromatic: {
-		"image": [1290, 1320],
-		"device": [
-			.02,
-			.012,
-			.98,
-			.968
-		],
-		"window": [
-			.075,
-			.155,
-			.925,
-			.91
-		],
-		"title": "CHROMATIC TUNER"
+	image: [860, 1360],
+	body: [
+		60,
+		24,
+		800,
+		1282
+	],
+	panel: [
+		92,
+		56,
+		768,
+		608
+	],
+	window: [
+		128,
+		92,
+		732,
+		448
+	],
+	bezel: 14,
+	knob: {
+		"c": [214, 534],
+		"r": 46,
+		"poly": -50,
+		"chromatic": 50
 	},
-	polyphonic: {
-		"image": [1290, 980],
-		"device": [
-			.02,
-			.015,
-			.98,
-			.962
+	knobPatch: 184,
+	knobFrames: 5,
+	micLed: [
+		430,
+		520,
+		9
+	],
+	button: [
+		676,
+		534,
+		22
+	],
+	viewLeds: {
+		"needle": [
+			580,
+			510,
+			6
 		],
-		"window": [
-			.035,
-			.19,
-			.965,
-			.89
-		],
-		"title": "POLYPHONIC TUNER"
+		"strobe": [
+			580,
+			558,
+			6
+		]
+	},
+	footswitch: [
+		100,
+		792,
+		760,
+		1250
+	],
+	title: [
+		240,
+		664,
+		790,
+		790
+	],
+	titles: {
+		"polyphonic": "Polyphonic",
+		"chromatic": "Chromatic"
 	}
 };
 // src/features/tuner/device.ts
 /**
-* Das Gehäuse des Stimmgeräts, wie ein echtes Gerät gezeichnet: gebürstetes Graphitmetall mit Fase, Schrauben,
-* Siebdruck-Beschriftung und ein eingelassenes Anzeigefenster mit Glasreflex. Gehäuse und Glas ändern sich nicht
-* und werden einmal pro Größe vorgerendert. Die Szenen zeichnen nur in das Fenster.
+* Das Stimmpedal: ein mit Blender gerendertes Gehäuse (tools/render_pedal.py) mit Fenster, in das die App die LEDs
+* live zeichnet. Bewegliche Teile sind vorgerenderte Ausschnitte, die deckungsgleich über das Gehäuse gelegt werden:
+* Drehregler in mehreren Stellungen, gedrückter Fußschalter und Taster, leuchtende LEDs, Titel "Chromatic Tuner".
+* Das Licht im Bild bleibt dabei fest, wie bei einem Foto. Solange die Bilder fehlen, zeichnet ein schlichtes Ersatzpedal.
 */
-var rr = (g, x, y, w, h, r) => {
-	g.beginPath();
-	g.roundRect(x, y, w, h, r);
+var [IW, IH] = device_layout_default.image;
+var KH = device_layout_default.knobPatch / 2;
+/** Seitenverhältnis (Höhe / Breite) des Pedalbilds */
+var PEDAL_ASPECT = IH / IW;
+var box = (cx, cy, half) => [
+	cx - half,
+	cy - half,
+	cx + half,
+	cy + half
+];
+var grow = (r, d) => [
+	r[0] - d,
+	r[1] - d,
+	r[2] + d,
+	r[3] + d
+];
+/**
+* Bedienflächen im Bild (Pixel des Pedalbilds), großzügiger als das Teil selbst, damit sie sich mit dem Finger
+* gut treffen lassen.
+*/
+var PEDAL_HITS = {
+	foot: grow(device_layout_default.footswitch, 6),
+	knob: [
+		device_layout_default.knob.c[0] - 92,
+		device_layout_default.knob.c[1] - 72,
+		device_layout_default.knob.c[0] + 92,
+		device_layout_default.knob.c[1] + 72
+	],
+	button: [
+		device_layout_default.viewLeds.needle[0] - 86,
+		device_layout_default.button[1] - 64,
+		device_layout_default.button[0] + 54,
+		device_layout_default.button[1] + 64
+	]
 };
-function makeCanvas(w, h, d) {
-	const c = document.createElement("canvas");
-	c.width = Math.round(w * d);
-	c.height = Math.round(h * d);
-	const g = c.getContext("2d");
-	g.setTransform(d, 0, 0, d, 0, 0);
-	return [c, g];
-}
-function screw(g, x, y, r, turn) {
-	const gr = g.createRadialGradient(x - r * .3, y - r * .3, r * .1, x, y, r);
-	gr.addColorStop(0, "#d9dce0");
-	gr.addColorStop(.55, "#8f949b");
-	gr.addColorStop(1, "#4a4d52");
-	g.fillStyle = "rgba(0,0,0,.45)";
-	g.beginPath();
-	g.arc(x + .6, y + 1, r * 1.12, 0, Math.PI * 2);
-	g.fill();
-	g.fillStyle = gr;
-	g.beginPath();
-	g.arc(x, y, r, 0, Math.PI * 2);
-	g.fill();
-	g.strokeStyle = "#2b2d31";
-	g.lineWidth = Math.max(1.2, r * .28);
-	g.lineCap = "round";
-	g.beginPath();
-	g.moveTo(x - Math.cos(turn) * r * .62, y - Math.sin(turn) * r * .62);
-	g.lineTo(x + Math.cos(turn) * r * .62, y + Math.sin(turn) * r * .62);
-	g.stroke();
-}
-function renderBody(w, h, d, title, sub, L) {
-	const [c, g] = makeCanvas(w, h, d);
-	const bx = 4;
-	const by = 2;
-	const bw = w - 8;
-	const bh = h - 8;
-	const rad = Math.min(w, h) * .06;
-	g.save();
-	g.shadowColor = "rgba(0,0,0,.55)";
-	g.shadowBlur = 10;
-	g.shadowOffsetY = 4;
-	g.fillStyle = "#1d1e21";
-	rr(g, bx, by, bw, bh, rad);
-	g.fill();
-	g.restore();
-	const base = g.createLinearGradient(0, by, 0, by + bh);
-	base.addColorStop(0, "#4a4d53");
-	base.addColorStop(.08, "#383b40");
-	base.addColorStop(.55, "#2a2c30");
-	base.addColorStop(1, "#1e1f22");
-	g.fillStyle = base;
-	rr(g, bx, by, bw, bh, rad);
-	g.fill();
-	g.save();
-	rr(g, bx, by, bw, bh, rad);
-	g.clip();
-	let s = 11;
-	const rnd = () => (s = s * 1664525 + 0x3c6ef35f >>> 0) / 2 ** 32;
-	for (let i = 0; i < bh * 1.2; i++) {
-		const y = by + rnd() * bh;
-		const x0 = bx + rnd() * bw * .5;
-		g.strokeStyle = rnd() > .5 ? `rgba(255,255,255,${.012 + rnd() * .04})` : `rgba(0,0,0,${.03 + rnd() * .07})`;
-		g.lineWidth = .6;
-		g.beginPath();
-		g.moveTo(x0, y);
-		g.lineTo(x0 + bw * (.4 + rnd() * .6), y);
-		g.stroke();
-	}
-	const sheen = g.createLinearGradient(bx, by, bx + bw * .8, by + bh * .6);
-	sheen.addColorStop(0, "rgba(255,255,255,.10)");
-	sheen.addColorStop(.5, "rgba(255,255,255,0)");
-	g.fillStyle = sheen;
-	g.fillRect(bx, by, bw, bh);
-	g.restore();
-	g.lineWidth = 1.6;
-	const edge = g.createLinearGradient(bx, by, bx + bw, by + bh);
-	edge.addColorStop(0, "rgba(255,255,255,.45)");
-	edge.addColorStop(.5, "rgba(255,255,255,.08)");
-	edge.addColorStop(1, "rgba(0,0,0,.6)");
-	g.strokeStyle = edge;
-	rr(g, 4.8, 2.8, bw - 1.6, bh - 1.6, rad - .8);
-	g.stroke();
-	const sr = Math.max(3.5, w * .012);
-	const sx = bx + rad * .62;
-	const sy = by + rad * .62;
-	screw(g, sx, sy, sr, .5);
-	screw(g, bx + bw - rad * .62, sy, sr, 2.2);
-	screw(g, sx, by + bh - rad * .62, sr, 1.1);
-	screw(g, bx + bw - rad * .62, by + bh - rad * .62, sr, .2);
-	g.textBaseline = "middle";
-	g.fillStyle = "rgba(240,240,236,.82)";
-	g.textAlign = "center";
-	const ty = by + L.top * .42;
-	g.font = `800 ${Math.round(w * .04)}px "Helvetica Neue",Arial,sans-serif`;
-	g.save();
-	g.letterSpacing = `${Math.round(w * .006)}px`;
-	g.fillText(title, w / 2, ty);
-	g.font = `600 ${Math.round(w * .022)}px "Helvetica Neue",Arial,sans-serif`;
-	g.fillStyle = "rgba(240,240,236,.5)";
-	g.fillText(sub, w / 2, ty + w * .038);
-	g.restore();
-	const wx = L.marginX;
-	const wy = by + L.top;
-	const ww = w - L.marginX * 2;
-	const wh = h - by - L.top - L.bottom - 4;
-	const wr = Math.min(ww, wh) * .05;
-	g.fillStyle = "rgba(255,255,255,.14)";
-	rr(g, wx - 2, wy - 2 + 1.5, ww + 4, wh + 4, wr + 2);
-	g.fill();
-	g.fillStyle = "rgba(0,0,0,.7)";
-	rr(g, wx - 2, wy - 2 - 1, ww + 4, wh + 4, wr + 2);
-	g.fill();
-	g.fillStyle = "#07080a";
-	rr(g, wx, wy, ww, wh, wr);
-	g.fill();
-	g.save();
-	rr(g, wx, wy, ww, wh, wr);
-	g.clip();
-	const inner = g.createLinearGradient(0, wy, 0, wy + wh * .18);
-	inner.addColorStop(0, "rgba(0,0,0,.75)");
-	inner.addColorStop(1, "rgba(0,0,0,0)");
-	g.fillStyle = inner;
-	g.fillRect(wx, wy, ww, wh * .18);
-	const innerL = g.createLinearGradient(wx, 0, wx + ww * .06, 0);
-	innerL.addColorStop(0, "rgba(0,0,0,.55)");
-	innerL.addColorStop(1, "rgba(0,0,0,0)");
-	g.fillStyle = innerL;
-	g.fillRect(wx, wy, ww * .06, wh);
-	g.restore();
-	return c;
-}
-function renderGlass(w, h, d, L) {
-	const [c, g] = makeCanvas(w, h, d);
-	const wx = L.marginX;
-	const wy = 2 + L.top;
-	const ww = w - L.marginX * 2;
-	const wh = h - 2 - L.top - L.bottom - 4;
-	const wr = Math.min(ww, wh) * .05;
-	g.save();
-	rr(g, wx, wy, ww, wh, wr);
-	g.clip();
-	const gl = g.createLinearGradient(wx, wy, wx + ww * .7, wy + wh * .9);
-	gl.addColorStop(0, "rgba(255,255,255,.13)");
-	gl.addColorStop(.32, "rgba(255,255,255,.05)");
-	gl.addColorStop(.34, "rgba(255,255,255,0)");
-	g.fillStyle = gl;
-	g.fillRect(wx, wy, ww, wh);
-	const top = g.createLinearGradient(0, wy, 0, wy + 6);
-	top.addColorStop(0, "rgba(255,255,255,.22)");
-	top.addColorStop(1, "rgba(255,255,255,0)");
-	g.fillStyle = top;
-	g.fillRect(wx, wy, ww, 6);
-	g.restore();
-	return c;
-}
-/** Seitenverhältnis (Höhe / Breite) des Gerätebilds */
-var deviceAspect = (kind) => device_layout_default[kind].image[1] / device_layout_default[kind].image[0];
-/** Fenster des Geräts als Bruchteile von Breite und Höhe: [links, oben, rechts, unten] */
-var deviceWindow = (kind) => device_layout_default[kind].window;
+/** Rechteck in Bruchteilen von Breite und Höhe, für CSS-Prozentangaben */
+var fraction = (r) => [
+	r[0] / IW,
+	r[1] / IH,
+	r[2] / IW,
+	r[3] / IH
+];
 function loadImage(src) {
 	const img = new Image();
 	img.decoding = "async";
@@ -6139,68 +6049,150 @@ function loadImage(src) {
 		ok: () => img.complete && img.naturalWidth > 0
 	};
 }
-/**
-* Das Gerät aus einem gerenderten Bild (tools/render_tuner.py, Blender): Gehäuse darunter, Szene im Fenster, der
-* Glasreflex additiv darüber. Solange die Bilder nicht geladen sind (oder fehlen), zeichnet das gezeichnete Gerät.
-*/
-function createDevice(kind, base = "./tuner/") {
-	const body = loadImage(`${base}body-${kind}.webp`);
-	const glass = loadImage(`${base}glass-${kind}.webp`);
-	const [fx0, fy0, fx1, fy1] = device_layout_default[kind].window;
-	const fallback = createFallbackDevice("OPENFRET", device_layout_default[kind].title, (w, h) => ({
-		marginX: fx0 * w,
-		top: fy0 * h - 2,
-		bottom: (1 - fy1) * h - 2
-	}));
-	return { draw(g, w, h, scene) {
-		if (!body.ok() || !glass.ok()) return fallback.draw(g, w, h, scene);
+/** Ausschnitt an seine Stelle im Pedal legen; k = Pixel pro Bildpixel */
+function patch(g, im, r, k, alpha) {
+	if (alpha <= .002 || !im.ok()) return;
+	g.globalAlpha = Math.min(1, alpha);
+	g.drawImage(im.img, r[0] * k, r[1] * k, (r[2] - r[0]) * k, (r[3] - r[1]) * k);
+	g.globalAlpha = 1;
+}
+/** Zusätzlicher Lichtschein um eine leuchtende LED (über das Gerät hinaus, das kann das Render nicht) */
+function glow(g, x, y, r, rgb, on) {
+	if (on <= .01) return;
+	g.save();
+	g.globalCompositeOperation = "lighter";
+	const gr = g.createRadialGradient(x, y, 0, x, y, r);
+	gr.addColorStop(0, `rgba(${rgb},${.55 * on})`);
+	gr.addColorStop(.25, `rgba(${rgb},${.22 * on})`);
+	gr.addColorStop(1, `rgba(${rgb},0)`);
+	g.fillStyle = gr;
+	g.fillRect(x - r, y - r, r * 2, r * 2);
+	g.restore();
+}
+/** Innenschatten der Lünette auf dem Anzeigeinhalt: das Fenster liegt tiefer als die Platte */
+function innerShade(g, w, h) {
+	const t = g.createLinearGradient(0, 0, 0, h * .14);
+	t.addColorStop(0, "rgba(0,0,0,.7)");
+	t.addColorStop(1, "rgba(0,0,0,0)");
+	g.fillStyle = t;
+	g.fillRect(0, 0, w, h * .14);
+	const l = g.createLinearGradient(0, 0, w * .05, 0);
+	l.addColorStop(0, "rgba(0,0,0,.55)");
+	l.addColorStop(1, "rgba(0,0,0,0)");
+	g.fillStyle = l;
+	g.fillRect(0, 0, w * .05, h);
+}
+var WIN = device_layout_default.window;
+var WIN_R = 16;
+function createPedal(base = "./tuner/") {
+	const body = loadImage(`${base}body.webp`);
+	const glass = loadImage(`${base}glass.webp`);
+	const title = loadImage(`${base}title-chromatic.webp`);
+	const foot = loadImage(`${base}foot-down.webp`);
+	const button = loadImage(`${base}button-down.webp`);
+	const knobs = Array.from({ length: device_layout_default.knobFrames }, (_, i) => loadImage(`${base}knob-${i}.webp`));
+	const led = {
+		mic: loadImage(`${base}led-mic.webp`),
+		needle: loadImage(`${base}led-needle.webp`),
+		strobe: loadImage(`${base}led-strobe.webp`)
+	};
+	const kc = device_layout_default.knob.c;
+	const [bx, by] = device_layout_default.button;
+	const [mx, my] = device_layout_default.micLed;
+	const ledRects = {
+		mic: box(mx, my, 30),
+		needle: box(device_layout_default.viewLeds.needle[0], device_layout_default.viewLeds.needle[1], 22),
+		strobe: box(device_layout_default.viewLeds.strobe[0], device_layout_default.viewLeds.strobe[1], 22)
+	};
+	return { draw(g, w, h, s, scene) {
+		const k = w / IW;
 		g.clearRect(0, 0, w, h);
-		g.drawImage(body.img, 0, 0, w, h);
-		const wx = fx0 * w;
-		const wy = fy0 * h;
-		const ww = (fx1 - fx0) * w;
-		const wh = (fy1 - fy0) * h;
+		if (!body.ok()) drawFallback(g, k, s);
+		else {
+			g.drawImage(body.img, 0, 0, w, h);
+			patch(g, title, device_layout_default.title, k, s.mode);
+			const f = Math.max(0, Math.min(1, s.mode)) * (knobs.length - 1);
+			const i0 = Math.floor(f);
+			const kr = box(kc[0], kc[1], KH);
+			patch(g, knobs[i0], kr, k, 1);
+			if (i0 + 1 < knobs.length) patch(g, knobs[i0 + 1], kr, k, f - i0);
+			patch(g, foot, grow(device_layout_default.footswitch, 26), k, s.foot);
+			patch(g, button, box(bx, by, 40), k, s.button);
+			patch(g, led.mic, ledRects.mic, k, s.mic);
+			patch(g, led.needle, ledRects.needle, k, s.needle);
+			patch(g, led.strobe, ledRects.strobe, k, s.strobe);
+		}
+		glow(g, mx * k, my * k, 34 * k, "255,40,20", s.mic);
+		for (const key of ["needle", "strobe"]) {
+			const [lx, ly] = device_layout_default.viewLeds[key];
+			glow(g, lx * k, ly * k, 24 * k, "60,255,90", s[key]);
+		}
+		const wx = WIN[0] * k;
+		const wy = WIN[1] * k;
+		const ww = (WIN[2] - WIN[0]) * k;
+		const wh = (WIN[3] - WIN[1]) * k;
 		g.save();
 		g.beginPath();
-		g.roundRect(wx, wy, ww, wh, Math.min(ww, wh) * .03);
+		g.roundRect(wx, wy, ww, wh, WIN_R * k);
 		g.clip();
 		g.translate(wx, wy);
 		scene(g, ww, wh);
+		innerShade(g, ww, wh);
 		g.restore();
-		g.save();
-		g.globalCompositeOperation = "lighter";
-		g.globalAlpha = .32;
-		g.drawImage(glass.img, 0, 0, w, h);
-		g.restore();
+		if (glass.ok()) {
+			const gr = grow(WIN, device_layout_default.bezel);
+			g.save();
+			g.globalCompositeOperation = "lighter";
+			g.drawImage(glass.img, gr[0] * k, gr[1] * k, (gr[2] - gr[0]) * k, (gr[3] - gr[1]) * k);
+			g.restore();
+		}
 	} };
 }
-function createFallbackDevice(title, sub, layout) {
-	let cache = null;
-	return { draw(g, w, h, scene) {
-		const d = g.getTransform().a || 1;
-		const L = layout(w, h);
-		const key = `${w}x${h}x${d}`;
-		if (!cache || cache.key !== key) cache = {
-			key,
-			body: renderBody(w, h, d, title, sub, L),
-			glass: renderGlass(w, h, d, L)
-		};
-		g.clearRect(0, 0, w, h);
-		g.drawImage(cache.body, 0, 0, w, h);
-		const wx = L.marginX;
-		const wy = 2 + L.top;
-		const ww = w - L.marginX * 2;
-		const wh = h - 2 - L.top - L.bottom - 4;
-		g.save();
+/** Schlichtes Ersatzpedal, solange die Bilder laden oder fehlen */
+function drawFallback(g, k, s) {
+	const rr = (r, rad, fill) => {
+		g.fillStyle = fill;
 		g.beginPath();
-		g.roundRect(wx, wy, ww, wh, Math.min(ww, wh) * .05);
-		g.clip();
-		g.translate(wx, wy);
-		scene(g, ww, wh);
-		g.restore();
-		g.drawImage(cache.glass, 0, 0, w, h);
-	} };
+		g.roundRect(r[0] * k, r[1] * k, (r[2] - r[0]) * k, (r[3] - r[1]) * k, rad * k);
+		g.fill();
+	};
+	rr(device_layout_default.body, 64, "#e9e7e2");
+	rr(device_layout_default.panel, 34, "#111214");
+	rr(grow(WIN, device_layout_default.bezel), WIN_R + device_layout_default.bezel, "#2a2b2e");
+	rr(WIN, WIN_R, "#030304");
+	rr(device_layout_default.footswitch, 42, s.foot > .5 ? "#d6d4cf" : "#e3e1dc");
+	rr(grow(device_layout_default.footswitch, -32), 26, "#18191b");
+	const [cx, cy] = device_layout_default.knob.c;
+	g.fillStyle = "#b9bcc1";
+	g.beginPath();
+	g.arc(cx * k, cy * k, device_layout_default.knob.r * k, 0, Math.PI * 2);
+	g.fill();
+	const a = (device_layout_default.knob.poly + (device_layout_default.knob.chromatic - device_layout_default.knob.poly) * s.mode) * Math.PI / 180;
+	g.strokeStyle = "#fff";
+	g.lineWidth = 4 * k;
+	g.beginPath();
+	g.moveTo(cx * k, cy * k);
+	g.lineTo((cx + Math.sin(a) * device_layout_default.knob.r * .8) * k, (cy - Math.cos(a) * device_layout_default.knob.r * .8) * k);
+	g.stroke();
+	g.fillStyle = "#e33";
+	g.font = `700 ${50 * k}px system-ui,sans-serif`;
+	g.textAlign = "right";
+	g.textBaseline = "middle";
+	g.fillText(s.mode > .5 ? "Chromatic Tuner" : "Polyphonic Tuner", 760 * k, 720 * k);
 }
+// src/features/tuner/motion.ts
+/** Feder mit Dämpfung (leichtes Überschwingen). Rechnet in kleinen Schritten, damit lange Bildpausen nichts sprengen. */
+function springStep(s, target, dt, stiffness = 190, damping = 17) {
+	const steps = Math.max(1, Math.ceil(dt / .008));
+	const h = dt / steps;
+	for (let i = 0; i < steps; i++) {
+		s.v += (stiffness * (target - s.x) - damping * s.v) * h;
+		s.x += s.v * h;
+	}
+}
+/** Weich auf einen Wert zulaufen, unabhängig von der Bildrate. */
+var approach = (x, target, rate, dt) => x + (target - x) * (1 - Math.exp(-rate * dt));
+var clamp$1 = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 // src/features/tuner/led.ts
 /** LED-Zeichner und Punktmatrix-Zeichensatz für die Stimmgerät-Anzeige im Retro-Stil. */
 /** Großbuchstaben A bis H als 5 mal 7 Punkte, Zeilen durch Leerzeichen getrennt (H ist die deutsche Note). */
@@ -6297,19 +6289,6 @@ function ledHue(cents) {
 }
 /** Helligkeit einer LED an Position pos (in LED-Schritten), wenn die Marke bei at steht: weiche Verteilung auf Nachbarn. */
 var spread = (pos, at) => Math.max(0, 1 - Math.abs(pos - at));
-// src/features/tuner/motion.ts
-/** Feder mit Dämpfung (leichtes Überschwingen). Rechnet in kleinen Schritten, damit lange Bildpausen nichts sprengen. */
-function springStep(s, target, dt, stiffness = 190, damping = 17) {
-	const steps = Math.max(1, Math.ceil(dt / .008));
-	const h = dt / steps;
-	for (let i = 0; i < steps; i++) {
-		s.v += (stiffness * (target - s.x) - damping * s.v) * h;
-		s.x += s.v * h;
-	}
-}
-/** Weich auf einen Wert zulaufen, unabhängig von der Bildrate. */
-var approach = (x, target, rate, dt) => x + (target - x) * (1 - Math.exp(-rate * dt));
-var clamp$1 = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 // src/features/tuner/scene-poly.ts
 /**
 * Polyphon-Szene im Retro-LED-Stil: je Saite eine senkrechte LED-Säule von -50 bis +50 Cent mit Lampe oben.
@@ -6325,7 +6304,11 @@ function createPolyScene() {
 	let boot = 0;
 	let wave = -1;
 	let allOk = false;
+	let labels = [];
 	return {
+		setLabels(l) {
+			labels = l;
+		},
 		update(dt, input, ok) {
 			time += dt;
 			boot = Math.min(2, boot + dt / 1.2);
@@ -6367,8 +6350,12 @@ function createPolyScene() {
 		draw(g, w, h) {
 			const n = Math.max(1, cols.length);
 			const cw = w / n;
-			const top = h * .2;
-			const pitch = (h - 14 - top) / 14;
+			const top = h * .17;
+			const bot = h * .8;
+			g.font = `700 ${Math.round(Math.min(cw * .34, h * .1))}px ui-monospace,monospace`;
+			g.textAlign = "center";
+			g.textBaseline = "middle";
+			const pitch = (bot - top) / 14;
 			const r = Math.min(pitch * .34, cw * .14);
 			cols.forEach((c, i) => {
 				const x = (i + .5) * cw;
@@ -6376,7 +6363,12 @@ function createPolyScene() {
 				const at = MID$1 - clamp$1(c.pos.x, -55, 55) / STEP$1;
 				const hueNow = c.ok > .5 ? 135 : ledHue(c.pos.x);
 				const lampOn = Math.max(c.ok, live ? .35 * c.level : 0, wave >= 0 ? Math.max(0, 1 - Math.abs(i / n - (wave - .3)) * 5) : 0);
-				drawLed(g, x, h * .09, r * 1.7, c.ok > .5 || wave >= 0 ? 135 : 45, lampOn);
+				const lab = labels[i];
+				if (lab) {
+					g.fillStyle = c.ok > .5 ? "hsla(135,90%,60%,.95)" : live ? `hsla(${ledHue(c.pos.x)},95%,60%,${.45 + .5 * c.level})` : "rgba(255,200,150,.28)";
+					g.fillText(lab, x, h * .915);
+				}
+				drawLed(g, x, h * .075, r * 1.7, c.ok > .5 || wave >= 0 ? 135 : 45, lampOn);
 				for (let k = 0; k < ROWS; k++) {
 					const cents = (MID$1 - k) * STEP$1;
 					let on = 0;
@@ -6432,7 +6424,6 @@ function createSingleScene() {
 	};
 	let shown = null;
 	return {
-		heightFor: (w) => Math.round(Math.min(450, w * 1.02)),
 		update(dt, inp) {
 			input = inp;
 			time += dt;
@@ -6492,10 +6483,12 @@ function createSingleScene() {
 			g.font = `600 ${Math.round(w * .028)}px ui-monospace,monospace`;
 			g.textAlign = "center";
 			g.textBaseline = "middle";
-			g.fillText("IN TUNE", cx, ly + lr * 3.6);
-			const p = w * .062;
+			g.textAlign = "left";
+			g.fillText("IN TUNE", cx + lr * 3, ly);
+			g.textAlign = "center";
+			const p = Math.min(w * .062, h * .068);
 			const x0 = cx - 4.7 * p;
-			const y0 = h * .17;
+			const y0 = h * .19;
 			const r = p * .4;
 			const lit = (v) => v * (.25 + .75 * lvl);
 			const letter = shown?.letter ?? "-";
@@ -6518,26 +6511,24 @@ function createSingleScene() {
 			g.textBaseline = "alphabetic";
 			const rc = Math.round(clamp$1(input.cents, -99, 99));
 			g.fillStyle = live ? `hsla(${hueNow},90%,62%,${.55 + .4 * lvl})` : "rgba(255,255,255,.2)";
-			g.fillText(live ? `${rc > 0 ? "+" : ""}${rc} CENT` : "-- CENT", cx, h * .77);
+			g.fillText(live ? `${rc > 0 ? "+" : ""}${rc} CENT` : "-- CENT", cx, h * .75);
 			const mx0 = w * .06;
 			const mw = w * .88;
 			const pitch = mw / 40;
 			const mr = Math.max(3, pitch * .4);
-			const my = h * .88;
+			const my = h * .86;
 			const at = MID + clamp$1(cents, -55, 55) / STEP;
-			if (input.strobe) {
-				for (let row = 0; row < 2; row++) {
-					const dir = row === 0 ? 1 : -1;
-					const per = row === 0 ? 4 : 3;
-					const off = phase * dir * (row === 0 ? 1 : 1.5);
-					for (let i = 0; i < N; i++) {
-						const k = ((i + off) % per + per) % per;
-						const on = k < 1 ? 1 : k < 2 ? .35 : 0;
-						drawLed(g, mx0 + i * pitch, my - mr * 1.8 + row * mr * 3.6, mr, hueNow, live ? on * lvl : 0);
-					}
+			if (input.strobe) for (let row = 0; row < 2; row++) {
+				const dir = row === 0 ? 1 : -1;
+				const per = row === 0 ? 4 : 3;
+				const off = phase * dir * (row === 0 ? 1 : 1.5);
+				for (let i = 0; i < N; i++) {
+					const k = ((i + off) % per + per) % per;
+					const on = k < 1 ? 1 : k < 2 ? .35 : 0;
+					drawLed(g, mx0 + i * pitch, my - mr * 1.8 + row * mr * 3.6, mr, hueNow, live ? on * lvl : 0);
 				}
-				drawLed(g, cx, my - mr * 5, mr * 1.1, okHue, okAmt);
-			} else for (let i = 0; i < N; i++) {
+			}
+			else for (let i = 0; i < N; i++) {
 				const c = (i - MID) * STEP;
 				let on = 0;
 				if (live) {
@@ -6566,56 +6557,87 @@ function createSingleScene() {
 	};
 }
 // src/features/tuner/view.ts
-/** Stimmgerät: polyphon und chromatisch, Nadel und Strobe. */
+/**
+* Stimmgerät als Effektpedal: Fußschalter schaltet das Mikrofon, der Drehregler wählt Polyphonic oder Chromatic,
+* der kleine Taster wechselt im Chromatic-Modus zwischen Nadel und Strobe. Die Anzeige zeichnet live ins Fenster.
+*/
 var tuningNotes = (id) => {
 	const t = TUNINGS[id];
 	return t ? t[1] : TUNINGS["guitar-standard"][1];
 };
+/** Unsichtbare Bedienfläche über einem Teil des Pedals, in Prozent der Pedalgröße */
+var hitStyle = (r) => {
+	const [x0, y0, x1, y1] = fraction(r);
+	return `left:${x0 * 100}%;top:${y0 * 100}%;width:${(x1 - x0) * 100}%;height:${(y1 - y0) * 100}%`;
+};
+var buzz = (ms) => {
+	try {
+		navigator.vibrate?.(ms);
+	} catch {}
+};
 function createTunerView({ audio }) {
 	return async function viewTuner() {
-		audio.warm();
 		setTop(`<h1>Stimmen</h1>`);
 		const tun = Object.hasOwn(TUNINGS, S.tuning) ? S.tuning : "guitar-standard";
-		main.innerHTML = `<div style="margin-top:14px"><select class="inp" id="tu">${Object.entries(TUNINGS).map(([k, [l]]) => `<option value="${k}"${k === tun ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+		main.innerHTML = `<div style="margin-top:14px"><select class="inp" id="tu" aria-label="Stimmung">${Object.entries(TUNINGS).map(([k, [l]]) => `<option value="${k}"${k === tun ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
     <div class="tuner" id="tn">
-      <div class="seg" id="tm" style="margin:12px auto 0;max-width:320px"><button data-m="poly">Polyphonic</button><button data-m="single">Chromatic</button></div>
-      <div class="pt poly" id="ptw"><canvas id="pcv" aria-label="Polyphonic-Anzeige: eine schwingende Saite pro Spalte, der Punkt oben bedeutet zu hoch, unten zu tief"></canvas></div>
-      <div class="poly" id="py"></div>
-      <div class="hz num poly" id="pst" style="margin-top:10px">Alle Saiten zusammen anschlagen</div>
-      <div class="seg single" id="tv" style="margin:10px auto 0;max-width:260px"><button data-v="needle">Nadel</button><button data-v="strobe">Strobe</button></div>
-      <div class="pt single" id="pts"><canvas id="pcs" aria-label="Stimmgerät: Zifferblatt mit Nadel und Notenname, die Nadel zeigt nach rechts bei zu hohem und nach links bei zu tiefem Ton"></canvas></div>
-      <div class="hz num single" id="hz">Mikrofon starten und eine Saite anschlagen</div>
-      <div class="strings single" id="ss"></div>
-      <button class="btn pri big" id="go" style="margin-top:12px">Mikrofon starten</button>
-      <p class="help" style="margin-top:8px">Saite antippen spielt den Zielton. Das Mikrofon wird nur hier benutzt.</p>
+      <div class="pedal" id="pd">
+        <canvas id="pcv" role="img" aria-label="Stimmpedal mit LED-Anzeige"></canvas>
+        <button class="hit" id="kn" role="switch" aria-checked="false" style="${hitStyle(PEDAL_HITS.knob)}"></button>
+        <button class="hit" id="vb" style="${hitStyle(PEDAL_HITS.button)}"></button>
+        <button class="hit" id="ft" aria-pressed="false" style="${hitStyle(PEDAL_HITS.foot)}"></button>
+      </div>
+      <div class="hz num poly" id="pst">Alle Saiten zusammen anschlagen</div>
+      <div class="hz num single" id="hz">Eine Saite anschlagen</div>
+      <p class="help">Fußschalter: Mikrofon an und aus. Drehregler: Polyphonic oder Chromatic. Taster VIEW: Nadel oder Strobe. Das Mikrofon wird nur hier benutzt.</p>
     </div>`;
 		const off = 12 * Math.log2(440 / S.a4);
-		let target = null;
 		const currentTuning = () => $("#tu").value;
 		const notesNow = () => tuningNotes(currentTuning());
-		const drawStrings = () => {
-			const notes = notesNow();
-			$("#ss").style.gridTemplateColumns = `repeat(${Math.max(1, notes.length)},1fr)`;
-			$("#ss").innerHTML = notes.map((n, i) => {
-				const m = nameToMidi(n);
-				return `<button data-m="${m}" data-i="${i}">${esc(noteName(m % 12, {
-					german: S.german,
-					flat: false
-				}))}<small>${n}</small></button>`;
-			}).join("");
-		};
-		drawStrings();
 		let tuner = null;
-		const modeNow = () => notesNow().length >= 2 && S["tunerMode"] !== "single" ? "poly" : "single";
+		const canPoly = () => notesNow().length >= 2;
+		const modeNow = () => canPoly() && S["tunerMode"] !== "single" ? "poly" : "single";
+		const viewNow = () => S["tunerView"] === "strobe" ? "strobe" : "needle";
 		const freqsNow = () => notesNow().map((n) => S.a4 * Math.pow(2, (nameToMidi(n) - 69) / 12));
+		const label = (m) => noteName(m % 12, {
+			german: S.german,
+			flat: false
+		});
+		const pedal = createPedal();
+		const ps = {
+			mode: modeNow() === "single" ? 1 : 0,
+			foot: 0,
+			button: 0,
+			mic: 0,
+			needle: 0,
+			strobe: 0
+		};
+		let footDown = false;
+		let buttonDown = false;
+		let power = 0;
 		let lastSt = [];
 		const polyOk = [];
-		const polyScene = createPolyScene();
-		const polyDevice = createDevice("polyphonic");
-		const singleDevice = createDevice("chromatic");
-		const fitCanvas = (cv, heightFor) => {
+		const polyHold = [];
+		let polyScene = createPolyScene();
+		let sNote = null;
+		let sCents = 0;
+		let sSeen = 0;
+		let sRms = 0;
+		const sHold = createTuneHold(250);
+		let singleScene = createSingleScene();
+		const noteLabel = (m) => {
+			if (m == null) return null;
+			const nm = label(m);
+			const acc = nm.length > 1 ? /[#♯]/.test(nm[1] ?? "") ? "#" : "b" : "";
+			return {
+				letter: nm[0] ?? "",
+				acc,
+				octave: Math.floor(m / 12) - 1
+			};
+		};
+		const fitCanvas = (cv) => {
 			const w = cv.clientWidth || 320;
-			const h = heightFor(w);
+			const h = Math.round(w * PEDAL_ASPECT);
 			const d = Math.min(2, window.devicePixelRatio || 1);
 			cv.style.height = h + "px";
 			if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) {
@@ -6631,95 +6653,99 @@ function createTunerView({ audio }) {
 				h
 			};
 		};
-		const drawMatrix = (dt) => {
-			const cv = $opt("#pcv");
-			if (!cv) return;
-			const f = fitCanvas(cv, (w) => Math.round(w * deviceAspect("polyphonic")));
-			if (!f) return;
-			const pw = deviceWindow("polyphonic");
-			const py = $opt("#py");
-			if (py) {
-				py.style.maxWidth = "420px";
-				py.style.margin = "0 auto";
-				py.style.width = f.w * (pw[2] - pw[0]) + "px";
-				py.style.padding = "0";
-				py.style.gap = "0";
-			}
-			const now = performance.now();
-			polyScene.update(dt, lastSt.map((x) => ({
-				cents: x.cents,
-				live: x.live,
-				age: now - x.seen
-			})), polyOk);
-			polyDevice.draw(f.g, f.w, f.h, (g, iw, ih) => polyScene.draw(g, iw, ih));
+		/** Pedal so groß wie möglich, aber der Fußschalter soll ohne Scrollen sichtbar bleiben. */
+		const sizePedal = () => {
+			const pd = $opt("#pd");
+			const tn = $opt("#tn");
+			if (!pd || !tn) return;
+			const fit = (window.innerHeight - 170) / PEDAL_ASPECT;
+			pd.style.width = Math.round(Math.min(tn.clientWidth || 360, 440, Math.max(270, fit))) + "px";
 		};
-		const drawPoly = () => {
-			const nt = notesNow();
-			$("#py").style.gridTemplateColumns = `repeat(${Math.max(1, nt.length)},1fr)`;
-			$("#py").innerHTML = nt.map((n, i) => {
-				const m = nameToMidi(n);
-				return `<div class="pcol" data-i="${i}"><button class="pn" data-m="${m}">${esc(noteName(m % 12, {
-					german: S.german,
-					flat: false
-				}))}<small>${n}</small></button><div class="pc num">·</div></div>`;
-			}).join("");
-			lastSt = [];
+		const drawOff = (g, w, h) => {
+			const a = 1 - power;
+			if (a <= .01) return;
+			g.fillStyle = `rgba(1,1,2,${.86 * a})`;
+			g.fillRect(0, 0, w, h);
+			g.textAlign = "center";
+			g.textBaseline = "middle";
+			g.fillStyle = `rgba(255,120,60,${.5 * a})`;
+			g.font = `700 ${Math.round(w * .07)}px ui-monospace,monospace`;
+			g.fillText("MIC OFF", w / 2, h * .44);
+			g.fillStyle = `rgba(255,255,255,${.32 * a})`;
+			g.font = `600 ${Math.round(w * .04)}px system-ui,sans-serif`;
+			g.fillText("Fußschalter drücken", w / 2, h * .6);
 		};
-		let sNote = null;
-		let sCents = 0;
-		let sSeen = 0;
-		let sRms = 0;
-		let sOk = false;
-		const sHold = createTuneHold(250);
-		const polyHold = [];
 		let sAnim = 0;
 		let sT0 = 0;
-		const singleScene = createSingleScene();
-		const noteLabel = (m) => {
-			if (m == null) return null;
-			const nm = noteName(m % 12, {
-				german: S.german,
-				flat: false
-			});
-			const acc = nm.length > 1 ? /[#♯]/.test(nm[1] ?? "") ? "#" : "b" : "";
-			return {
-				letter: nm[0] ?? "",
-				acc,
-				octave: Math.floor(m / 12) - 1
-			};
-		};
-		const drawSingle = (dt) => {
-			const cv = $opt("#pcs");
-			if (!cv) return;
-			const f = fitCanvas(cv, (w) => Math.round(w * deviceAspect("chromatic")));
-			if (!f) return;
-			const present = sNote != null && performance.now() - sSeen < 450;
-			sOk = sHold.update(sCents, present, performance.now());
-			singleScene.update(dt, {
-				note: noteLabel(sNote),
-				cents: sCents,
-				present,
-				level: sRms,
-				ok: sOk,
-				strobe: S["tunerView"] === "strobe"
-			});
-			singleDevice.draw(f.g, f.w, f.h, (g, iw, ih) => singleScene.draw(g, iw, ih));
-		};
 		const frame = (t) => {
 			sAnim = requestAnimationFrame(frame);
 			const dt = Math.min(.1, (t - (sT0 || t)) / 1e3);
 			sT0 = t;
-			const tn = $opt("#tn");
-			if (!tn) return;
-			if (tn.dataset["mode"] === "poly") drawMatrix(dt);
-			else drawSingle(dt);
+			const cv = $opt("#pcv");
+			if (!cv) return;
+			const f = fitCanvas(cv);
+			if (!f) return;
+			const now = performance.now();
+			const goal = modeNow() === "single" ? 1 : 0;
+			ps.mode = goal > ps.mode ? Math.min(goal, ps.mode + dt / .22) : Math.max(goal, ps.mode - dt / .22);
+			ps.foot = approach(ps.foot, footDown ? 1 : 0, 40, dt);
+			ps.button = approach(ps.button, buttonDown ? 1 : 0, 40, dt);
+			ps.mic = approach(ps.mic, tuner ? 1 : 0, 25, dt);
+			const single = ps.mode >= .5;
+			ps.needle = approach(ps.needle, single && viewNow() === "needle" ? 1 : 0, 25, dt);
+			ps.strobe = approach(ps.strobe, single && viewNow() === "strobe" ? 1 : 0, 25, dt);
+			power = approach(power, tuner ? 1 : 0, tuner ? 10 : 6, dt);
+			const blank = 1 - clamp$1(Math.abs(ps.mode - .5) * 2.6, 0, 1);
+			if (single) {
+				const present = sNote != null && now - sSeen < 450;
+				singleScene.update(dt, {
+					note: noteLabel(sNote),
+					cents: sCents,
+					present,
+					level: sRms,
+					ok: sHold.update(sCents, present, now),
+					strobe: viewNow() === "strobe"
+				});
+			} else polyScene.update(dt, notesNow().map((_, i) => {
+				const x = lastSt[i];
+				return x ? {
+					cents: x.cents,
+					live: x.live,
+					age: now - x.seen
+				} : {
+					cents: 0,
+					live: false,
+					age: 1e400
+				};
+			}), polyOk);
+			pedal.draw(f.g, f.w, f.h, ps, (g, iw, ih) => {
+				if (single) singleScene.draw(g, iw, ih);
+				else polyScene.draw(g, iw, ih);
+				if (blank > .01) {
+					g.fillStyle = `rgba(1,1,2,${blank})`;
+					g.fillRect(0, 0, iw, ih);
+				}
+				drawOff(g, iw, ih);
+			});
 		};
-		const applyMode = () => {
+		const updateControls = () => {
 			const md = modeNow();
 			$("#tn").dataset["mode"] = md;
-			$$("#tm button").forEach((b) => b.classList.toggle("on", b.dataset["m"] === md));
-			$("#tm").style.display = notesNow().length >= 2 ? "" : "none";
-			if (md === "poly") drawPoly();
+			const kn = $("#kn");
+			kn.setAttribute("aria-checked", md === "single" ? "true" : "false");
+			kn.setAttribute("aria-label", `Drehregler Modus: ${md === "single" ? "Chromatic" : "Polyphonic"}. An heißt Chromatic, Pfeiltasten drehen.`);
+			if (canPoly()) kn.removeAttribute("aria-disabled");
+			else kn.setAttribute("aria-disabled", "true");
+			const vb = $("#vb");
+			vb.setAttribute("aria-label", `Taster VIEW: Anzeige ${viewNow() === "strobe" ? "Strobe" : "Nadel"}. Drücken wechselt zwischen Nadel und Strobe.`);
+			vb.setAttribute("aria-pressed", viewNow() === "strobe" ? "true" : "false");
+			const ft = $("#ft");
+			ft.setAttribute("aria-pressed", tuner ? "true" : "false");
+			ft.setAttribute("aria-label", tuner ? "Fußschalter: Mikrofon ausschalten" : "Fußschalter: Mikrofon einschalten");
+		};
+		const setupPoly = () => {
+			polyScene.setLabels(notesNow().map((n) => label(nameToMidi(n))));
+			lastSt = [];
 		};
 		const onPoly = (st) => {
 			lastSt = st;
@@ -6727,16 +6753,7 @@ function createTunerView({ audio }) {
 				const h = polyHold[i] ??= createTuneHold(350);
 				polyOk[i] = h.update(x.cents, x.live, performance.now());
 			});
-			const cols = $$("#py .pcol");
-			let all = st.length > 0;
-			st.forEach((x, i) => {
-				const c = cols[i];
-				if (!c) return;
-				const ok = polyOk[i] === true;
-				c.className = "pcol" + (x.live ? ok ? " ok" : Math.abs(x.cents) <= 15 ? " near" : " far" : "");
-				$(".pc", c).textContent = x.live ? (x.cents > 0 ? "+" : "") + Math.round(x.cents) : "·";
-				if (!(x.live && ok)) all = false;
-			});
+			const all = st.length > 0 && st.every((x, i) => x.live && polyOk[i]);
 			$("#pst").textContent = all ? "Alle Saiten gestimmt ✓" : st.some((x) => x.live) ? "Rot: noch nicht gestimmt. Höher heißt zu hoch." : "Alle Saiten zusammen anschlagen";
 			$("#pst").style.color = all ? "var(--os-color-success)" : "";
 		};
@@ -6746,119 +6763,140 @@ function createTunerView({ audio }) {
 			sSeen = performance.now();
 			sRms = rms || 0;
 			const m = midi + off;
-			const goal = pickGoal(m, notesNow().map(nameToMidi), target);
+			const goal = pickGoal(m, notesNow().map(nameToMidi));
 			const cents = centsFrom(m, goal);
 			const hzv = S.a4 * Math.pow(2, (m - 69) / 12);
 			sNote = goal;
 			sCents = cents;
 			hz.textContent = `${hzv.toFixed(1)} Hz · ${cents > 0 ? "+" : ""}${Math.round(cents)} Cent`;
-			$$("#ss button").forEach((b) => b.classList.toggle("on", +(b.dataset["m"] ?? 0) === goal && Math.abs(cents) <= 5));
 		};
 		const startTuner = async () => {
-			tuner = modeNow() === "poly" ? audio.createPolyphonicTuner(freqsNow, onPoly) : audio.createChromaticTuner(onPitch, freqsNow);
-			await tuner.start();
-			$("#go").textContent = "Stoppen";
+			const t = modeNow() === "poly" ? audio.createPolyphonicTuner(freqsNow, onPoly) : audio.createChromaticTuner(onPitch, freqsNow);
+			tuner = t;
+			try {
+				await t.start();
+			} catch (e) {
+				if (tuner === t) tuner = null;
+				throw e;
+			}
+			polyScene = createPolyScene();
+			singleScene = createSingleScene();
+			setupPoly();
+			updateControls();
 			keepAwake(true);
+		};
+		const stopTuner = () => {
+			tuner?.stop();
+			tuner = null;
+			updateControls();
+			keepAwake(false);
+		};
+		const showMicError = () => {
+			$("#pst").textContent = hz.textContent = "Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Browsers erlauben.";
 		};
 		const restartTuner = async () => {
 			if (!tuner) return;
-			tuner.stop();
-			tuner = null;
+			stopTuner();
 			try {
 				await startTuner();
 			} catch {
-				$("#go").textContent = "Mikrofon starten";
+				updateControls();
 			}
 		};
-		$("#tm").onclick = (e) => {
-			const b = e.target.closest("[data-m]");
-			if (!b) return;
-			save({ tunerMode: b.dataset["m"] });
-			applyMode();
+		const setMode = (md) => {
+			if (!canPoly() || md === modeNow()) return;
+			save({ tunerMode: md });
+			buzz(8);
+			updateControls();
+			if (md === "poly") setupPoly();
 			restartTuner();
 		};
-		$("#tu").onchange = (e) => {
-			save({ tuning: e.target.value });
-			target = null;
-			drawStrings();
-			applyMode();
-			restartTuner();
+		const ft = $("#ft");
+		ft.onpointerdown = () => footDown = true;
+		ft.onpointerup = ft.onpointercancel = ft.onpointerleave = () => footDown = false;
+		ft.onkeydown = (e) => {
+			if (e.key === " " || e.key === "Enter") footDown = true;
 		};
-		let refT;
-		const playRef = (midi) => {
-			const was = !!tuner;
+		ft.onkeyup = () => footDown = false;
+		ft.onclick = async () => {
+			buzz(15);
+			footDown = false;
+			ps.foot = 1;
 			if (tuner) {
-				tuner.stop();
-				tuner = null;
-				keepAwake(false);
-				$("#go").textContent = "Mikrofon starten";
-			}
-			audio.audioMode("playback");
-			audio.ac();
-			audio.refTone(midi);
-			clearTimeout(refT);
-			if (was) refT = setTimeout(async () => {
-				if (!tuner && $opt("#go")) try {
-					await startTuner();
-				} catch {}
-			}, 3800);
-		};
-		$("#py").onclick = (e) => {
-			const b = e.target.closest(".pn");
-			if (b) playRef(+(b.dataset["m"] ?? 0) - off);
-		};
-		applyMode();
-		$("#ss").onclick = (e) => {
-			const b = e.target.closest("[data-m]");
-			if (!b) return;
-			target = +(b.dataset["m"] ?? 0);
-			$$("#ss button").forEach((x) => x.classList.toggle("hit", x === b));
-			playRef(target - off);
-		};
-		const drawTv = () => $$("#tv button").forEach((b) => b.classList.toggle("on", b.dataset["v"] === (S["tunerView"] || "needle")));
-		$("#tv").onclick = (e) => {
-			const b = e.target.closest("[data-v]");
-			if (!b) return;
-			save({ tunerView: b.dataset["v"] });
-			drawTv();
-		};
-		drawTv();
-		sAnim = requestAnimationFrame(frame);
-		$("#go").onclick = async () => {
-			if (tuner) {
-				tuner.stop();
-				tuner = null;
-				$("#go").textContent = "Mikrofon starten";
-				keepAwake(false);
+				stopTuner();
 				return;
 			}
 			try {
 				await startTuner();
 			} catch {
-				tuner = null;
-				$("#pst").textContent = hz.textContent = "Kein Zugriff aufs Mikrofon. Bitte in den Einstellungen des Browsers erlauben.";
+				updateControls();
+				showMicError();
 			}
 		};
+		const kn = $("#kn");
+		let drag = null;
+		kn.onpointerdown = (e) => {
+			drag = {
+				x: e.clientX,
+				moved: false
+			};
+			kn.setPointerCapture(e.pointerId);
+		};
+		kn.onpointermove = (e) => {
+			if (!drag) return;
+			const dx = e.clientX - drag.x;
+			if (Math.abs(dx) < 10) return;
+			drag.moved = true;
+			setMode(dx > 0 ? "single" : "poly");
+		};
+		kn.onpointerup = kn.onpointercancel = () => {
+			setTimeout(() => drag = null, 0);
+		};
+		kn.onclick = () => {
+			if (drag?.moved) return;
+			setMode(modeNow() === "poly" ? "single" : "poly");
+		};
+		kn.onkeydown = (e) => {
+			if (e.key === "ArrowRight" || e.key === "ArrowUp") setMode("single");
+			else if (e.key === "ArrowLeft" || e.key === "ArrowDown") setMode("poly");
+			else return;
+			e.preventDefault();
+		};
+		const vb = $("#vb");
+		vb.onpointerdown = () => buttonDown = true;
+		vb.onpointerup = vb.onpointercancel = vb.onpointerleave = () => buttonDown = false;
+		vb.onclick = () => {
+			buzz(8);
+			ps.button = 1;
+			save({ tunerView: viewNow() === "strobe" ? "needle" : "strobe" });
+			updateControls();
+		};
+		$("#tu").onchange = (e) => {
+			save({ tuning: e.target.value });
+			setupPoly();
+			updateControls();
+			restartTuner();
+		};
+		sizePedal();
+		window.addEventListener("resize", sizePedal);
+		setupPoly();
+		updateControls();
+		sAnim = requestAnimationFrame(frame);
 		setTimeout(async () => {
-			if (tuner || !$opt("#go")) return;
+			if (tuner || !$opt("#ft")) return;
 			try {
 				await startTuner();
-				if (audio.ac().state !== "running") {
-					tuner?.stop();
-					tuner = null;
-					$("#go").textContent = "Mikrofon starten";
-					keepAwake(false);
-				}
+				if (audio.ac().state !== "running") stopTuner();
 			} catch {
 				tuner = null;
-				const go = $opt("#go");
-				if (go) go.textContent = "Mikrofon starten";
+				if ($opt("#ft")) updateControls();
 			}
 		}, 0);
 		onLeave(() => {
-			clearTimeout(refT);
 			tuner?.stop();
+			tuner = null;
 			cancelAnimationFrame(sAnim);
+			window.removeEventListener("resize", sizePedal);
 			keepAwake(false);
 		});
 	};
