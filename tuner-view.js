@@ -1,6 +1,6 @@
 // Stimmgerät: polyphonic, chromatic, Nadel und Strobe. Die Umsetzung liegt in src/features/tuner (über bundle/core.js).
-import { createTunerView } from './bundle/core.js?v=110';
-import { ac, audioMode, ChromaticTuner, PolyphonicTuner, refTone, warm } from './audio.js?v=110';
+import { createTunerView } from './bundle/core.js?v=111';
+import { ac, audioMode, ChromaticTuner, PolyphonicTuner, refTone, warm } from './audio.js?v=111';
 
 export const viewTuner = createTunerView({
   audio: {

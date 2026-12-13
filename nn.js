@@ -1,8 +1,8 @@
 // Neuronale Beat-Erkennung (Beat This!, MIT-Lizenz) als freiwilliger Download. Die Umsetzung liegt in src/ai.
 // Modelle liegen auf Hugging Face (festgeschriebene Version, Prüfsumme wird kontrolliert) und werden im Browser-Speicher
 // (Cache Storage und IndexedDB) abgelegt. Es wird nur die Modelldatei geladen, keine Daten von dir gesendet.
-import { mb } from './bundle/core.js?v=110';
-import { ai } from './ai.js?v=110';
+import { mb } from './bundle/core.js?v=111';
+import { ai } from './ai.js?v=111';
 
 export { mb };
 export const MODELS = ai.models.models;
