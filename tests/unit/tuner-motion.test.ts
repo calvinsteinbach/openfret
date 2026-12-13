@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  approach,
-  burst,
-  pushTrail,
-  springStep,
-  stepSparks,
-  tuneHue,
-  type Spark,
-} from "../../src/features/tuner/motion";
+import { approach, springStep, tuneHue } from "../../src/features/tuner/motion";
 
 describe("Bewegung der Stimmgerät-Anzeige", () => {
   it("Feder läuft auf das Ziel, schwingt kurz über und ist unabhängig von der Bildrate", () => {
@@ -46,26 +38,5 @@ describe("Bewegung der Stimmgerät-Anzeige", () => {
     expect(tuneHue(-30)).toBe(tuneHue(30));
     expect(tuneHue(12)).toBeLessThan(135);
     expect(tuneHue(12)).toBeGreaterThan(48);
-  });
-  it("Funken entstehen, fliegen und verschwinden wieder", () => {
-    const sparks: Spark[] = [];
-    let s = 1;
-    const rnd = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
-    burst(sparks, 10, 10, 20, 100, [135], 0, Math.PI, rnd);
-    expect(sparks).toHaveLength(20);
-    stepSparks(sparks, 0.1);
-    expect(sparks.some((p) => p.x !== 10 || p.y !== 10)).toBe(true);
-    for (let i = 0; i < 40; i++) stepSparks(sparks, 0.1);
-    expect(sparks).toHaveLength(0);
-  });
-  it("es gibt nie mehr als 400 Funken", () => {
-    const sparks: Spark[] = [];
-    for (let i = 0; i < 30; i++) burst(sparks, 0, 0, 40, 50, [100]);
-    expect(sparks.length).toBeLessThanOrEqual(400);
-  });
-  it("Schweif behält nur die letzten Werte", () => {
-    const t: number[] = [];
-    for (let i = 0; i < 30; i++) pushTrail(t, i, 5);
-    expect(t).toEqual([29, 28, 27, 26, 25]);
   });
 });

@@ -124,7 +124,7 @@ export function createTunerView({ audio }: TunerViewDeps) {
       const cv = $opt<HTMLCanvasElement>("#pcv");
       if (!cv) return;
       const f = fitCanvas(cv, (w) =>
-        Math.round(Math.min(300, Math.max(220, w * 0.72))),
+        Math.round(Math.min(230, Math.max(180, w * 0.55))),
       );
       if (!f) return;
       const py = $opt("#py");
