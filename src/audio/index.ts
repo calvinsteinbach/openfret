@@ -30,3 +30,5 @@ export { analyseBeats } from "./dsp/beat-tracking";
 export type { BeatAnalysis, BeatAnalysisResult } from "./dsp/beat-tracking";
 export { createBeatDetector } from "./BeatDetector";
 export type { WorkerLike } from "./BeatDetector";
+export { decodeTrack, summarizePcm } from "./decode";
+export type { DecodedTrack, PcmSource } from "./decode";
