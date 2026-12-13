@@ -68,7 +68,6 @@ export function createPolyScene(): PolyScene {
       }
     },
     draw(g, w, h) {
-      g.clearRect(0, 0, w, h);
       const n = Math.max(1, cols.length);
       const cw = w / n;
       const top = h * 0.2;

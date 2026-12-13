@@ -48,3 +48,6 @@ Nach dem Vorbild guter Tuner (Median gegen Ausreißer, Note-Lock mit Bestätigun
 
 ## E16: Retro-LED-Anzeige
 Die Anzeige ist ein LED-Gerät: Notenname als Punktmatrix, LED-Zeile von -50 bis +50 Cent mit weich gleitender Marke, Lampen für zu tief, gestimmt und zu hoch, beim Einschalten ein Lichtlauf, im Leerlauf ein Scanner. Strobe als zwei gegenläufige LED-Ketten, die bei gestimmtem Ton stehen bleiben. Polyphon: eine LED-Säule je Saite mit Lampe oben und einer Lichtwelle, wenn alle gestimmt sind. Zeichner und Zeichensatz in led.ts.
+
+## E17: Gerät statt Fläche
+Das Stimmgerät wird wie ein echtes Gerät gezeichnet (device.ts): gebürstetes Graphitgehäuse mit Fase, Schrauben, Siebdruck, eingelassenes Fenster mit Glasreflex. Gehäuse und Glas werden einmal pro Größe vorgerendert, die Szenen zeichnen nur ins Fenster. LEDs haben Fassung, Linse mit Glanzpunkt, weißglühenden Kern und Schein (led.ts). Es sind reine Canvas-Zeichnungen, keine Bilder.

@@ -58,7 +58,7 @@ export function createSingleScene(): SingleScene {
   let shown: SingleInput["note"] = null;
 
   return {
-    heightFor: (w) => Math.round(Math.min(380, w * 0.9)),
+    heightFor: (w) => Math.round(Math.min(450, w * 1.02)),
     update(dt, inp) {
       input = inp;
       time += dt;
@@ -83,7 +83,6 @@ export function createSingleScene(): SingleScene {
       phase += speed * dt;
     },
     draw(g, w, h) {
-      g.clearRect(0, 0, w, h);
       const cx = w / 2;
       const cents = pos.x;
       const live = lvl > 0.03;

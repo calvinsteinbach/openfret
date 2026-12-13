@@ -40,7 +40,10 @@ export function glyphDots(glyph: string | undefined): [number, number][] {
   return out;
 }
 
-/** Eine LED: dunkel eingelassen, bei Helligkeit > 0 mit Kern und Schein (additiv). */
+/**
+ * Eine LED wie im Gerät: eingelassene Fassung, Linse mit Glanzpunkt. Leuchtend mit weißglühendem Kern, gesättigtem Rand
+ * und Schein (additiv). Aus: dunkle, leicht getönte Linse.
+ */
 export function drawLed(
   g: CanvasRenderingContext2D,
   x: number,
@@ -49,28 +52,49 @@ export function drawLed(
   hue: number,
   on: number,
 ): void {
-  g.fillStyle = "rgba(255,255,255,.07)";
+  const h = hue.toFixed(0);
+  // Fassung
+  g.fillStyle = "rgba(0,0,0,.85)";
   g.beginPath();
-  g.arc(x, y, r, 0, Math.PI * 2);
+  g.arc(x, y, r * 1.22, 0, Math.PI * 2);
   g.fill();
-  if (on <= 0.02) return;
-  const a = Math.min(1, on);
-  g.fillStyle = `hsla(${hue.toFixed(0)},95%,${55 + 10 * a}%,${(0.35 + 0.65 * a).toFixed(3)})`;
+  g.strokeStyle = "rgba(255,255,255,.08)";
+  g.lineWidth = 1;
   g.beginPath();
-  g.arc(x, y, r, 0, Math.PI * 2);
-  g.fill();
-  g.globalCompositeOperation = "lighter";
-  const gr = g.createRadialGradient(x, y, 0, x, y, r * 2.5);
-  gr.addColorStop(
-    0,
-    `hsla(${hue.toFixed(0)},100%,60%,${(0.38 * a).toFixed(3)})`,
-  );
-  gr.addColorStop(1, `hsla(${hue.toFixed(0)},100%,60%,0)`);
-  g.fillStyle = gr;
+  g.arc(x, y + 0.5, r * 1.22, 0.15, Math.PI - 0.15);
+  g.stroke();
+  const a = Math.min(1, Math.max(0, on));
+  if (a <= 0.02) {
+    g.fillStyle = `hsl(${h},35%,13%)`;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  } else {
+    const core = g.createRadialGradient(x - r * 0.15, y - r * 0.15, 0, x, y, r);
+    core.addColorStop(0, `hsl(${h},100%,${70 + 22 * a}%)`);
+    core.addColorStop(0.5, `hsl(${h},100%,${48 + 12 * a}%)`);
+    core.addColorStop(1, `hsl(${h},90%,${22 + 18 * a}%)`);
+    g.globalAlpha = 0.45 + 0.55 * a;
+    g.fillStyle = core;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "lighter";
+    const bloom = g.createRadialGradient(x, y, 0, x, y, r * 2.8);
+    bloom.addColorStop(0, `hsla(${h},100%,60%,${(0.42 * a).toFixed(3)})`);
+    bloom.addColorStop(1, `hsla(${h},100%,60%,0)`);
+    g.fillStyle = bloom;
+    g.beginPath();
+    g.arc(x, y, r * 2.8, 0, Math.PI * 2);
+    g.fill();
+    g.globalCompositeOperation = "source-over";
+  }
+  // Glanzpunkt der Linse
+  g.fillStyle = `rgba(255,255,255,${(0.16 + 0.3 * a).toFixed(3)})`;
   g.beginPath();
-  g.arc(x, y, r * 2.5, 0, Math.PI * 2);
+  g.ellipse(x - r * 0.3, y - r * 0.38, r * 0.3, r * 0.2, -0.5, 0, Math.PI * 2);
   g.fill();
-  g.globalCompositeOperation = "source-over";
 }
 
 /** Farbton einer LED an der Stelle cents der Skala: grün in der Mitte, Bernstein, Rot außen. */

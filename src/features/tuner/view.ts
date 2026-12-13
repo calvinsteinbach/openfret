@@ -13,6 +13,7 @@ import {
   setTop,
 } from "../../ui";
 import { centsFrom, createTuneHold, pickGoal } from "./display";
+import { createDevice } from "./device";
 import { createPolyScene } from "./scene-poly";
 import { createSingleScene } from "./scene-single";
 import { TUNINGS, nameToMidi } from "./tunings";
@@ -103,6 +104,16 @@ export function createTunerView({ audio }: TunerViewDeps) {
     let lastSt: StringMeasure[] = [];
     const polyOk: boolean[] = [];
     const polyScene = createPolyScene();
+    const polyDevice = createDevice("OPENFRET", "POLYPHONIC TUNER", () => ({
+      marginX: 8,
+      top: 44,
+      bottom: 10,
+    }));
+    const singleDevice = createDevice("OPENFRET", "CHROMATIC TUNER", (w) => ({
+      marginX: w * 0.05,
+      top: w * 0.13,
+      bottom: w * 0.04,
+    }));
     const fitCanvas = (
       cv: HTMLCanvasElement,
       heightFor: (w: number) => number,
@@ -124,7 +135,7 @@ export function createTunerView({ audio }: TunerViewDeps) {
       const cv = $opt<HTMLCanvasElement>("#pcv");
       if (!cv) return;
       const f = fitCanvas(cv, (w) =>
-        Math.round(Math.min(300, Math.max(230, w * 0.7))),
+        Math.round(Math.min(330, Math.max(250, w * 0.76))),
       );
       if (!f) return;
       const py = $opt("#py");
@@ -145,7 +156,7 @@ export function createTunerView({ audio }: TunerViewDeps) {
         })),
         polyOk,
       );
-      polyScene.draw(f.g, f.w, f.h);
+      polyDevice.draw(f.g, f.w, f.h, (g, iw, ih) => polyScene.draw(g, iw, ih));
     };
     const drawPoly = (): void => {
       const nt = notesNow();
@@ -194,7 +205,9 @@ export function createTunerView({ audio }: TunerViewDeps) {
         ok: sOk,
         strobe: S["tunerView"] === "strobe",
       });
-      singleScene.draw(f.g, f.w, f.h);
+      singleDevice.draw(f.g, f.w, f.h, (g, iw, ih) =>
+        singleScene.draw(g, iw, ih),
+      );
     };
     const frame = (t: number): void => {
       sAnim = requestAnimationFrame(frame);
