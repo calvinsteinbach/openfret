@@ -22,7 +22,11 @@ export function createStorage(env: StorageEnvironment) {
     (opened ??= openDatabase(env.indexedDB, DB_NAME, migrations));
   const songs = createSongRepository(database, env.now);
   const files = createFileRepository(database);
-  const settings = createSettingsRepository(env.localStorage);
+  const settings = createSettingsRepository({
+    getItem: (key) => env.localStorage.getItem(key),
+    setItem: (key, value) => env.localStorage.setItem(key, value),
+    removeItem: (key) => env.localStorage.removeItem(key),
+  });
   const backup = createBackupService({ songs, files, settings });
   return {
     songs,

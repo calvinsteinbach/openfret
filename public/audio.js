@@ -1,6 +1,6 @@
 // Klang: Akkorde anspielen (gezupfte Saite, Karplus-Strong), Referenztöne, Metronom, Stimmgerät.
 'use strict';
-import { midiToFreq, freqToMidi } from './bundle/core.js';
+import { defaultAccents, freqToMidi, meterInfo } from './bundle/core.js';
 import { analyzePitch } from './pitch.js';
 
 let ctx = null;
@@ -121,33 +121,6 @@ export function strum(midis, spread = 0.03, opts = {}) {
 export function refTone(midi) { pluck(midi, 0, 0.6); }
 
 // ---------- Metronom ----------
-// Taktarten: einfach (2/4, 3/4, 4/4 ...), zusammengesetzt (6/8, 9/8, 12/8: Schlag = punktierte Note, je drei Impulse) und
-// additiv/asymmetrisch (5/8, 7/8, 11/8 und 5/4, 7/4: Gruppen wie 2+2+3).
-export function meterInfo(num, den) {
-  const compound = den >= 8 && num >= 6 && num % 3 === 0;
-  const additive = !compound && (num === 5 || num === 7 || num === 11);
-  const groups = compound ? Array(num / 3).fill(3) : additive ? { 5: [3, 2], 7: [2, 2, 3], 11: [3, 3, 3, 2] }[num] : num === 6 ? [3, 3] : Array(num).fill(1);
-  const options = additive ? { 5: [[3, 2], [2, 3]], 7: [[2, 2, 3], [3, 2, 2], [2, 3, 2], [4, 3], [3, 4]], 11: [[3, 3, 3, 2], [2, 3, 3, 3], [3, 2, 3, 3], [4, 4, 3]] }[num] : null;
-  return { compound, additive, perBeat: compound ? 3 : 1, groups, options };
-}
-// Betonung je Impuls: 3 stark, 2 mittel, 1 schwach, 0 stumm
-export function defaultAccents(num, den, groups) {
-  const g = groups && groups.reduce((a, b) => a + b, 0) === num ? groups : meterInfo(num, den).groups, out = [];
-  if (g.every(x => x === 1)) { for (let i = 0; i < num; i++) out.push(i === 0 ? 3 : (num === 4 && i === 2) || (num === 8 && i === 4) ? 2 : 1); return out; }
-  g.forEach(n => { for (let i = 0; i < n; i++) out.push(!out.length ? 3 : i === 0 ? 2 : 1); });
-  return out;
-}
-// Tempobezeichnungen (obere Grenze in Viertel-Schlägen pro Minute)
-export const TEMPO_MARKS = [[24, 'Larghissimo'], [40, 'Grave'], [60, 'Largo'], [66, 'Larghetto'], [76, 'Adagio'], [108, 'Andante'], [120, 'Moderato'], [156, 'Allegro'], [176, 'Vivace'], [200, 'Presto'], [999, 'Prestissimo']];
-export function tempoMarking(quarterBpm) { let lo = 0; for (const [hi, name] of TEMPO_MARKS) { if (quarterBpm < hi) return { name, lo, hi }; lo = hi; } return { name: 'Prestissimo', lo: 200, hi: 999 }; }
-// Schlageinheit, auf die sich die BPM-Angabe bezieht, und der Faktor zu Viertelnoten
-export function beatUnit(num, den) {
-  const m = meterInfo(num, den);
-  if (m.compound) return den === 8 ? { sym: '♩.', word: 'punktierte Viertel', q: 1.5 } : den === 16 ? { sym: '♪.', word: 'punktierte Achtel', q: .75 } : { sym: '𝅗𝅥.', word: 'punktierte Halbe', q: 3 };
-  return den === 2 ? { sym: '𝅗𝅥', word: 'Halbe', q: 2 } : den === 4 ? { sym: '♩', word: 'Viertel', q: 1 } : den === 8 ? { sym: '♪', word: 'Achtel', q: .5 } : { sym: '♬', word: 'Sechzehntel', q: .25 };
-}
-export const SOUNDS = { click: 'Klick', wood: 'Holz', hat: 'Hi-Hat', bell: 'Glocke', sine: 'Sinus' };
-
 export class Metronome {
   constructor() {
     this.onBeat = null; this.onBar = null; this.onBpm = null;

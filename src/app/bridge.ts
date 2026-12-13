@@ -9,3 +9,4 @@ export { makeGrid } from "../music/rhythm/grid";
 export * from "../music/rhythm/loop-math";
 export * from "../features/player";
 export { storage } from "./browser-storage";
+export * from "../music/rhythm/meter";
