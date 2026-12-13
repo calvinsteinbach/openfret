@@ -45,3 +45,6 @@ Anzeige: Statt der Punktmatrix zeichnen scene-poly.ts und scene-single.ts auf Ca
 
 ## E15: Stabilität des Stimmgeräts
 Nach dem Vorbild guter Tuner (Median gegen Ausreißer, Note-Lock mit Bestätigung, Glättung in Cent, Zurücksetzen bei Stille und Sprüngen): src/audio/dsp/stabilizer.ts im chromatischen Gerät, dazu eine Quelle zur Zeit (Obertonsuche der Sollsaiten, sonst allgemeine Erkennung). Polyphon: Median über die letzten fünf Messwerte und adaptive Glättung je Saite. "Gestimmt" braucht eine Haltezeit (250 ms chromatisch, 350 ms je Saite) und bleibt bis 5,5 Cent. Ein neuronales Netz (SwiftF0, MIT, 135 KB) wurde geprüft, aber nicht eingebaut: Es gibt keinen Gitarren-Test, und die Genauigkeit unter 10 Cent liegt im Benchmark bei etwa 68 %.
+
+## E16: Retro-LED-Anzeige
+Die Anzeige ist ein LED-Gerät: Notenname als Punktmatrix, LED-Zeile von -50 bis +50 Cent mit weich gleitender Marke, Lampen für zu tief, gestimmt und zu hoch, beim Einschalten ein Lichtlauf, im Leerlauf ein Scanner. Strobe als zwei gegenläufige LED-Ketten, die bei gestimmtem Ton stehen bleiben. Polyphon: eine LED-Säule je Saite mit Lampe oben und einer Lichtwelle, wenn alle gestimmt sind. Zeichner und Zeichensatz in led.ts.
