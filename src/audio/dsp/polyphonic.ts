@@ -8,6 +8,8 @@ export interface StringReading {
   readonly active: boolean;
   /** Abweichung in Cent, null wenn die Saite nicht klingt. */
   readonly cents: number | null;
+  /** Summe der Spitzenhöhen (dB über Grundrauschen), zum Vergleich mehrerer Saiten. */
+  readonly strength?: number;
 }
 
 export interface StringState {
@@ -93,6 +95,7 @@ function judge(found: Peak[]): StringReading {
   // (50 Hz und Vielfache) oder ein Pfeifen sein.
   const active = strong.length >= 2;
   if (!active) return { active: false, cents: null };
+  const strength = strong.reduce((s, x) => s + x.prom, 0);
   // Mittelwert nach Pegel; Ausreißer (Spitzen, die zu einer anderen Quelle gehören) fallen über den Median heraus.
   const sorted = strong.map((x) => x.cents).sort((x, y) => x - y);
   const med = at(sorted, sorted.length >> 1);
@@ -104,7 +107,7 @@ function judge(found: Peak[]): StringReading {
     sw += w;
     sc += w * x.cents;
   }
-  return { active: true, cents: sc / sw };
+  return { active: true, cents: sc / sw, strength };
 }
 
 /**
@@ -200,4 +203,45 @@ export function pushHistory(
   const next = [...history, midi];
   if (next.length > 7) next.shift();
   return next;
+}
+
+/**
+ * Einzelner Ton, bei bekannten Saiten: Das Zeitsignal wird gefenstert und im Spektrum an den Obertönen der Sollsaiten
+ * gesucht. Das findet auch tiefe Saiten, deren Grundton das Handy-Mikrofon kaum aufnimmt (es zählen die Obertöne),
+ * und kennt keine Oktavfehler. Gibt die stärkste Saite als Frequenz zurück, sonst null.
+ */
+export function analyzeKnownString(
+  buf: Float32Array,
+  sampleRate: number,
+  freqs: readonly number[],
+  fft: (re: Float32Array, im: Float32Array) => void,
+): { f: number; string: number; strength: number } | null {
+  const n = buf.length;
+  let size = 1;
+  while (size < n * 4) size <<= 1;
+  const re = new Float32Array(size);
+  const im = new Float32Array(size);
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += at(buf, i);
+  mean /= n;
+  for (let i = 0; i < n; i++)
+    re[i] =
+      (at(buf, i) - mean) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)));
+  fft(re, im);
+  const db = new Float32Array(size / 2);
+  for (let i = 0; i < size / 2; i++)
+    db[i] = 20 * Math.log10(Math.hypot(at(re, i), at(im, i)) / (n / 4) + 1e-9);
+  const r = analyzeSpectrum(db, sampleRate, size, freqs);
+  let best: { f: number; string: number; strength: number } | null = null;
+  r.forEach((x, i) => {
+    if (!x.active || x.cents === null) return;
+    const s = x.strength ?? 0;
+    if (!best || s > best.strength)
+      best = {
+        f: at(freqs, i) * Math.pow(2, x.cents / 1200),
+        string: i,
+        strength: s,
+      };
+  });
+  return best;
 }

@@ -53,7 +53,8 @@ export function createBrowserAudio({ samplesUrl }: BrowserAudioOptions) {
     createMetronome: () => new Metronome(provider),
     createChromaticTuner: (
       onPitch: (m: number | null, rms: number, clarity: number) => void,
-    ) => new ChromaticTuner(tunerDeps, onPitch),
+      getFreqs?: () => readonly number[],
+    ) => new ChromaticTuner(tunerDeps, onPitch, getFreqs),
     createPolyphonicTuner: (
       getFreqs: () => readonly number[],
       onFrame: (state: StringState[]) => void,

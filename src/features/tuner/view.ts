@@ -36,6 +36,7 @@ export interface TunerViewDeps {
     warm(): unknown;
     createChromaticTuner(
       onPitch: (midi: number | null, rms: number) => void,
+      getFreqs?: () => readonly number[],
     ): Starter;
     createPolyphonicTuner(
       getFreqs: () => readonly number[],
@@ -268,7 +269,7 @@ export function createTunerView({ audio }: TunerViewDeps) {
       tuner =
         modeNow() === "poly"
           ? audio.createPolyphonicTuner(freqsNow, onPoly)
-          : audio.createChromaticTuner(onPitch);
+          : audio.createChromaticTuner(onPitch, freqsNow);
       await tuner.start();
       $("#go").textContent = "Stoppen";
       void keepAwake(true);

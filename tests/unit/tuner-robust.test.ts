@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { fft } from "../../src/core/dsp/fft";
 import { analyzePitch } from "../../src/audio/dsp/pitch";
-import { analyzeSpectrum } from "../../src/audio/dsp/polyphonic";
+import {
+  analyzeKnownString,
+  analyzeSpectrum,
+} from "../../src/audio/dsp/polyphonic";
 
 const SR = 48000;
 const STR = [82.41, 110, 146.83, 196, 246.94, 329.63];
@@ -168,5 +171,24 @@ describe("Polyphones Stimmgerät: robust bei echten Saitenklängen", () => {
   it("Stille: keine Saite aktiv", () => {
     const r = analyzeSpectrum(dbSpectrum(signal([], 32768)), SR, 32768, STR);
     expect(r.map((q) => q.active)).toEqual(STR.map(() => false));
+  });
+});
+
+describe("Einzelton über bekannte Saiten", () => {
+  it("findet jede Saite, auch mit fast fehlendem Grundton und Brummen", () => {
+    for (const [i, f] of STR.entries())
+      for (const cents of [-30, 0, 25]) {
+        const amps = i === 0 ? [0.02, 1, 0.7, 0.5, 0.3, 0.2] : undefined;
+        const x = signal([amps ? { f, cents, amps } : { f, cents }], 16384);
+        const r = analyzeKnownString(x, SR, STR, fft);
+        expect(r, `Saite ${i + 1}`).not.toBeNull();
+        expect(r?.string).toBe(i);
+        expect(
+          Math.abs(1200 * Math.log2((r?.f ?? 1) / (f * 2 ** (cents / 1200)))),
+        ).toBeLessThan(5);
+      }
+  });
+  it("Stille liefert nichts", () => {
+    expect(analyzeKnownString(signal([], 16384), SR, STR, fft)).toBeNull();
   });
 });

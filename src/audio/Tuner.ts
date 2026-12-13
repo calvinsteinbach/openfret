@@ -1,8 +1,10 @@
 /** Stimmgeräte mit Mikrofon: chromatisch (ein Ton) und polyphon (alle Saiten gleichzeitig). */
 import { freqToMidi } from "../music/pitch/note";
 import type { AudioContextProvider } from "./context";
+import { fft } from "../core/dsp/fft";
 import { analyzePitch } from "./dsp/pitch";
 import {
+  analyzeKnownString,
   analyzeSpectrum,
   pushHistory,
   smoothMidi,
@@ -98,6 +100,8 @@ export class ChromaticTuner extends MicSession {
       rms: number,
       clarity: number,
     ) => void,
+    /** Sollfrequenzen der Saiten (leer: nur allgemeine Erkennung) */
+    private readonly getFreqs: () => readonly number[] = () => [],
   ) {
     super(deps);
   }
@@ -117,7 +121,15 @@ export class ChromaticTuner extends MicSession {
         maxF: 1400,
         minRms: 0.001,
       });
-      if (r.f > 0) {
+      // Bei bekannten Saiten zuerst über deren Obertöne suchen (tiefe Saiten, schwacher Grundton, Oktavfehler)
+      const freqs = this.getFreqs();
+      const known = freqs.length
+        ? analyzeKnownString(buf, c.sampleRate, freqs, fft)
+        : null;
+      if (known) {
+        this.hist = pushHistory(this.hist, freqToMidi(known.f));
+        this.onPitch(smoothMidi(this.hist), Math.max(r.rms, 0.002), 1);
+      } else if (r.f > 0) {
         this.hist = pushHistory(this.hist, freqToMidi(r.f));
         this.onPitch(smoothMidi(this.hist), r.rms, r.clarity);
       } else {
