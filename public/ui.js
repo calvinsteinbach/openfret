@@ -1,6 +1,6 @@
 // Gemeinsame Bausteine: Kurzschreibweisen, Symbole, Hinweise, Einstellungen, Dateiauswahl, Dialogblatt
 import { I } from './icons.js';
-import { clamp, esc, fmtTime } from './util.js';
+import { clamp, esc, fmtTime } from './bundle/core.js';
 import { settings } from './store.js';
 
 export { clamp, esc, fmtTime };

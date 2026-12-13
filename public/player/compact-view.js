@@ -1,10 +1,10 @@
 // Kompakte Leiste unten: Abspielen, Spur und Tempo wählen, Position ziehen, Looper öffnen.
 import { $, I } from '../ui.js';
-import { fmtTime } from '../util.js';
+import { fmtTime } from '../bundle/core.js';
 import { compactHtml } from './html.js';
 
 /**
- * @param {{el:HTMLElement, state: import('./state.js').PlayerState, engine: object, actions:{loadTrack:()=>void, openDeck:()=>void}}} o
+ * @param {{el:HTMLElement, state: import('../../src/features/player/state').PlayerState, engine: object, actions:{loadTrack:()=>void, openDeck:()=>void}}} o
  */
 export function createCompactView({ el, state, engine, actions }) {
   const draw = () => {

@@ -3,8 +3,8 @@
 //  - Engine: der ganze Track liegt dekodiert im Speicher und läuft über Web Audio. Springen, Loop setzen, ändern und verlassen
 //    geschehen sofort und samplegenau (Loop-Grenzen der laufenden Quelle werden direkt umgestellt, ein Sprung startet eine neue Quelle).
 //  - Audio-Element: bei Tempo ungleich 100 % (Tonhöhe bleibt erhalten), bei Pause zwischen den Runden und solange der Puffer noch lädt.
-import { clamp } from '../util.js';
-import { canLoop as loopable, enginePosition, trainingRate } from './loop-math.js';
+import { clamp } from '../bundle/core.js';
+import { canLoop as loopable, enginePosition, trainingRate } from '../bundle/core.js';
 
 /**
  * @typedef {Object} EngineHooks  Rückmeldungen an die Ansicht (alle Pflicht, dürfen leer sein)
@@ -18,7 +18,7 @@ import { canLoop as loopable, enginePosition, trainingRate } from './loop-math.j
  */
 
 /**
- * @param {{audio: HTMLAudioElement, state: import('./state.js').PlayerState, webAudio: {ac:()=>AudioContext, audioMode:(m:string)=>void}, hooks: EngineHooks}} o
+ * @param {{audio: HTMLAudioElement, state: import('../../src/features/player/state').PlayerState, webAudio: {ac:()=>AudioContext, audioMode:(m:string)=>void}, hooks: EngineHooks}} o
  */
 export function createEngine({ audio, state, webAudio, hooks }) {
   const { ac, audioMode } = webAudio;

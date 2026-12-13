@@ -1,7 +1,7 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { createGridActions } from '../../public/player/grid-actions.js';
-import { makeGrid } from '../../public/grid.js';
+import { createGridActions } from '../../src/features/player/grid-actions.ts';
+import { makeGrid } from '../../src/music/rhythm/grid.ts';
 
 // Echte Grid-Rechnung auf einer Attrappen-Meta, Wiedergabe und Speicher sind Attrappen.
 function setup({ bpm = 0, off = 0, cur = 0, beats } = {}) {

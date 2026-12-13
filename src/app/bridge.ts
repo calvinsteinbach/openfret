@@ -4,3 +4,7 @@
  */
 export { isDownbeat } from "../music/rhythm/bar";
 export * from "../music";
+export { clamp, createId, esc, fmtTime } from "../core/format";
+export { makeGrid } from "../music/rhythm/grid";
+export * from "../music/rhythm/loop-math";
+export * from "../features/player";

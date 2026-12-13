@@ -1,16 +1,15 @@
 // Backing-Track-Player mit Looper, Beat-Grid und Wellenform.
 //
 // Aufbau (Ordner player/):
-//   loop-math.js, format.js   reine Rechnung und Texte, ohne Browser, mit Unit-Tests
-//   state.js                  Zustand (nur Daten), track-data.js liest und speichert die Deck-Daten
+//   src/ (über bundle/core.js): loop-math, grid, format, state, loops, grid-actions als TypeScript mit Unit-Tests
+//   track-data.js             liest und speichert die Deck-Daten
 //   engine.js                 Wiedergabe (Web Audio und Audio-Element), kennt kein DOM
-//   loops.js, grid-actions.js, beat-detection.js   Bedienung und Takt-Erkennung
+//   beat-detection.js         Takt-Erkennung
 //   html.js                   HTML als reine Funktionen, compact-view.js und deck-view.js verbinden es mit dem DOM
 // Diese Datei steckt die Teile zusammen und hält den Lebenszyklus: aufbauen, ans System anbinden, abbauen.
+import { createGridActions, createLoopControls, createState, currentTrack, isDownbeat, makeGrid } from './bundle/core.js';
 import { ac, audioMode } from './audio.js';
 import { decodeTrack } from './decode.js';
-import { isDownbeat } from './bundle/core.js';
-import { makeGrid } from './grid.js';
 import { resetOverview } from './waveform.js';
 import { files as fileDb, settings } from './store.js';
 import { $, $$, keepAwake, save, toast } from './ui.js';
@@ -18,9 +17,6 @@ import { createBeatDetection } from './player/beat-detection.js';
 import { createCompactView } from './player/compact-view.js';
 import { createDeckView } from './player/deck-view.js';
 import { createEngine } from './player/engine.js';
-import { createGridActions } from './player/grid-actions.js';
-import { createLoopControls } from './player/loops.js';
-import { createState, currentTrack } from './player/state.js';
 import { createTrackData } from './player/track-data.js';
 
 const noop = () => {};

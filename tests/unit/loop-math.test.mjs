@@ -1,6 +1,6 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { MIN_LOOP, autoLoopRange, canLoop, computeLoopOut, dragMarker, enginePosition, pickMarker, resizedLoopEnd, setLoopIn, tapTempo, trainingRate } from '../../public/player/loop-math.js';
+import { MIN_LOOP, autoLoopRange, canLoop, computeLoopOut, dragMarker, enginePosition, pickMarker, resizedLoopEnd, setLoopIn, tapTempo, trainingRate } from '../../src/music/rhythm/loop-math.ts';
 
 const gridOf = bpm => { const beat = 60 / bpm; return { has: true, snap: t => Math.round(t / beat) * beat, beatsFrom: (t, n) => t + n * beat, beatsBetween: (a, b) => (b - a) / beat }; };
 const noGrid = { has: false };

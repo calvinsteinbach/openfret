@@ -1,6 +1,6 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { makeGrid } from '../../public/grid.js';
+import { makeGrid } from '../../src/music/rhythm/grid.ts';
 import { isDownbeat } from '../../src/music/rhythm/bar.ts';
 
 // Ein Grid mit festem Tempo: 120 BPM, Eins bei 1,0 s. Oder ein dynamisches Grid mit eigenen Beat-Zeiten.

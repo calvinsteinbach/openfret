@@ -1,7 +1,7 @@
 // HTML des Players als reine Funktionen: Ein View-Model rein, eine Zeichenkette raus. Kein DOM, kein Zustand, daher testbar.
 // Das View-Model baut die jeweilige Ansicht (compact-view, deck-view) aus Zustand und Wiedergabe.
 import { I } from '../icons.js';
-import { esc, fmtTime } from '../util.js';
+import { esc, fmtTime } from '../bundle/core.js';
 
 export const RATES = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1, 1.1, 1.25];
 const PADS = [1, 2, 4, 8, 16];

@@ -3,10 +3,10 @@ import { detectBeats } from '../beats.js';
 import { nnDetect, nnDownload, nnHas } from '../nn.js';
 import { settings } from '../store.js';
 import { decodeTrack } from '../decode.js';
-import { currentTrack } from './state.js';
+import { currentTrack } from '../bundle/core.js';
 
 /**
- * @param {{state: import('./state.js').PlayerState, grid: object, data: object, changed:()=>void, progress:()=>void,
+ * @param {{state: import('../../src/features/player/state').PlayerState, grid: object, data: object, changed:()=>void, progress:()=>void,
  *   notify:(msg:string, ms?:number)=>void, saveSetting:(patch:object)=>void}} o
  *   changed = Deck neu zeichnen, progress = nur den Fortschrittsbalken aktualisieren
  */

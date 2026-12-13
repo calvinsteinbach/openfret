@@ -4,12 +4,12 @@ import { mb, MODELS, nnRemove } from '../nn.js';
 import { settings } from '../store.js';
 import { $, $$, I, save } from '../ui.js';
 import { pal, paintOverview, paintZoom } from '../waveform.js';
-import { bpmLabel, ft, loopInfo } from './format.js';
+import { bpmLabel, ft, loopInfo } from '../bundle/core.js';
 import { deckHtml, gridSheetHtml } from './html.js';
-import { dragMarker, pickMarker } from './loop-math.js';
+import { dragMarker, pickMarker } from '../bundle/core.js';
 
 /**
- * @param {{state: import('./state.js').PlayerState, engine: object, grid: object, data: object, loops: object, gridActions: object,
+ * @param {{state: import('../../src/features/player/state').PlayerState, engine: object, grid: object, data: object, loops: object, gridActions: object,
  *   detection: object, notify:(msg:string)=>void, actions:{loadTrack:()=>void, closed:()=>void}, quantOn:()=>boolean}} o
  */
 export function createDeckView({ state, engine, grid, data, loops, gridActions, detection, notify, actions, quantOn }) {

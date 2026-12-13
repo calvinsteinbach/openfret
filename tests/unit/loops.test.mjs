@@ -1,6 +1,6 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { createLoopControls } from '../../public/player/loops.js';
+import { createLoopControls } from '../../src/features/player/loops.ts';
 
 // Attrappen für Wiedergabe, Grid und Daten: so lassen sich die Bedienung und ihre Folgen ohne Browser prüfen.
 function setup({ cur = 0, dur = 60, grid: gridOverride = {}, playing = false } = {}) {

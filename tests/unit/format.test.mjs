@@ -1,7 +1,7 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { bpmLabel, ft, loopInfo, markEdited } from '../../public/player/format.js';
-import { clamp, esc, fmtTime } from '../../public/util.js';
+import { bpmLabel, ft, loopInfo, markEdited } from '../../src/features/player/format.ts';
+import { clamp, esc, fmtTime } from '../../src/core/format.ts';
 
 test('ft: Minuten, Sekunden und Zehntel', () => {
   assert.equal(ft(0), '0:00.0');
