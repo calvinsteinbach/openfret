@@ -2,10 +2,7 @@
 import { ac, Metronome } from './audio.js';
 import { meterInfo } from './bundle/core.js';
 import { $, $$, keepAwake, main, onLeave, S, save, setTop, sheet } from './ui.js';
-import { createController } from './metronome/controller.js';
-import { createHoldRepeat } from './metronome/hold-repeat.js';
-import { metronomeHtml, pulseLabel, signatureSheetHtml, tempoLines } from './metronome/html.js';
-import { accentsOf, groupsOf } from './metronome/model.js';
+import { accentsOf, createController, createHoldRepeat, groupsOf, metronomeHtml, pulseLabel, signatureSheetHtml, tempoLines } from './bundle/core.js';
 
 let engine = null; // der Taktgeber läuft beim Verlassen der Ansicht weiter, bis Stopp gedrückt wird
 

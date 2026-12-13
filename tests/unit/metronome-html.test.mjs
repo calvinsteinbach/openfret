@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { metronomeHtml, pulseLabel, pulsesHtml, signatureSheetHtml, stepperHtml, tempoLines } from '../../public/metronome/html.js';
-import { accentsOf, createSettings, groupsOf } from '../../public/metronome/model.js';
+import { metronomeHtml, pulseLabel, pulsesHtml, signatureSheetHtml, stepperHtml, tempoLines } from '../../src/features/metronome/html';
+import { accentsOf, createSettings, groupsOf } from '../../src/features/metronome/model';
 
 const vm = (metro = {}, extra = {}) => { const ms = createSettings({ bpm: 100, metro }); return { ms, groups: groupsOf(ms), accents: accentsOf(ms), groupOptions: undefined, running: false, again: false, ...extra }; };
 

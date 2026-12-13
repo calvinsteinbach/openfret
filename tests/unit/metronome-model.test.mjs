@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { ACCENT_NAMES, BPM_MAX, BPM_MIN, DEFAULTS, accentKey, accentsOf, clampBpm, createSettings, engineConfig, groupsOf, reduce } from '../../public/metronome/model.js';
+import { ACCENT_NAMES, BPM_MAX, BPM_MIN, DEFAULTS, accentKey, accentsOf, clampBpm, createSettings, engineConfig, groupsOf, reduce } from '../../src/features/metronome/model';
 
 const fresh = (patch = {}) => createSettings({ bpm: 100, ...patch });
 

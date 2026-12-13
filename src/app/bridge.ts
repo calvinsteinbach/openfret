@@ -12,5 +12,6 @@ export { storage } from "./browser-storage";
 export * from "../music/rhythm/meter";
 export * from "../audio";
 export * from "../ai";
+export * from "../features/metronome";
 export { createBrowserAudio } from "./browser-audio";
 export { createBrowserAi } from "./browser-ai";

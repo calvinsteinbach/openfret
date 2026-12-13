@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { registerTap } from '../../public/metronome/tap.js';
-import { createHoldRepeat } from '../../public/metronome/hold-repeat.js';
+import { registerTap } from '../../src/features/metronome/tap';
+import { createHoldRepeat } from '../../src/features/metronome/hold-repeat';
 
 test('Tap: der erste Tipper liefert noch kein Tempo', () => {
   assert.deepEqual(registerTap([], 1000), { taps: [1000], bpm: null });

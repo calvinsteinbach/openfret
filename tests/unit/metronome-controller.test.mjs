@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { createController } from '../../public/metronome/controller.js';
+import { createController } from '../../src/features/metronome/controller';
 
 // Attrappe der Klangquelle (Metronome aus audio.js) mit Aufzeichnung der Aufrufe
 function setup({ saved = { bpm: 100 }, running = false } = {}) {
