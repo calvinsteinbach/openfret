@@ -1,5 +1,5 @@
-// Stimmgerät: Polytune, Einzel-Stimmgerät, Nadel und Strobe
-import { ac, audioMode, PolyTuner, refTone, Tuner, warm } from './audio.js';
+// Stimmgerät: polyphonic, chromatic, Nadel und Strobe
+import { ac, audioMode, PolyphonicTuner, refTone, ChromaticTuner, warm } from './audio.js';
 import * as M from './music.js';
 import { $, $$, esc, keepAwake, main, onLeave, S, save, setTop } from './ui.js';
 
@@ -28,8 +28,8 @@ export async function viewTuner() {
   const tun = TUNINGS[S.tuning] ? S.tuning : 'guitar-standard';
   main.innerHTML = `<div style="margin-top:14px"><select class="inp" id="tu">${Object.entries(TUNINGS).map(([k, [l]]) => `<option value="${k}"${k === tun ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
     <div class="tuner" id="tn">
-      <div class="seg" id="tm" style="margin:12px auto 0;max-width:320px"><button data-m="poly">Polytune</button><button data-m="single">Einzeln</button></div>
-      <div class="pt poly" id="ptw"><canvas id="pcv" aria-label="Polytune-Anzeige: eine Spalte pro Saite, Punkte oben bedeuten zu hoch, unten zu tief"></canvas></div>
+      <div class="seg" id="tm" style="margin:12px auto 0;max-width:320px"><button data-m="poly">Polyphonic</button><button data-m="single">Chromatic</button></div>
+      <div class="pt poly" id="ptw"><canvas id="pcv" aria-label="Polyphonic-Anzeige: eine Spalte pro Saite, Punkte oben bedeuten zu hoch, unten zu tief"></canvas></div>
       <div class="poly" id="py"></div>
       <div class="hz num poly" id="pst" style="margin-top:10px">Alle Saiten zusammen anschlagen</div>
       <div class="seg single" id="tv" style="margin:10px auto 0;max-width:260px"><button data-v="needle">Nadel</button><button data-v="strobe">Strobe</button></div>
@@ -51,7 +51,7 @@ export async function viewTuner() {
   const notesNow = () => TUNINGS[$('#tu').value][1];
   const modeNow = () => notesNow().length >= 2 && S.tunerMode !== 'single' ? 'poly' : 'single';
   const freqsNow = () => notesNow().map(n => S.a4 * Math.pow(2, (nameToMidi(n) - 69) / 12));
-  // Punktmatrix wie beim Polytune-Pedal: pro Saite ein Paar Leuchtpunkte. Mitte grün = gestimmt, höher = zu hoch, tiefer = zu tief (rot).
+  // Punktmatrix: pro Saite ein Paar Leuchtpunkte. Mitte grün = gestimmt, höher = zu hoch, tiefer = zu tief (rot).
   const GLYPH = { A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110', C: '01110 10001 10000 10000 10000 10001 01110', D: '11110 10001 10001 10001 10001 10001 11110',
     E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000', G: '01110 10001 10000 10111 10001 10001 01110', H: '10001 10001 10001 11111 10001 10001 10001',
     '#': '01010 01010 11111 01010 11111 01010 01010', b: '10000 10000 10110 11001 10001 11001 10110' };
@@ -99,7 +99,7 @@ export async function viewTuner() {
   };
   addEventListener('resize', () => drawMatrix(lastSt));
   const startTuner = async () => {
-    tuner = modeNow() === 'poly' ? new PolyTuner(freqsNow, onPoly) : new Tuner(onPitch); await tuner.start(); $('#go').textContent = 'Stoppen'; keepAwake(true);
+    tuner = modeNow() === 'poly' ? new PolyphonicTuner(freqsNow, onPoly) : new ChromaticTuner(onPitch); await tuner.start(); $('#go').textContent = 'Stoppen'; keepAwake(true);
   };
   const restartTuner = async () => { if (!tuner) return; tuner.stop(); tuner = null; try { await startTuner(); } catch { $('#go').textContent = 'Mikrofon starten'; } };
   $('#tm').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; save({ tunerMode: b.dataset.m }); applyMode(); restartTuner(); };
@@ -116,11 +116,11 @@ export async function viewTuner() {
   applyMode();
   $('#ss').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; target = +b.dataset.m; $$('#ss button').forEach(x => x.classList.toggle('hit', x === b)); playRef(target - off); };
   const hz = $('#hz');
-  // Einzel-Stimmgerät im Stil des Polytune Clip: Note oben als Punktschrift, darunter eine Punktreihe mit Zielmarke
+  // Chromatic: Note oben als Punktschrift, darunter eine Punktreihe mit Zielmarke
   const GL = { A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110', C: '01110 10001 10000 10000 10000 10001 01110', D: '11110 10001 10001 10001 10001 10001 11110',
     E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000', G: '01110 10001 10000 10111 10001 10001 01110', H: '10001 10001 10001 11111 10001 10001 10001' };
   const SM = { '#': '01010 11111 01010 11111 01010', b: '10000 10000 11100 10010 11100' }; // Kreuz und b, 5 mal 5 Punkte
-  // Einzel-Stimmgerät nach dem Vorbild des TC Electronic PolyTune/UniTune Clip (Handbuch 2015):
+  // Chromatic:
   //  Hauptanzeige 17 Spalten breit, Zielspalte in der Mitte. Zu tief: LEDs links der Mitte, zu hoch: rechts davon.
   //  Nadel: eine Spalte aus LEDs wandert, bei Treffer leuchten Mittelspalte und Mittelzeile grün.
   //  Strobe: rote LEDs füllen von der Mitte zur Seite, dazu laufen diagonale Segmente, je näher am Ton, desto langsamer.

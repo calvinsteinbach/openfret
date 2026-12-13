@@ -36,7 +36,7 @@ wieder ein.
 - Songliste mit Sortierung, „Zuletzt geöffnet“, Wischen für Favorit und Löschen und Rückgängig nach dem Löschen
 - Looper für Backing Tracks: Wellenform, IN, OUT, Auto-Loop, vier Cues, Tempo 50 bis 125 Prozent ohne Tonhöhenänderung, Tempo-Training und benannte Loops. Der Track liegt dekodiert im Speicher, Loops starten und enden ohne Wartezeit
 - Beat-Grid für jeden Track. Es wird beim ersten Öffnen erkannt (klassisch oder mit dem neuronalen Netz Beat This!) und lässt sich von Hand ändern: BPM, ÷2 und ×2, Versatz, Ziehen in der Wellenform, Eins setzen. IN, OUT und Auto-Loop rasten am Grid ein
-- Stimmgerät mit dem Mikrofon, angelehnt an den TC Electronic PolyTune und UniTune Clip: Polytune für alle Saiten gleichzeitig und ein Einzel-Stimmgerät mit Nadel oder Strobe. Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G und mehr), Ukulele, Bass und chromatisch. Referenzton zum Anhören
+- Stimmgerät mit dem Mikrofon, mit zwei Modi: Polyphonic für alle Saiten gleichzeitig oder Chromatic für einen Ton mit Nadel oder Strobe. Gitarre (Standard, Drop D, Halbton tiefer, DADGAD, Open G und mehr), Ukulele, Bass und chromatisch. Referenzton zum Anhören
 - Metronom mit Taktarten von 2/4 bis 12/8 (auch 5/8, 7/8 und 11/8 mit Gruppierung), italienischen Tempobezeichnungen, Betonung je Schlag, Unterteilung (Achtel, Triole, Sechzehntel, Swing), fünf Klängen, Vorzähler, Tempo-Trainer und stummen Takten
 - Akkord-Bibliothek mit über 2.000 Griffen für Gitarre und Ukulele, mehrere Varianten, mit Gitarrenaufnahmen zum Anhören
 - 28 gemeinfreie Startsongs und Übungen mit selbst geschriebenen Akkorden und Tabs

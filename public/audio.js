@@ -216,8 +216,8 @@ function leaveMic(o) {
   o.stream = null; audioMode('playback');
   try { const c = ac(); c.resume().catch(() => {}); setTimeout(() => { audioMode('playback'); if (c.state !== 'running') c.resume().catch(() => {}); }, 150); } catch {}
 }
-export class Tuner {
-  // Einzel-Stimmgerät: MPM + Oberton-Verfeinerung (pitch.js), Fenster 8192 Werte, ca. 20 Messungen pro Sekunde
+export class ChromaticTuner {
+  // Chromatic: MPM + Oberton-Verfeinerung (pitch.js), Fenster 8192 Werte, ca. 20 Messungen pro Sekunde
   constructor(onPitch) { this.onPitch = onPitch; this.stream = null; this.raf = 0; this.hist = []; this.last = 0; }
   async start() {
     const c = ac(); audioMode('auto'); // iOS wählt für das Mikrofon selbst, ohne Zwang zum Telefon-Modus
@@ -245,10 +245,10 @@ export class Tuner {
   stop() { this.hist = []; leaveMic(this); }
 }
 
-// ---------- Polytune: alle Saiten gleichzeitig stimmen ----------
+// ---------- Polyphones Stimmgerät: alle Saiten gleichzeitig stimmen ----------
 // Spektrum mit 32768 Punkten (1,3 Hz pro Bin), pro Saite werden die ersten Obertöne an der Sollfrequenz gesucht.
 // Die Abweichung kommt aus den gefundenen Spitzen (Parabel-Interpolation), gewichtet nach Pegel über dem Grundrauschen.
-export class PolyTuner {
+export class PolyphonicTuner {
   constructor(getFreqs, onFrame) { this.getFreqs = getFreqs; this.onFrame = onFrame; this.stream = null; this.raf = 0; this.state = []; }
   async start() {
     const c = ac(); audioMode('auto'); // iOS wählt für das Mikrofon selbst, ohne Zwang zum Telefon-Modus
