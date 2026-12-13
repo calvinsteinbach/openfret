@@ -19,8 +19,7 @@ public/: rund 3.700 Zeilen JavaScript ohne Typen. Größte Dateien: songs.js (St
 
 ## Technische Schulden
 - Das Grid kennt keine Taktart (fest 4 Schläge). shiftGrid und fitConst rechnen ebenfalls mit 4. Für 3/4 oder 6/8 braucht meta einen Wert beatsPerBar.
-- Offline-Neustart mit dem neuen Bundle ist nur über die SW-Dateiliste geprüft, nicht im Browser (e2e deaktiviert/ignoriert den Service Worker nicht ausdrücklich). Gerätetest auf iPhone und Android steht aus.
+- Offline-Neustart mit dem neuen Bundle ist nur über die SW-Dateiliste geprüft, nicht im Browser. Gerätetest auf iPhone und Android steht aus.
 - Die Python-Build-Schritte setzen jetzt npm voraus (README „ohne npm“ ist überholt).
 - e2e gehört nicht zu `npm run check` (braucht Chromium) und ist nicht in check.yml.
-- Playwright-freier e2e-Server ist eigener Code, keine Standardbibliothek.
 - Die leeren Zielordner in src/ sind in Git unsichtbar, bis sie Dateien enthalten.
