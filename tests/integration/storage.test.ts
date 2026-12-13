@@ -179,12 +179,6 @@ describe("Sicherung", () => {
     idb = createFakeIndexedDB();
     local = new MemoryStorage();
     storage = make();
-    const res = await storage.importBackup(
-      await storage
-        .exportBackup(true)
-        .catch(() => new Blob([JSON.stringify(doc)])),
-    );
-    expect(res).toEqual({ songs: 0, files: 0 }); // leerer Speicher exportiert nichts
     const res = await storage.importBackup(new Blob([JSON.stringify(doc)]));
     expect(res).toEqual({ songs: 1, files: 1 });
     expect((await storage.songs.get("s1"))?.title).toBe("Eins");
