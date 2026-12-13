@@ -42,6 +42,7 @@ def main():
     open(os.path.join(OUT, 'pwa.js'), 'w', encoding='utf-8').write(PWA_JS)
     files = ['./', './index.html', f'./design/tokens.css?v={ver}', f'./design/glass.css?v={ver}', f'./design/components.css?v={ver}', f'./tokens-app.css?v={ver}', f'./style.css?v={ver}', f'./app.js?v={ver}', './pwa.js', './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-192.png']
     files += ['./' + f + ('?v=' + ver if f.endswith('.js') and f not in ('pwa.js', 'beatnn-worker.js') else '') for f in sorted(os.listdir(PUB)) if f.endswith(('.js', '.json')) and f != 'app.js' and not f.startswith('pdf')]
+    files += ['./tuner/' + f for f in sorted(os.listdir(os.path.join(PUB, 'tuner')))] if os.path.isdir(os.path.join(PUB, 'tuner')) else []  # gerenderte Stimmgerät-Bilder
     files += ['./' + os.path.relpath(fp, OUT) + '?v=' + ver for fp in module_files(OUT) if os.path.dirname(fp) != OUT]  # Module in Unterordnern (player/)  # pdf.js (1,4 MB) wird erst beim ersten PDF geladen
     open(os.path.join(OUT, 'sw.js'), 'w', encoding='utf-8').write(SW_JS.replace('__V__', ver).replace('__FILES__', json.dumps(files)).replace('__SAMPLES__', json.dumps(['./samples/guitar/' + f for f in sorted(os.listdir(os.path.join(PUB, 'samples', 'guitar')))])))
     open(os.path.join(OUT, '.nojekyll'), 'w').write('')

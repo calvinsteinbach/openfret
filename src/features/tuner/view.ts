@@ -13,7 +13,7 @@ import {
   setTop,
 } from "../../ui";
 import { centsFrom, createTuneHold, pickGoal } from "./display";
-import { createDevice } from "./device";
+import { createDevice, deviceAspect, deviceWindow } from "./device";
 import { createPolyScene } from "./scene-poly";
 import { createSingleScene } from "./scene-single";
 import { TUNINGS, nameToMidi } from "./tunings";
@@ -104,16 +104,8 @@ export function createTunerView({ audio }: TunerViewDeps) {
     let lastSt: StringMeasure[] = [];
     const polyOk: boolean[] = [];
     const polyScene = createPolyScene();
-    const polyDevice = createDevice("OPENFRET", "POLYPHONIC TUNER", () => ({
-      marginX: 8,
-      top: 44,
-      bottom: 10,
-    }));
-    const singleDevice = createDevice("OPENFRET", "CHROMATIC TUNER", (w) => ({
-      marginX: w * 0.05,
-      top: w * 0.13,
-      bottom: w * 0.04,
-    }));
+    const polyDevice = createDevice("polyphonic");
+    const singleDevice = createDevice("chromatic");
     const fitCanvas = (
       cv: HTMLCanvasElement,
       heightFor: (w: number) => number,
@@ -135,14 +127,15 @@ export function createTunerView({ audio }: TunerViewDeps) {
       const cv = $opt<HTMLCanvasElement>("#pcv");
       if (!cv) return;
       const f = fitCanvas(cv, (w) =>
-        Math.round(Math.min(330, Math.max(250, w * 0.76))),
+        Math.round(w * deviceAspect("polyphonic")),
       );
       if (!f) return;
+      const pw = deviceWindow("polyphonic");
       const py = $opt("#py");
       if (py) {
         py.style.maxWidth = "420px";
         py.style.margin = "0 auto";
-        py.style.width = f.w + "px";
+        py.style.width = f.w * (pw[2]! - pw[0]!) + "px";
         py.style.padding = "0";
         py.style.gap = "0";
       }
@@ -193,7 +186,7 @@ export function createTunerView({ audio }: TunerViewDeps) {
     const drawSingle = (dt: number): void => {
       const cv = $opt<HTMLCanvasElement>("#pcs");
       if (!cv) return;
-      const f = fitCanvas(cv, singleScene.heightFor);
+      const f = fitCanvas(cv, (w) => Math.round(w * deviceAspect("chromatic")));
       if (!f) return;
       const present = sNote != null && performance.now() - sSeen < 450;
       sOk = sHold.update(sCents, present, performance.now()); // erst nach kurzer Haltezeit grün, bleibt grün bis 5,5 Cent

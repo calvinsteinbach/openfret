@@ -4,6 +4,8 @@
  * und werden einmal pro Größe vorgerendert. Die Szenen zeichnen nur in das Fenster.
  */
 
+import layoutJson from "./device-layout.json";
+
 export interface DeviceLayout {
   /** Rand links und rechts bis zum Fenster (px) */
   marginX: number;
@@ -236,7 +238,70 @@ function renderGlass(
   return c;
 }
 
-export function createDevice(
+type Kind = keyof typeof layoutJson;
+
+/** Seitenverhältnis (Höhe / Breite) des Gerätebilds */
+export const deviceAspect = (kind: Kind): number =>
+  layoutJson[kind].image[1]! / layoutJson[kind].image[0]!;
+/** Fenster des Geräts als Bruchteile von Breite und Höhe: [links, oben, rechts, unten] */
+export const deviceWindow = (kind: Kind): readonly number[] =>
+  layoutJson[kind].window;
+
+function loadImage(src: string): { img: HTMLImageElement; ok: () => boolean } {
+  const img = new Image();
+  img.decoding = "async";
+  img.src = src;
+  return { img, ok: () => img.complete && img.naturalWidth > 0 };
+}
+
+/**
+ * Das Gerät aus einem gerenderten Bild (tools/render_tuner.py, Blender): Gehäuse darunter, Szene im Fenster, der
+ * Glasreflex additiv darüber. Solange die Bilder nicht geladen sind (oder fehlen), zeichnet das gezeichnete Gerät.
+ */
+export function createDevice(kind: Kind, base = "./tuner/"): Device {
+  const body = loadImage(`${base}body-${kind}.webp`);
+  const glass = loadImage(`${base}glass-${kind}.webp`);
+  const [fx0, fy0, fx1, fy1] = layoutJson[kind].window as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  const fallback = createFallbackDevice(
+    "OPENFRET",
+    layoutJson[kind].title,
+    (w, h) => ({
+      marginX: fx0 * w,
+      top: fy0 * h - 2,
+      bottom: (1 - fy1) * h - 2,
+    }),
+  );
+  return {
+    draw(g, w, h, scene) {
+      if (!body.ok() || !glass.ok()) return fallback.draw(g, w, h, scene);
+      g.clearRect(0, 0, w, h);
+      g.drawImage(body.img, 0, 0, w, h);
+      const wx = fx0 * w;
+      const wy = fy0 * h;
+      const ww = (fx1 - fx0) * w;
+      const wh = (fy1 - fy0) * h;
+      g.save();
+      g.beginPath();
+      g.roundRect(wx, wy, ww, wh, Math.min(ww, wh) * 0.03);
+      g.clip();
+      g.translate(wx, wy);
+      scene(g, ww, wh);
+      g.restore();
+      g.save();
+      g.globalCompositeOperation = "lighter";
+      g.globalAlpha = 0.32;
+      g.drawImage(glass.img, 0, 0, w, h);
+      g.restore();
+    },
+  };
+}
+
+export function createFallbackDevice(
   title: string,
   sub: string,
   layout: (w: number, h: number) => DeviceLayout,
