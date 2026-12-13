@@ -28,14 +28,22 @@ interface Peak {
 
 const at = (a: ArrayLike<number>, i: number): number => a[i] ?? 0;
 
-/** Misst, welche Saiten klingen und wie weit sie neben der Sollfrequenz liegen. db ist das Pegelspektrum in dB. */
-export function analyzeSpectrum(
+const MAX_HARMONIC = 8;
+const MAX_HZ = 3000;
+/** Zwei Töne näher als so viele Cent gelten als dieselbe Spitze (Suchfenster ist ±60 Cent, daher zählt nur echtes Zusammenfallen). */
+const COLLIDE_CENTS = 50;
+/** Suchfenster um jeden Oberton (± Cent). */
+const WINDOW_CENTS = 60;
+/** Obertöne anderer Saiten, die als Störer zählen (höhere sind zu schwach). */
+const COLLIDE_HARMONIC = 5;
+
+/** Spitzen einer Saite an ihren Obertönen. skip(fk) gibt true für Töne, die mit einer anderen Saite zusammenfallen. */
+function findPeaks(
   db: Float32Array,
-  sampleRate: number,
-  fftSize: number,
-  freqs: readonly number[],
-): StringReading[] {
-  const hz = sampleRate / fftSize;
+  hz: number,
+  f0: number,
+  skip: (fk: number) => boolean,
+): Peak[] {
   const n = db.length;
   const median = (lo: number, hi: number): number => {
     const a: number[] = [];
@@ -43,67 +51,107 @@ export function analyzeSpectrum(
     a.sort((x, y) => x - y);
     return at(a, a.length >> 1);
   };
-  const res: StringReading[] = [];
-  // Töne, die mit einem Ton einer anderen Saite (bis zum 5. Oberton) auf unter 4 Bins zusammenfallen, werden nicht
-  // benutzt (3. Oberton von E2 und Grundton H3, 4. Oberton von E2 und Grundton e4). Dort überlagern sich beide Saiten.
-  freqs.forEach((f0, i) => {
-    const found: Peak[] = [];
-    for (let k = 1; k <= 4; k++) {
-      const fk = f0 * k;
-      if (fk > 3000) break;
-      let hit = false;
-      for (let j = 0; j < freqs.length && !hit; j++)
-        if (j !== i)
-          for (let kk = 1; kk <= 5; kk++)
-            if (Math.abs(fk - at(freqs, j) * kk) < 4 * hz) {
-              hit = true;
-              break;
-            }
-      if (hit) continue;
-      const lo = Math.max(2, Math.floor((fk * Math.pow(2, -60 / 1200)) / hz));
-      const hi = Math.min(n - 3, Math.ceil((fk * Math.pow(2, 60 / 1200)) / hz));
-      if (hi <= lo) continue;
-      let pi = lo;
-      for (let q = lo; q <= hi; q++) if (at(db, q) > at(db, pi)) pi = q;
-      if (pi === lo || pi === hi) continue; // kein echter Gipfel im Fenster
-      const floor = median(
-        Math.max(2, Math.floor((fk * 0.8) / hz)),
-        Math.min(n - 3, Math.ceil((fk * 1.25) / hz)),
-      );
-      const prom = at(db, pi) - floor;
-      const a = at(db, pi - 1);
-      const b = at(db, pi);
-      const d = at(db, pi + 1);
-      const den = a - 2 * b + d;
-      const delta = den < 0 ? (0.5 * (a - d)) / den : 0;
-      found.push({
-        k,
-        prom,
-        amp: b,
-        cents: 1200 * Math.log2(((pi + delta) * hz) / fk),
-      });
-    }
-    const strong = found.filter((x) => x.prom > 14 && x.amp > -90);
-    const f1 = strong.find((x) => x.k === 1 && x.prom > 16);
-    const first = strong[0];
-    const active =
-      !!f1 ||
-      strong.length >= 2 ||
-      (strong.length === 1 && first !== undefined && first.prom > 24);
-    let cents: number | null = null;
-    if (active) {
-      let sw = 0;
-      let sc = 0;
-      for (const x of strong) {
-        const w = x.prom * x.k * x.k;
-        sw += w;
-        sc += w * x.cents;
+  const found: Peak[] = [];
+  for (let k = 1; k <= MAX_HARMONIC; k++) {
+    const fk = f0 * k;
+    if (fk > MAX_HZ) break;
+    if (skip(fk)) continue;
+    const lo = Math.max(
+      2,
+      Math.floor((fk * Math.pow(2, -WINDOW_CENTS / 1200)) / hz),
+    );
+    const hi = Math.min(
+      n - 3,
+      Math.ceil((fk * Math.pow(2, WINDOW_CENTS / 1200)) / hz),
+    );
+    if (hi <= lo) continue;
+    let pi = lo;
+    for (let q = lo; q <= hi; q++) if (at(db, q) > at(db, pi)) pi = q;
+    if (pi === lo || pi === hi) continue; // kein echter Gipfel im Fenster
+    const floor = median(
+      Math.max(2, Math.floor((fk * 0.8) / hz)),
+      Math.min(n - 3, Math.ceil((fk * 1.25) / hz)),
+    );
+    const a = at(db, pi - 1);
+    const b = at(db, pi);
+    const d = at(db, pi + 1);
+    const den = a - 2 * b + d;
+    const delta = den < 0 ? (0.5 * (a - d)) / den : 0;
+    found.push({
+      k,
+      prom: b - floor,
+      amp: b,
+      cents: 1200 * Math.log2(((pi + delta) * hz) / fk),
+    });
+  }
+  return found;
+}
+
+function judge(found: Peak[]): StringReading {
+  const strong = found.filter((x) => x.prom > 14 && x.amp > -95);
+  // Eine Saite klingt, wenn mindestens zwei ihrer Obertöne herausragen. Eine einzelne Spitze kann Netzbrummen
+  // (50 Hz und Vielfache) oder ein Pfeifen sein.
+  const active = strong.length >= 2;
+  if (!active) return { active: false, cents: null };
+  // Mittelwert nach Pegel; Ausreißer (Spitzen, die zu einer anderen Quelle gehören) fallen über den Median heraus.
+  const sorted = strong.map((x) => x.cents).sort((x, y) => x - y);
+  const med = at(sorted, sorted.length >> 1);
+  const good = strong.filter((x) => Math.abs(x.cents - med) < 25);
+  let sw = 0;
+  let sc = 0;
+  for (const x of good) {
+    const w = x.prom * Math.min(x.k, 4) ** 2;
+    sw += w;
+    sc += w * x.cents;
+  }
+  return { active: true, cents: sc / sw };
+}
+
+/**
+ * Misst, welche Saiten klingen und wie weit sie neben der Sollfrequenz liegen. db ist das Pegelspektrum in dB.
+ * Zwei Durchgänge: Zuerst zählen nur Töne, die keine andere Saite überdeckt (Grundton und Obertöne anderer Saiten).
+ * Danach dürfen klingende Saiten auch Töne benutzen, die nur mit stillen Saiten zusammenfallen. So bekommt die tiefe
+ * E-Saite beim Einzelstimmen alle ihre Obertöne, obwohl h und e1 darüber liegen.
+ */
+export function analyzeSpectrum(
+  db: Float32Array,
+  sampleRate: number,
+  fftSize: number,
+  freqs: readonly number[],
+): StringReading[] {
+  const hz = sampleRate / fftSize;
+  const collides = (
+    i: number,
+    fk: number,
+    maxH: number,
+    only?: ReadonlyMap<number, number>,
+  ): boolean => {
+    for (let j = 0; j < freqs.length; j++) {
+      if (j === i || (only && !only.has(j))) continue;
+      // mit Sollfrequenz und, wenn bekannt, mit der tatsächlich gemessenen (verstimmten) Lage der klingenden Saite
+      const shift = only?.get(j) ?? 0;
+      for (let kk = 1; kk <= maxH; kk++) {
+        const base = at(freqs, j) * kk;
+        const near = only ? WINDOW_CENTS + 5 : COLLIDE_CENTS;
+        if (Math.abs(1200 * Math.log2(fk / base)) < near) return true;
+        if (only && Math.abs(1200 * Math.log2(fk / base) - shift) < near)
+          return true;
       }
-      cents = sc / sw;
     }
-    res.push({ active, cents });
+    return false;
+  };
+  const strict = freqs.map((f0, i) =>
+    judge(findPeaks(db, hz, f0, (fk) => collides(i, fk, COLLIDE_HARMONIC))),
+  );
+  const loud = new Map<number, number>();
+  strict.forEach((r, i) => {
+    if (r.active && r.cents !== null) loud.set(i, r.cents);
   });
-  return res;
+  // Zweiter Durchgang: nur Überdeckungen durch klingende Nachbarn zählen. Ein Ton, den nur eine stille Saite teilt,
+  // ist frei, ein stiller Nachbar kann ihn nicht erzeugen.
+  return freqs.map((f0, i) =>
+    judge(findPeaks(db, hz, f0, (fk) => collides(i, fk, MAX_HARMONIC, loud))),
+  );
 }
 
 /**

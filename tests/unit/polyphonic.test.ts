@@ -1,11 +1,9 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   analyzeSpectrum,
   pushHistory,
   smoothMidi,
   smoothStrings,
-  type StringState,
 } from "../../src/audio/dsp/polyphonic";
 
 const SR = 48000;
@@ -39,39 +37,7 @@ function spectrum(strings: Partial[]): Float32Array {
     });
   return db;
 }
-const scenes: Record<string, Partial[]> = {
-  "alle gestimmt": STR.map((f) => ({ f })),
-  "E2 hoch 15": [{ f: STR[0] ?? 0, cents: 15 }],
-  "A2 tief 30 und D3 hoch 5": [
-    { f: STR[1] ?? 0, cents: -30 },
-    { f: STR[2] ?? 0, cents: 5 },
-  ],
-  Stille: [],
-  "nur Oberton": [{ f: STR[3] ?? 0, level: -70, harm: [-30, 0, -4] }],
-  leise: [{ f: STR[4] ?? 0, level: -85 }],
-};
-interface Golden {
-  names: string[];
-  frames: { scene: string; ms: number; state: StringState[] }[];
-}
-const golden = JSON.parse(
-  readFileSync("tests/golden/polyphonic.json", "utf8"),
-) as Golden;
-
 describe("Polyphones Stimmgerät", () => {
-  it("liefert über eine Folge von Messungen dieselben Zustände wie der frühere Code", () => {
-    let state: StringState[] = [];
-    for (const frame of golden.frames) {
-      const readings = analyzeSpectrum(
-        spectrum(scenes[frame.scene] ?? []),
-        SR,
-        FFT,
-        STR,
-      );
-      state = smoothStrings(state, readings, frame.ms);
-      expect(state, `${frame.scene} @${frame.ms}`).toEqual(frame.state);
-    }
-  });
   it("misst Abweichungen in Cent", () => {
     const r = analyzeSpectrum(
       spectrum([{ f: STR[0] ?? 0, cents: 15 }]),

@@ -85,7 +85,7 @@ class MicSession {
   }
 }
 
-/** Chromatisch: MPM mit Oberton-Verfeinerung, Fenster 8192 Werte, rund 20 Messungen pro Sekunde. */
+/** Chromatisch: MPM mit Oberton-Verfeinerung, Fenster 16384 Werte (tiefe Saiten brauchen viele Perioden), rund 20 Messungen pro Sekunde. */
 export class ChromaticTuner extends MicSession {
   private hist: number[] = [];
   private last = 0;
@@ -103,7 +103,7 @@ export class ChromaticTuner extends MicSession {
   }
 
   async start(): Promise<void> {
-    const session = await this.open(8192, 0);
+    const session = await this.open(16384, 0);
     if (!session) return;
     const { c, analyser } = session;
     const buf = new Float32Array(analyser.fftSize);
@@ -115,7 +115,7 @@ export class ChromaticTuner extends MicSession {
       const r = analyzePitch(buf, c.sampleRate, {
         minF: 30,
         maxF: 1400,
-        minRms: 0.0015,
+        minRms: 0.001,
       });
       if (r.f > 0) {
         this.hist = pushHistory(this.hist, freqToMidi(r.f));

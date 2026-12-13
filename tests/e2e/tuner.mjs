@@ -16,12 +16,13 @@ const observe = async (label, live = false) => {
   live = live || afterMic;
   trace.push({ label, ...await ev(`(() => {
     const live = ${live}, hs = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7), q = s => document.querySelector(s), txt = s => q(s)?.textContent.trim() ?? null;
-    const norm = s => live ? (s || '').replace(/[0-9]+/g, '#') : s; // bei Mikrofon schwanken die Werte: nur die Form zählt
+    const drawn = c => { if (!c || !c.width) return null; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; }; // die Szenen bewegen sich: geprüft wird nur, ob etwas gezeichnet ist
+    const norm = s => live ? (s || '').replace(/-?[0-9]+/g, '#') : s; // bei Mikrofon schwanken die Werte: nur die Form zählt
     const st = JSON.parse(localStorage.getItem('of:settings') || '{}');
     return { html: live ? null : hs(q('#main').innerHTML), poly: live ? null : hs(q('#py')?.innerHTML || ''), strings: hs(q('#ss')?.innerHTML || ''),
       mode: q('#tn')?.dataset.mode, modeBtn: [...document.querySelectorAll('#tm button.on')].map(b => b.dataset.m).join(), viewBtn: [...document.querySelectorAll('#tv button.on')].map(b => b.dataset.v).join(),
       tmShown: q('#tm')?.style.display, tuning: q('#tu')?.value, go: txt('#go'), pst: live ? (/Kein Zugriff/.test(txt('#pst')) ? 'Kein Zugriff' : 'Anzeige') : txt('#pst'), hz: norm(txt('#hz')), hit: [...document.querySelectorAll('#ss .hit')].length, on: live ? null : [...document.querySelectorAll('#ss .on')].length,
-      cvPoly: live ? null : hs(q('#pcv')?.toDataURL() || ''), cvSingle: live ? null : hs(q('#pcs')?.toDataURL() || ''), cvPolySize: q('#pcv')?.width + 'x' + q('#pcv')?.height, cvSingleSize: q('#pcs')?.width + 'x' + q('#pcs')?.height,
+      cvPoly: live ? null : drawn(q('#pcv')), cvSingle: live ? null : drawn(q('#pcs')), cvPolySize: q('#pcv')?.width + 'x' + q('#pcv')?.height, cvSingleSize: q('#pcs')?.width + 'x' + q('#pcs')?.height,
       cols: document.querySelectorAll('#py .pcol').length, colClass: live ? null : [...document.querySelectorAll('#py .pcol')].map(c => c.className).join('|'),
       saved: [st.tuning, st.tunerMode, st.tunerView].join() };
   })()`) });

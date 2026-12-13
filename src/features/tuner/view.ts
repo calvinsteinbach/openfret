@@ -12,22 +12,9 @@ import {
   save,
   setTop,
 } from "../../ui";
-import {
-  ACCIDENTAL,
-  CC,
-  GLYPH,
-  MID,
-  ROWS,
-  SC,
-  SMID,
-  SR,
-  SSTEP,
-  centsFrom,
-  isInTune,
-  litColumns,
-  pickGoal,
-  polyRow,
-} from "./display";
+import { centsFrom, isInTune, pickGoal } from "./display";
+import { createPolyScene } from "./scene-poly";
+import { createSingleScene } from "./scene-single";
 import { TUNINGS, nameToMidi } from "./tunings";
 
 /** Messwert einer Saite im polyphonen Modus. */
@@ -79,11 +66,11 @@ export function createTunerView({ audio }: TunerViewDeps) {
       .join("")}</select></div>
     <div class="tuner" id="tn">
       <div class="seg" id="tm" style="margin:12px auto 0;max-width:320px"><button data-m="poly">Polyphonic</button><button data-m="single">Chromatic</button></div>
-      <div class="pt poly" id="ptw"><canvas id="pcv" aria-label="Polyphonic-Anzeige: eine Spalte pro Saite, Punkte oben bedeuten zu hoch, unten zu tief"></canvas></div>
+      <div class="pt poly" id="ptw"><canvas id="pcv" aria-label="Polyphonic-Anzeige: eine schwingende Saite pro Spalte, der Punkt oben bedeutet zu hoch, unten zu tief"></canvas></div>
       <div class="poly" id="py"></div>
       <div class="hz num poly" id="pst" style="margin-top:10px">Alle Saiten zusammen anschlagen</div>
       <div class="seg single" id="tv" style="margin:10px auto 0;max-width:260px"><button data-v="needle">Nadel</button><button data-v="strobe">Strobe</button></div>
-      <div class="pt single" id="pts"><canvas id="pcs" aria-label="Stimmgerät: Notenname oben, darunter eine Punktreihe, die bei zu hohem Ton nach oben und bei zu tiefem nach unten wandert"></canvas></div>
+      <div class="pt single" id="pts"><canvas id="pcs" aria-label="Stimmgerät: Zifferblatt mit Nadel und Notenname, die Nadel zeigt nach rechts bei zu hohem und nach links bei zu tiefem Ton"></canvas></div>
       <div class="hz num single" id="hz">Mikrofon starten und eine Saite anschlagen</div>
       <div class="strings single" id="ss"></div>
       <button class="btn pri big" id="go" style="margin-top:12px">Mikrofon starten</button>
@@ -111,76 +98,53 @@ export function createTunerView({ audio }: TunerViewDeps) {
     const freqsNow = (): number[] =>
       notesNow().map((n) => S.a4 * Math.pow(2, (nameToMidi(n) - 69) / 12));
 
-    // ---------- Polyphonic: pro Saite ein Paar Leuchtpunkte ----------
+    // ---------- Polyphonic: pro Saite eine schwingende Saite mit Punkt ----------
     let lastSt: StringMeasure[] = [];
     const polyOk: boolean[] = [];
-    const drawMatrix = (st: StringMeasure[]): void => {
-      const cv = $opt<HTMLCanvasElement>("#pcv");
-      if (!cv) return;
-      const n = Math.max(1, notesNow().length);
-      const cols = n * 3 + 1;
-      const rows = ROWS;
+    const polyScene = createPolyScene();
+    const fitCanvas = (
+      cv: HTMLCanvasElement,
+      heightFor: (w: number) => number,
+    ): { g: CanvasRenderingContext2D; w: number; h: number } | null => {
       const w = cv.clientWidth || 320;
-      const pitch = w / cols;
-      const h = pitch * rows;
+      const h = heightFor(w);
       const d = Math.min(2, window.devicePixelRatio || 1);
-      const py = $opt("#py");
-      if (py) {
-        py.style.maxWidth = "420px";
-        py.style.margin = "0 auto";
-        py.style.padding = `0 ${10 + pitch / 2}px`;
-        py.style.gap = "0";
-      }
       cv.style.height = h + "px";
       if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) {
         cv.width = Math.round(w * d);
         cv.height = Math.round(h * d);
       }
       const g = cv.getContext("2d");
-      if (!g) return;
+      if (!g) return null;
       g.setTransform(d, 0, 0, d, 0, 0);
-      g.clearRect(0, 0, w, h);
-      const dot = (c: number, r: number, col: string | null, a = 1): void => {
-        const x = (c + 0.5) * pitch;
-        const y = (r + 0.5) * pitch;
-        g.beginPath();
-        g.arc(x, y, pitch * 0.27, 0, 7);
-        if (col) {
-          g.shadowColor = col;
-          g.shadowBlur = pitch * 0.6;
-          g.fillStyle = col;
-          g.globalAlpha = a;
-        } else {
-          g.shadowBlur = 0;
-          g.fillStyle = "rgba(255,255,255,.1)";
-          g.globalAlpha = 1;
-        }
-        g.fill();
-        g.shadowBlur = 0;
-        g.globalAlpha = 1;
-      };
-      for (let r = 0; r < rows; r++)
-        for (let c = 0; c < cols; c++) dot(c, r, null);
-      // Mittelpunkt: die Soll-Zeile leuchtet schwach grün
-      for (let c = 0; c < cols; c++) dot(c, MID, "#b9f43a", 0.4);
-      for (let i = 0; i < n; i++) {
-        dot(1 + i * 3, MID, "#b9f43a", 0.4);
-        dot(2 + i * 3, MID, "#b9f43a", 0.4);
+      return { g, w, h };
+    };
+    const drawMatrix = (dt: number): void => {
+      const cv = $opt<HTMLCanvasElement>("#pcv");
+      if (!cv) return;
+      const f = fitCanvas(cv, (w) =>
+        Math.round(Math.min(300, Math.max(220, w * 0.72))),
+      );
+      if (!f) return;
+      const py = $opt("#py");
+      if (py) {
+        py.style.maxWidth = "420px";
+        py.style.margin = "0 auto";
+        py.style.width = f.w + "px";
+        py.style.padding = "0";
+        py.style.gap = "0";
       }
-      st.forEach((x, i) => {
-        if (!x.live) return;
-        const ok = isInTune(x.cents, polyOk[i] === true); // Haltezone: einmal grün, bleibt grün bis 5,5 Cent
-        polyOk[i] = ok;
-        const row = polyRow(x.cents, ok);
-        const col = ok ? "#b9f43a" : "#ff4a2e";
-        const a =
-          Math.max(
-            0.22,
-            Math.min(1, 1 - ((performance.now() - x.seen) / 1500) * 0.78),
-          ) * (ok ? 1 : 0.7 + 0.3 * (1 - Math.min(1, Math.abs(x.cents) / 50)));
-        dot(1 + i * 3, row, col, a);
-        dot(2 + i * 3, row, col, a);
-      });
+      const now = performance.now();
+      polyScene.update(
+        dt,
+        lastSt.map((x) => ({
+          cents: x.cents,
+          live: x.live,
+          age: now - x.seen,
+        })),
+        polyOk,
+      );
+      polyScene.draw(f.g, f.w, f.h);
     };
     const drawPoly = (): void => {
       const nt = notesNow();
@@ -193,156 +157,50 @@ export function createTunerView({ audio }: TunerViewDeps) {
         })
         .join("");
       lastSt = [];
-      requestAnimationFrame(() => drawMatrix([]));
     };
 
-    // ---------- Chromatic: Note oben als Punktschrift, darunter eine Punktreihe mit Zielmarke ----------
+    // ---------- Chromatic: Zifferblatt mit Federnadel oder Strobe-Ringen ----------
     let sNote: number | null = null;
     let sCents = 0;
     let sSeen = 0;
     let sRms = 0;
-    let sDisp = 0;
-    let sLvl = 0;
-    let sAmp = 0;
+    let sOk = false;
     let sAnim = 0;
     let sT0 = 0;
-    let sPhase = 0;
-    let sOk = false;
-    const drawSingle = (): void => {
+    const singleScene = createSingleScene();
+    const noteLabel = (
+      m: number | null,
+    ): { letter: string; acc: string; octave: number } | null => {
+      if (m == null) return null;
+      const nm = noteName(m % 12, { german: S.german, flat: false });
+      const acc = nm.length > 1 ? (/[#♯]/.test(nm[1] ?? "") ? "#" : "b") : "";
+      return { letter: nm[0] ?? "", acc, octave: Math.floor(m / 12) - 1 };
+    };
+    const drawSingle = (dt: number): void => {
       const cv = $opt<HTMLCanvasElement>("#pcs");
       if (!cv) return;
-      const w = cv.clientWidth || 340;
-      const px = w / SC;
-      const py = px * 1.25;
-      const h = py * SR;
-      const d = Math.min(2, window.devicePixelRatio || 1);
-      cv.style.height = h + "px";
-      if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) {
-        cv.width = Math.round(w * d);
-        cv.height = Math.round(h * d);
-      }
-      const g = cv.getContext("2d");
-      if (!g) return;
-      g.setTransform(d, 0, 0, d, 0, 0);
-      g.clearRect(0, 0, w, h);
-      const dot = (c: number, r: number, col: string | null, a = 1): void => {
-        g.beginPath();
-        g.arc(
-          (c + 0.5) * px,
-          (r + 0.5) * py,
-          px * (0.22 + 0.08 * Math.min(1, a)),
-          0,
-          7,
-        );
-        if (col && a > 0.02) {
-          g.shadowColor = col;
-          g.shadowBlur = px * (0.15 + 0.7 * a);
-          g.fillStyle = col;
-          g.globalAlpha = Math.min(1, a);
-        } else {
-          g.shadowBlur = 0;
-          g.fillStyle = "rgba(255,255,255,.1)";
-          g.globalAlpha = 1;
-        }
-        g.fill();
-        g.shadowBlur = 0;
-        g.globalAlpha = 1;
-      };
-      for (let r = 0; r < SR; r++) for (let c = 0; c < SC; c++) dot(c, r, null);
-      const G = "#4be36a";
-      const R = "#ff4a2e";
-      const L = sLvl;
-      const live = L > 0.03 && sNote != null;
-      const strobe = S["tunerView"] === "strobe";
-      const dev = Math.max(-8, Math.min(8, sDisp / SSTEP));
-      const nc = CC + Math.round(dev);
-      const cl = 1 - Math.min(1, Math.abs(sDisp) / 50);
-      // Ausrichtungspfeile (oben ▼ leuchtet, unten ▲ schwach)
-      for (const [c, r] of [
-        [CC - 1, 0],
-        [CC, 0],
-        [CC + 1, 0],
-        [CC, 1],
-      ] as const)
-        dot(c, r, G, live ? 0.9 : 0.4);
-      for (const [c, r] of [
-        [CC, 9],
-        [CC - 1, 10],
-        [CC, 10],
-        [CC + 1, 10],
-      ] as const)
-        dot(c, r, G, 0.12);
-      if (!live || sNote == null) return;
-      const ok = sOk;
-      if (!strobe) {
-        // Nadel: Spalte aus 7 LEDs am Ort der Abweichung; bei Treffer Mittelspalte und Mittelzeile grün
-        if (ok) {
-          for (let c = 1; c <= 17; c++)
-            dot(c, SMID, G, L * (0.25 + 0.45 * (1 - Math.abs(c - CC) / 8)));
-          for (let r = 2; r <= 8; r++) dot(CC, r, G, L);
-        } else
-          for (let r = 2; r <= 8; r++) dot(nc, r, R, L * (0.55 + 0.45 * cl));
-      } else {
-        // Strobe: rote LEDs von der Mitte bis zur Abweichung, darin laufende Diagonalen; bei Treffer steht alles still
-        for (let r = 2; r <= 8; r++) dot(CC, r, G, L * (ok ? 1 : 0.7));
-        if (!ok) {
-          const a = Math.min(CC, nc);
-          const b = Math.max(CC, nc);
-          for (let c = a; c <= b; c++) {
-            if (c === CC) continue;
-            for (let r = 2; r <= 8; r++) {
-              const sv = Math.sin(sPhase + c * 1.1 + r * 0.75);
-              dot(
-                c,
-                r,
-                R,
-                L *
-                  (sv > 0.1
-                    ? 0.35 + 0.55 * Math.min(1, Math.abs(dev) / 4)
-                    : 0.08),
-              );
-            }
-          }
-          for (let c = 1; c <= 17; c++) {
-            if (c >= a && c <= b) continue;
-            for (let r = 2; r <= 8; r++)
-              if (Math.sin(sPhase + c * 1.1 + r * 0.75) > 0.55)
-                dot(c, r, G, L * 0.14); // schwache Segmente außerhalb
-          }
-        } else
-          for (let c = 1; c <= 17; c++) if (c !== CC) dot(c, SMID, G, L * 0.35);
-      }
-      const nm = noteName(sNote % 12, { german: S.german, flat: false });
-      const acc = nm.length > 1 ? (/[#♯]/.test(nm[1] ?? "") ? "#" : "b") : "";
-      const la = L * (0.55 + 0.45 * Math.min(1, sAmp));
-      (GLYPH[nm[0] ?? ""] ?? "")
-        .split(" ")
-        .forEach((rw, r) =>
-          litColumns(rw).forEach((k) => dot(19 + k, 2 + r, R, la)),
-        );
-      if (acc)
-        (ACCIDENTAL[acc] ?? "")
-          .split(" ")
-          .forEach((rw, r) =>
-            litColumns(rw).forEach((k) => dot(25 + k, 2 + r, R, la)),
-          );
+      const f = fitCanvas(cv, singleScene.heightFor);
+      if (!f) return;
+      const present = sNote != null && performance.now() - sSeen < 450;
+      sOk = isInTune(sCents, sOk); // Haltezone: einmal grün, bleibt grün bis 5,5 Cent
+      singleScene.update(dt, {
+        note: noteLabel(sNote),
+        cents: sCents,
+        present,
+        level: sRms,
+        ok: sOk,
+        strobe: S["tunerView"] === "strobe",
+      });
+      singleScene.draw(f.g, f.w, f.h);
     };
-    const animSingle = (t: number): void => {
-      sAnim = requestAnimationFrame(animSingle);
+    const frame = (t: number): void => {
+      sAnim = requestAnimationFrame(frame);
       const dt = Math.min(0.1, (t - (sT0 || t)) / 1000);
       sT0 = t;
       const tn = $opt("#tn");
-      if (tn && tn.dataset["mode"] !== "single") return;
-      const present = sNote != null && performance.now() - sSeen < 450;
-      sDisp += (sCents - sDisp) * Math.min(1, dt * 14);
-      sLvl +=
-        ((present ? 1 : 0) - sLvl) * Math.min(1, dt * (present ? 25 : 2.2)); // schnell an, langsam aus
-      sAmp +=
-        ((present ? Math.min(1, sRms * 14) : 0) - sAmp) * Math.min(1, dt * 8);
-      sOk = isInTune(sCents, sOk); // Haltezone: einmal grün, bleibt grün bis 5,5 Cent
-      sPhase += sCents * 0.5 * dt; // Strobe: Drehgeschwindigkeit folgt der Abweichung
-      if (sLvl < 0.02 && !present) sNote = null;
-      drawSingle();
+      if (!tn) return;
+      if (tn.dataset["mode"] === "poly") drawMatrix(dt);
+      else drawSingle(dt);
     };
 
     const applyMode = (): void => {
@@ -353,11 +211,13 @@ export function createTunerView({ audio }: TunerViewDeps) {
       );
       $("#tm").style.display = notesNow().length >= 2 ? "" : "none";
       if (md === "poly") drawPoly();
-      else requestAnimationFrame(drawSingle);
     };
     const onPoly = (st: StringMeasure[]): void => {
       lastSt = st;
-      drawMatrix(st);
+      st.forEach((x, i) => {
+        if (x.live) polyOk[i] = isInTune(x.cents, polyOk[i] === true);
+        else polyOk[i] = false;
+      });
       const cols = $$("#py .pcol");
       let all = st.length > 0;
       st.forEach((x, i) => {
@@ -385,7 +245,6 @@ export function createTunerView({ audio }: TunerViewDeps) {
           : "Alle Saiten zusammen anschlagen";
       $("#pst").style.color = all ? "var(--os-color-success)" : "";
     };
-    addEventListener("resize", () => drawMatrix(lastSt));
     const hz = $("#hz");
     const onPitch = (midi: number | null, rms: number): void => {
       if (midi == null) return;
@@ -395,7 +254,6 @@ export function createTunerView({ audio }: TunerViewDeps) {
       const goal = pickGoal(m, notesNow().map(nameToMidi), target);
       const cents = centsFrom(m, goal);
       const hzv = S.a4 * Math.pow(2, (m - 69) / 12);
-      if (sNote == null) sDisp = cents;
       sNote = goal;
       sCents = cents;
       hz.textContent = `${hzv.toFixed(1)} Hz · ${cents > 0 ? "+" : ""}${Math.round(cents)} Cent`;
@@ -491,8 +349,7 @@ export function createTunerView({ audio }: TunerViewDeps) {
       drawTv();
     };
     drawTv();
-    addEventListener("resize", drawSingle);
-    sAnim = requestAnimationFrame(animSingle);
+    sAnim = requestAnimationFrame(frame);
     $("#go").onclick = async () => {
       if (tuner) {
         tuner.stop();

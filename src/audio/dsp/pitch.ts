@@ -134,6 +134,35 @@ export function createPitchAnalyzer(): PitchAnalyzer {
     return Math.sqrt(re * re + im * im);
   }
 
+  /** Größte DFT-Stärke in ±25 Cent um f. */
+  function peakMag(w: Float32Array, sr: number, f: number): number {
+    let m = 0;
+    for (const c of [-25, -12, 0, 12, 25])
+      m = Math.max(m, dftMag(w, sr, f * Math.pow(2, c / 1200)));
+    return m;
+  }
+
+  /**
+   * Oktavfehler nach oben (tiefe Saiten mit schwachem Grundton): Liegt zwischen den Obertönen von f0 jeweils ein Ton
+   * bei 1,5 · f0 und 2,5 · f0, dann ist f0 selbst der zweite Oberton und die Grundfrequenz liegt bei f0 / 2.
+   */
+  function octaveDown(
+    x: Float32Array,
+    sr: number,
+    f0: number,
+    minF: number,
+  ): number {
+    const half = f0 / 2;
+    if (half < minF || f0 * 2.5 > 3200) return f0;
+    const n = x.length;
+    const w = new Float32Array(n);
+    for (let i = 0; i < n; i++)
+      w[i] = at(x, i) * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)));
+    const m1 = peakMag(w, sr, f0);
+    const odd = Math.min(peakMag(w, sr, f0 * 1.5), peakMag(w, sr, f0 * 2.5));
+    return odd > 0.3 * m1 ? half : f0;
+  }
+
   function refine(x: Float32Array, sr: number, f0: number): number {
     const n = x.length;
     const w = new Float32Array(n);
@@ -196,9 +225,10 @@ export function createPitchAnalyzer(): PitchAnalyzer {
     rms = Math.sqrt(rms / n);
     if (rms < (opts.minRms ?? 0.002)) return { f: 0, clarity: 0, rms };
     const r = mpm(x, sr, opts.minF, opts.maxF);
-    if (!r || r.clarity < (opts.minClarity ?? 0.8))
+    if (!r || r.clarity < (opts.minClarity ?? 0.7))
       return { f: 0, clarity: r ? r.clarity : 0, rms };
-    return { f: refine(x, sr, r.f), clarity: r.clarity, rms };
+    const f0 = octaveDown(x, sr, r.f, opts.minF ?? 30);
+    return { f: refine(x, sr, f0), clarity: r.clarity, rms };
   }
 
   return { mpm, analyzePitch };

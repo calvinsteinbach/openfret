@@ -50,7 +50,7 @@ export async function launch({ root, port, route = '#/songs' }) {
   await send('Page.navigate', { url: `http://localhost:${port}/index.html${route}` });
   await sleep(2500);
   const close = () => { chrome.kill(); server.close(); };
-  return { ev, errors, close };
+  return { ev, errors, close, send };
 }
 
 /** Kleine Bedienhilfen in der Seite: window.__t.click, setv, txt, … */
