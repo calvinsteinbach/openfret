@@ -19,3 +19,4 @@ export * from "../features/chords";
 export * from "../features/tuner";
 export * from "../ui";
 export * from "../features/songbook";
+export * from "../features/settings";

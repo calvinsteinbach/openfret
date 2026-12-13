@@ -38,6 +38,17 @@ await check('Editor speichern', '#/edit/new', `async () => { const q = s => docu
   q('#sv').click(); await w(1500);
   const t = document.body.innerText.replace(/\\s+/g, ' ');
   return hasSec && location.hash.startsWith('#/song/') && /Rauchtest-Lied/.test(t); }`);
+// Mehr bedienen: Darstellung, Kammerton, Sicherung ohne Dateien (Download wird abgefangen)
+await check('Mehr bedienen', '#/more', `async () => { const q = s => document.querySelector(s), w = ms => new Promise(r => setTimeout(r, ms));
+  q('#th [data-v="dark"]').click(); await w(30); const dark = document.documentElement.dataset.theme === 'dark';
+  q('#th [data-v="system"]').click(); await w(30);
+  q('#acc [data-v="ozean"]').click(); await w(30); const acc = document.documentElement.dataset.accent === 'ozean';
+  q('#acc [data-v="indigo"]').click(); await w(30);
+  const before = q('#a4').textContent; q('[data-a4="1"]').click(); const after = q('#a4').textContent; q('[data-a4="-1"]').click();
+  let name = ''; const orig = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { name = this.download; };
+  q('#ex1').click(); await w(500); HTMLAnchorElement.prototype.click = orig;
+  const models = document.querySelectorAll('[data-nn]').length === 2;
+  return dark && acc && before === '440 Hz' && after === '441 Hz' && /^OpenFret-Sicherung-\\d{4}-\\d{2}-\\d{2}\\.json$/.test(name) && models && /Version /.test(q('#appVer').textContent); }`);
 // Gitarrenklang: Anschlag laden die Aufnahmen und planen den Ton, ohne Fehler (headless ohne Lautsprecher)
 await check('Gitarrenklang', '#/chords', `async () => { const a = await import('./audio.js'); a.strum([40, 45, 50, 55, 59, 64]); await new Promise(r => setTimeout(r, 2500)); const c = a.ac(); return c.state === 'running' && (await fetch('./samples/guitar/samples.json')).ok; }`);
 // Metronom startet und stoppt über die App-Schicht
