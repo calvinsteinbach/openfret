@@ -65,12 +65,12 @@ network requests for your data. The app is in German for now. Free for personal 
 
 | Ordner | Inhalt |
 |---|---|
-| `public/` | Oberfläche der App: `index.html`, `app.js` (Oberfläche), `music.js` (Akkorde, Transponieren, ChordPro), `audio.js` (Gitarrenklang, Stimmgerät, Metronom), `pitch.js` (Tonerkennung für das Einzel-Stimmgerät), `beats.js` (Takt-Erkennung), `store.js` (Speicher und Sicherung), `diagram.js` (Griffbilder), `songs.js` (Startsongs) |
+| `public/` | Einstieg der App: `index.html`, `app.js` (startet die App aus dem Bundle), `version.js`, Stylesheets und Assets. Der gesamte Code liegt als TypeScript in `src/` und wird zu `bundle/core.js` gebündelt (siehe `docs/ARCHITEKTUR.md`) |
 | `public/samples/guitar/` | 37 Gitarrentöne (D2 bis D5) für den Klang der Akkorde und des Stimmgeräts: Aufnahmen der University of Iowa Electronic Music Studios (Musical Instrument Samples, frei nutzbar ohne Einschränkung), bereitgestellt über [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments). `samples.json` enthält die nachgemessene Stimmung jedes Tons |
 | `data/chords-db/` | Akkorddaten von chords-db (MIT) |
 | `public/pdf.min.js`, `pdf.worker.min.js` | pdf.js von Mozilla (Apache 2.0), zeigt PDFs mit allen Seiten an. Wird erst beim ersten PDF geladen |
 | `public/ort/` | ONNX Runtime Web 1.23.2 (MIT, Microsoft), führt das neuronale Netz im Browser aus. Wird erst geladen, wenn du es benutzt |
-| `public/nn.js`, `public/beatnn-worker.js` | Download und Ausführung des optionalen neuronalen Netzes (Vorverarbeitung, Netz, Nachbearbeitung) im Web Worker |
+| `src/ai/`, `src/ai/workers/` | Download und Ausführung der optionalen neuronalen Netze (Beat This! zur Takt-Erkennung, HTDemucs zur Spurtrennung): Vorverarbeitung, Netz, Nachbearbeitung im Web Worker |
 | `tools/build_chords.py` | Baut `public/chords.json` aus `data/chords-db` |
 | `tools/build_pwa.py` | Baut die PWA mit Service Worker nach `dist/pwa`, die Versionsnummer ergibt sich aus der Anzahl der Commits |
 | `tools/make_icons.py` | Zeichnet die App-Symbole |

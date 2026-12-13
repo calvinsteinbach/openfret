@@ -8,7 +8,7 @@ const write = process.argv.includes('--write');
 const { ev, errors, close } = await startBrowser();
 
 await ev(`location.hash = '#/songs'`); await sleep(1500);
-const ids = JSON.parse(await ev(`(async () => { const m = await import('./library.js'); return JSON.stringify((await m.library()).filter(s => s.builtin).map(s => s.id)); })()`));
+const ids = JSON.parse(await ev(`(async () => { const m = await import('./bundle/core.js'); const lib = m.createLibrary({ songs: m.storage.songs, builtin: m.PD_SONGS, loadChords: () => Promise.resolve(null) }); return JSON.stringify((await lib.library()).filter(s => s.builtin).map(s => s.id)); })()`));
 const out = {};
 const grab = `() => JSON.stringify({ song: document.querySelector('#song')?.innerHTML ?? null, tools: document.querySelector('#tools')?.innerHTML ?? null, top: document.querySelector('#top')?.innerText ?? null })`;
 for (const id of ids) {

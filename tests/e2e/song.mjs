@@ -40,7 +40,7 @@ ${Array(14).fill(VERSE).join('\n')}`;
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 await ev(`(async () => {
-  const st = await import('./store.js');
+  const { storage: st } = await import('./bundle/core.js');
   await st.songs.put({ id: 't1', kind: 'chordpro', text: ${JSON.stringify(TEXT)}, title: 'Teststück', artist: 'Tester', createdAt: 1 });
   await st.songs.put({ id: 't2', kind: 'chordpro', text: '{title: Kapo}\\n{capo: 3}\\n[C]Eins [G]zwei', title: 'Kapo', artist: '', createdAt: 2 });
   await st.songs.put({ id: 't3', kind: 'image', fileId: 'img1', title: 'Bildsong', artist: '', createdAt: 3 });
@@ -58,7 +58,7 @@ const trace = [];
 const observe = async (label) => {
   trace.push({ label, ...await ev(`(async () => {
     const hs = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7), q = s => document.querySelector(s), clean = s => s.replace(/blob:[^"']+/g, 'blob:X');
-    const st = await import('./store.js'), id = location.hash.split('/')[2], song = id ? await st.songs.get(decodeURIComponent(id)) : null, cfg = JSON.parse(localStorage.getItem('of:settings') || '{}');
+    const { storage: st } = await import('./bundle/core.js'), id = location.hash.split('/')[2], song = id ? await st.songs.get(decodeURIComponent(id)) : null, cfg = JSON.parse(localStorage.getItem('of:settings') || '{}');
     const sh = q('.sheet');
     return { hash: location.hash, top: hs(clean(q('#top')?.innerHTML || '')), tools: hs(q('#tools')?.innerHTML || ''), main: hs(clean(q('#main').innerHTML)), sheet: hs(sh ? sh.innerHTML : ''),
       tg: [...document.querySelectorAll('#tools .tg')].map(t => t.className.includes('on') + ':' + t.querySelector('.v')?.textContent).join(' | '),

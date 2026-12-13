@@ -9,7 +9,7 @@ const check = (label, ok, extra) => { console.log(ok ? 'ok  ' : 'FEHLT', label, 
 
 // 1. Datenbank leeren und im Altformat befüllen (Version 1, Speicher songs und files, ArrayBuffer und alter Blob-Eintrag)
 await ev(`(async () => {
-  const st = await import('./store.js');
+  const { storage: st } = await import('./bundle/core.js');
   await st.songs.clear(); await st.files.clear(); st.settings.reset();
   await new Promise((res, rej) => {
     const r = indexedDB.open('openfret', 1); r.onerror = () => rej(r.error);
@@ -29,7 +29,7 @@ await reload();
 
 // 2. Neuer Code liest Altdaten
 const r = await ev(`(async () => {
-  const st = await import('./store.js');
+  const { storage: st } = await import('./bundle/core.js');
   const s = await st.songs.get('alt-1'), f = await st.files.get('f-buf'), g = await st.files.get('f-blob');
   return { song: s, bytes: [...new Uint8Array(await f.blob.arrayBuffer())], ftype: f.type, old: await g.blob.text(), count: await st.files.count(),
     settings: st.settings.get() };
@@ -41,7 +41,7 @@ check('Einstellungen: gespeicherte über Standard', r.settings.theme === 'dark' 
 
 // 3. Schreiben, Sicherung mit Dateien, Löschen, Einspielen
 const b = await ev(`(async () => {
-  const st = await import('./store.js');
+  const { storage: st } = await import('./bundle/core.js');
   await st.songs.put({ id: 'neu-1', kind: 'text', text: 'Am F', title: 'Neu' });
   await st.files.put({ id: 'f-neu', name: 'n.mp3', type: 'audio/mpeg', size: 3, blob: new Blob([new Uint8Array([7, 8, 9])], { type: 'audio/mpeg' }) });
   const backup = await st.exportBackup(true), text = await backup.text(), doc = JSON.parse(text);
@@ -57,7 +57,7 @@ check('Einspielen stellt Songs, Dateien und Einstellungen wieder her', b.res.son
 
 // 4. Fehlerhafte Sicherung ändert nichts
 const bad = await ev(`(async () => {
-  const st = await import('./store.js'); let msg = '';
+  const { storage: st } = await import('./bundle/core.js'); let msg = '';
   try { await st.importBackup(new Blob([JSON.stringify({ app: 'OpenFret', version: 1, songs: [{ id: 'kaputt' }], files: [{ id: 'f', data: '%%%' }] })])); } catch (e) { msg = e.message; }
   return { msg, ids: (await st.songs.all()).map(s => s.id).sort() };
 })()`);
@@ -65,7 +65,7 @@ check('Kaputte Sicherung wird abgelehnt, nichts geändert', /beschädigt/.test(b
 
 // 5. Neustart der Seite: Daten sind noch da, App zeigt den Altsong
 await reload();
-const after = await ev(`(async () => { const st = await import('./store.js'); return { n: (await st.songs.all()).length, f: await st.files.count() }; })()`);
+const after = await ev(`(async () => { const { storage: st } = await import('./bundle/core.js'); return { n: (await st.songs.all()).length, f: await st.files.count() }; })()`);
 check('Daten überstehen den Neustart', after.n === 2 && after.f === 3, after);
 
 close();

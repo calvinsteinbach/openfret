@@ -37,7 +37,7 @@ window.prompt = () => 'Mein Loop'; window.confirm = () => true; Element.prototyp
 0`);
 const b64 = wav().toString('base64');
 await ev(`(async () => {
-  const st = await import('./store.js');
+  const { storage: st } = await import('./bundle/core.js');
   const bin = atob('${b64}'), u = new Uint8Array(bin.length); for (let i = 0; i < u.length; i++) u[i] = bin.charCodeAt(i);
   await st.files.put({ id: 'f1', name: 'Test Backing.wav', type: 'audio/wav', size: u.length, blob: new Blob([u], { type: 'audio/wav' }) });
   await st.songs.put({ id: 'testsong', kind: 'chordpro', text: '{title: Testsong}\\n[C]Hallo [G]Welt', title: 'Testsong', artist: 'Test', tracks: ['f1'], createdAt: Date.now() });
@@ -139,7 +139,7 @@ await ev(`location.hash = '#/tuner'`); await sleep(800); const tn = await snap('
 await ev(`location.hash = '#/song/testsong'`); await sleep(1000); await snap('39 zurück im Song');
 
 // Datenbank-Stand
-const db = await ev(`(async () => { const st = await import('./store.js'); const s = await st.songs.get('testsong'); const m = s.deck && s.deck.f1; return { loops: (s.loops || []).map(l => ({ name: l.name, a: Math.round(l.a * 100) / 100, b: Math.round(l.b * 100) / 100 })), bpm: m && m.bpm, auto: m && m.auto, cues: m && m.cues, hasBeats: !!(m && m.beats) }; })()`);
+const db = await ev(`(async () => { const { storage: st } = await import('./bundle/core.js'); const s = await st.songs.get('testsong'); const m = s.deck && s.deck.f1; return { loops: (s.loops || []).map(l => ({ name: l.name, a: Math.round(l.a * 100) / 100, b: Math.round(l.b * 100) / 100 })), bpm: m && m.bpm, auto: m && m.auto, cues: m && m.cues, hasBeats: !!(m && m.beats) }; })()`);
 trace.push({ label: 'Datenbank', db });
 trace.push({ label: 'Konsole', errors });
 
