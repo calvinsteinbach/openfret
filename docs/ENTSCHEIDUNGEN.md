@@ -29,3 +29,9 @@ Der Beat-This!-Worker lädt die ONNX-Laufzeit (public/ort, nicht im Bundle) per 
 
 ## E10: Referenztests aus dem alten Code
 Wo es keinen Browser braucht, wurde der alte Code einmal mit synthetischem Material ausgeführt und die Ausgabe als Referenz gespeichert (tests/golden). Die neuen Tests verlangen bitgleiche Ergebnisse. Die Erzeuger waren Wegwerfskripte und sind mit dem alten Code gelöscht, damit niemand die Referenz versehentlich aus neuem Code neu schreibt.
+
+## E11: Eine Wurzel der Anwendung
+src/app/main.ts ist die einzige Stelle, die Speicher, Klang, KI, Bibliothek, Player und Ansichten verdrahtet und den Router betreibt. public/app.js übergibt nur Adressen (App-Ordner, Version, Worker-Adressen mit ?v=). Ansichten bekommen alle Abhängigkeiten als Parameter und sind dadurch ohne Browser testbar.
+
+## E12: Reine HTML-Funktionen mit Referenz
+Ansichten erzeugen ihr HTML in reinen Funktionen (View-Model rein, Text raus). Sie sind gegen die Ausgabe des alten Codes abgesichert (Goldens), die Bedienung gegen Browser-Tests mit echtem Chromium.

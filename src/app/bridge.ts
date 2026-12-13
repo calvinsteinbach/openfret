@@ -21,3 +21,5 @@ export * from "../ui";
 export * from "../features/songbook";
 export * from "../features/settings";
 export { createPlayerSystem } from "./player-system";
+export { startApp } from "./main";
+export type { AppOptions } from "./main";

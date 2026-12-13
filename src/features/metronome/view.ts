@@ -27,7 +27,7 @@ export interface ViewEngine extends MetronomeEngine {
   onBeat:
     | ((
         pulse: number,
-        info: { bar: number; counting: boolean; muted: boolean },
+        info: { bar: number; counting: boolean; muted: boolean; level: number },
       ) => void)
     | null;
   onBar: ((bar: number, counting: boolean) => void) | null;
