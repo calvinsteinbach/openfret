@@ -1,9 +1,18 @@
 // Startsongs: gemeinfreie Lieder (Text und Melodie über 70 Jahre alt oder traditionell).
 // Akkorde, Tabs und Übungen sind für OpenFret selbst geschrieben, nicht von Aufnahmen übernommen.
-'use strict';
+export interface BuiltinSong {
+  id: string;
+  level: number;
+  tags: string[];
+  text: string;
+}
 
-export const PD_SONGS = [
-{ id: 'pd-stille-nacht', level: 1, tags: ['Weihnachten', 'Deutsch'], text: `{title: Stille Nacht}
+export const PD_SONGS: readonly BuiltinSong[] = [
+  {
+    id: "pd-stille-nacht",
+    level: 1,
+    tags: ["Weihnachten", "Deutsch"],
+    text: `{title: Stille Nacht}
 {artist: Joseph Mohr, Franz Xaver Gruber (1818)}
 {key: C}
 {time: 3/4}
@@ -32,9 +41,14 @@ Christ, der [G]Retter, ist [C]da!
 [F]Da uns schlägt die [C]rettende Stund,
 [G]Christ, in deiner Ge[C]burt!
 Christ, in [G]deiner Ge[C]burt!
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-o-tannenbaum', level: 1, tags: ['Weihnachten', 'Deutsch'], text: `{title: O Tannenbaum}
+  {
+    id: "pd-o-tannenbaum",
+    level: 1,
+    tags: ["Weihnachten", "Deutsch"],
+    text: `{title: O Tannenbaum}
 {artist: Ernst Anschütz (1824), Volksweise}
 {key: G}
 {time: 3/4}
@@ -63,9 +77,14 @@ Die [G]Hoffnung und Be[D]ständigkeit
 gibt [D7]Trost und Kraft zu [G]jeder Zeit.
 O [G]Tannenbaum, o [C]Tannen[G]baum,
 dein [G]Kleid will [D7]mich was [G]lehren!
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-leise-rieselt', level: 1, tags: ['Weihnachten', 'Deutsch'], text: `{title: Leise rieselt der Schnee}
+  {
+    id: "pd-leise-rieselt",
+    level: 1,
+    tags: ["Weihnachten", "Deutsch"],
+    text: `{title: Leise rieselt der Schnee}
 {artist: Eduard Ebel (1895)}
 {key: D}
 {start_of_verse: Strophe 1}
@@ -87,9 +106,14 @@ Freue dich, [A7]Christkind kommt [D]bald!
 Chor der Engel er[D]wacht,
 hört nur, wie [G]lieblich es [D]schallt:
 Freue dich, [A7]Christkind kommt [D]bald!
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-jingle-bells', level: 2, tags: ['Weihnachten', 'Englisch'], text: `{title: Jingle Bells}
+  {
+    id: "pd-jingle-bells",
+    level: 2,
+    tags: ["Weihnachten", "Englisch"],
+    text: `{title: Jingle Bells}
 {artist: James Lord Pierpont (1857)}
 {key: G}
 {start_of_verse: Strophe}
@@ -112,9 +136,14 @@ in a [A7]one-horse open [D7]sleigh, hey!
 jingle all the way!
 [C]Oh, what fun it [G]is to ride
 in a [D7]one-horse open [G]sleigh!
-{end_of_chorus}` },
+{end_of_chorus}`,
+  },
 
-{ id: 'pd-gedanken-frei', level: 1, tags: ['Deutsch', 'Volkslied'], text: `{title: Die Gedanken sind frei}
+  {
+    id: "pd-gedanken-frei",
+    level: 1,
+    tags: ["Deutsch", "Volkslied"],
+    text: `{title: Die Gedanken sind frei}
 {artist: Volkslied (um 1800)}
 {key: G}
 {time: 3/4}
@@ -149,9 +178,14 @@ denn [C]meine Ge[G]danken
 zer[C]reißen die [G]Schranken
 und [C]Mauern ent[G]zwei:
 Die Ge[G]danken sind [D7]frei! [G]
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-kein-schoener-land', level: 1, tags: ['Deutsch', 'Volkslied'], text: `{title: Kein schöner Land}
+  {
+    id: "pd-kein-schoener-land",
+    level: 1,
+    tags: ["Deutsch", "Volkslied"],
+    text: `{title: Kein schöner Land}
 {artist: Anton Wilhelm von Zuccalmaglio (1840)}
 {key: D}
 {time: 3/4}
@@ -185,9 +219,14 @@ der [D]Herr im hohen [A]Himmel [D]wacht;
 in [G]seiner [D]Güten
 uns [A]zu be[D]hüten
 ist [A7]er be[D]dacht.
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-mond-aufgegangen', level: 2, tags: ['Deutsch', 'Volkslied'], text: `{title: Der Mond ist aufgegangen}
+  {
+    id: "pd-mond-aufgegangen",
+    level: 2,
+    tags: ["Deutsch", "Volkslied"],
+    text: `{title: Der Mond ist aufgegangen}
 {artist: Matthias Claudius (1779), J. A. P. Schulz (1790)}
 {key: D}
 {start_of_verse: Strophe 1}
@@ -215,9 +254,14 @@ und [D]ist doch [G]rund und [A]schön.
 So [D]sind wohl [G]manche [D]Sachen,
 die [G]wir ge[D]trost be[A]lachen,
 weil [D]uns're [G]Augen [A7]sie nicht [D]sehn.
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-muss-i-denn', level: 2, tags: ['Deutsch', 'Volkslied'], text: `{title: Muss i denn}
+  {
+    id: "pd-muss-i-denn",
+    level: 2,
+    tags: ["Deutsch", "Volkslied"],
+    text: `{title: Muss i denn}
 {artist: Heinrich Wagner (1824), Friedrich Silcher (1827)}
 {key: G}
 {start_of_verse: Strophe 1}
@@ -235,9 +279,14 @@ wenn i komm, wenn i komm,
 wenn i [C]wieder, wieder komm,
 wieder, wieder komm,
 kehr i [G]ein, mein [D7]Schatz, bei [G]dir.
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-bruennlein', level: 1, tags: ['Deutsch', 'Volkslied'], text: `{title: Wenn alle Brünnlein fließen}
+  {
+    id: "pd-bruennlein",
+    level: 1,
+    tags: ["Deutsch", "Volkslied"],
+    text: `{title: Wenn alle Brünnlein fließen}
 {artist: Volkslied}
 {key: D}
 {start_of_verse: Strophe 1}
@@ -258,9 +307,14 @@ die [A7]meine werden [D]muss.
 's ist eine in der [G]Stube drin,
 ju [D]ja, Stube [A7]drin,
 die [A7]meine werden [D]muss.
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-bunt-waelder', level: 1, tags: ['Deutsch', 'Volkslied'], text: `{title: Bunt sind schon die Wälder}
+  {
+    id: "pd-bunt-waelder",
+    level: 1,
+    tags: ["Deutsch", "Volkslied"],
+    text: `{title: Bunt sind schon die Wälder}
 {artist: J. G. von Salis-Seewis (1782), J. F. Reichardt (1799)}
 {key: G}
 {start_of_verse: Strophe 1}
@@ -279,9 +333,14 @@ purpur[C]farbig [D7]strahlt!
 [G]Am Geländer [D]reifen
 [D7]Pfirsiche, mit [G]Streifen
 rot und [C]weiß be[D7]malt. [G]
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-scarborough', level: 2, tags: ['Englisch', 'Folk'], text: `{title: Scarborough Fair}
+  {
+    id: "pd-scarborough",
+    level: 2,
+    tags: ["Englisch", "Folk"],
+    text: `{title: Scarborough Fair}
 {artist: Traditional}
 {key: Em}
 {time: 3/4}
@@ -304,9 +363,14 @@ With[Em]out no [G]seams nor needle[D]work,
 [G]Parsley, [Em]sage, rose[A]mary and [Em]thyme,
 Be[Em]tween the [G]salt water and the sea [D]strand,
 [Em]Then she'll be a [D]true love of [Em]mine.
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-whiskey-jar', level: 2, tags: ['Englisch', 'Folk', 'Irisch'], text: `{title: Whiskey in the Jar}
+  {
+    id: "pd-whiskey-jar",
+    level: 2,
+    tags: ["Englisch", "Folk", "Irisch"],
+    text: `{title: Whiskey in the Jar}
 {artist: Traditional (Irland)}
 {key: G}
 {start_of_verse: Strophe 1}
@@ -330,9 +394,14 @@ She [G]sighed and she swore that she [Em]never would deceive me,
 But the [C]devil take the women, for they [G]never can be easy.
 {end_of_verse}
 
-{chorus}` },
+{chorus}`,
+  },
 
-{ id: 'pd-wild-rover', level: 1, tags: ['Englisch', 'Folk', 'Irisch'], text: `{title: The Wild Rover}
+  {
+    id: "pd-wild-rover",
+    level: 1,
+    tags: ["Englisch", "Folk", "Irisch"],
+    text: `{title: The Wild Rover}
 {artist: Traditional}
 {key: G}
 {time: 3/4}
@@ -357,9 +426,14 @@ I [G]asked her for credit, she [C]answered me [G]"Nay,
 such a [G]custom as [D]yours I could [D7]have any [G]day."
 {end_of_verse}
 
-{chorus}` },
+{chorus}`,
+  },
 
-{ id: 'pd-drunken-sailor', level: 1, tags: ['Englisch', 'Shanty'], text: `{title: Drunken Sailor}
+  {
+    id: "pd-drunken-sailor",
+    level: 1,
+    tags: ["Englisch", "Shanty"],
+    text: `{title: Drunken Sailor}
 {artist: Traditional (Shanty)}
 {key: Dm}
 {start_of_verse: Strophe 1}
@@ -392,9 +466,14 @@ such a [G]custom as [D]yours I could [D7]have any [G]day."
 [C]early in the [Dm]morning!
 {end_of_verse}
 
-{chorus}` },
+{chorus}`,
+  },
 
-{ id: 'pd-molly-malone', level: 2, tags: ['Englisch', 'Folk', 'Irisch'], text: `{title: Molly Malone}
+  {
+    id: "pd-molly-malone",
+    level: 2,
+    tags: ["Englisch", "Folk", "Irisch"],
+    text: `{title: Molly Malone}
 {artist: James Yorkston (1883)}
 {key: C}
 {time: 3/4}
@@ -426,9 +505,14 @@ Now her [C]ghost wheels her [Am]barrow through [Dm]streets broad and [G7]narrow,
 Crying [C]"Cockles and [Am]mussels, a[G7]live, alive, [C]oh!"
 {end_of_verse}
 
-{chorus}` },
+{chorus}`,
+  },
 
-{ id: 'pd-amazing-grace', level: 1, tags: ['Englisch', 'Gospel'], text: `{title: Amazing Grace}
+  {
+    id: "pd-amazing-grace",
+    level: 1,
+    tags: ["Englisch", "Gospel"],
+    text: `{title: Amazing Grace}
 {artist: John Newton (1779)}
 {key: G}
 {time: 3/4}
@@ -458,9 +542,14 @@ When [G]we've been [G7]there ten [C]thousand [G]years,
 bright [G]shining [Em]as the [D]sun,
 we've [G]no less [G7]days to [C]sing God's [G]praise
 than [Em]when we'd [D]first be[G]gun.
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-saints', level: 1, tags: ['Englisch', 'Gospel'], text: `{title: When the Saints Go Marching In}
+  {
+    id: "pd-saints",
+    level: 1,
+    tags: ["Englisch", "Gospel"],
+    text: `{title: When the Saints Go Marching In}
 {artist: Traditional (Spiritual)}
 {key: G}
 {start_of_chorus}
@@ -484,9 +573,14 @@ Lord, how I [G]want to [G7]be in that [C]number,
 when the [G]trumpet [D7]sounds its [G]call.
 {end_of_verse}
 
-{chorus}` },
+{chorus}`,
+  },
 
-{ id: 'pd-swing-low', level: 1, tags: ['Englisch', 'Gospel'], text: `{title: Swing Low, Sweet Chariot}
+  {
+    id: "pd-swing-low",
+    level: 1,
+    tags: ["Englisch", "Gospel"],
+    text: `{title: Swing Low, Sweet Chariot}
 {artist: Traditional (Spiritual)}
 {key: D}
 {start_of_chorus}
@@ -512,9 +606,14 @@ tell [D]all my friends I'm [G]comin' [D]too,
 comin' for to [A7]carry me [D]home.
 {end_of_verse}
 
-{chorus}` },
+{chorus}`,
+  },
 
-{ id: 'pd-oh-susanna', level: 1, tags: ['Englisch', 'Folk'], text: `{title: Oh! Susanna}
+  {
+    id: "pd-oh-susanna",
+    level: 1,
+    tags: ["Englisch", "Folk"],
+    text: `{title: Oh! Susanna}
 {artist: Stephen Foster (1848)}
 {key: C}
 {start_of_verse: Strophe}
@@ -527,9 +626,14 @@ Su[G7]sanna, don't you [C]cry.
 {start_of_chorus}
 [F]Oh! Su[C]sanna, oh [G7]don't you cry for me,
 for I [C]come from Alabama with my [G7]banjo on my [C]knee.
-{end_of_chorus}` },
+{end_of_chorus}`,
+  },
 
-{ id: 'pd-red-river', level: 1, tags: ['Englisch', 'Folk'], text: `{title: Red River Valley}
+  {
+    id: "pd-red-river",
+    level: 1,
+    tags: ["Englisch", "Folk"],
+    text: `{title: Red River Valley}
 {artist: Traditional}
 {key: G}
 {start_of_verse: Strophe 1}
@@ -544,9 +648,14 @@ Come and [G]sit by my side if you [D7]love me,
 do not [G]hasten to bid me a[D]dieu,
 but re[G]member the Red River [C]Valley,
 and the [D7]one who has loved you so [G]true.
-{end_of_chorus}` },
+{end_of_chorus}`,
+  },
 
-{ id: 'pd-shenandoah', level: 2, tags: ['Englisch', 'Folk'], text: `{title: Shenandoah}
+  {
+    id: "pd-shenandoah",
+    level: 2,
+    tags: ["Englisch", "Folk"],
+    text: `{title: Shenandoah}
 {artist: Traditional}
 {key: D}
 {start_of_verse: Strophe 1}
@@ -563,9 +672,14 @@ a[Bm]way, you [G]rolling [D]river.
 For [D]her I'd [G]cross your [D]roaming waters,
 a[Bm]way, I'm [A]bound a[D]way,
 'cross the [G]wide Mis[A7]sou[D]ri.
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-danny-boy', level: 3, tags: ['Englisch', 'Irisch'], text: `{title: Danny Boy}
+  {
+    id: "pd-danny-boy",
+    level: 3,
+    tags: ["Englisch", "Irisch"],
+    text: `{title: Danny Boy}
 {artist: Frederic Weatherly (1913), Londonderry Air}
 {key: C}
 {start_of_verse}
@@ -577,9 +691,14 @@ But come ye [F]back when [G]summer's in the [C]meadow,
 or [Am]when the [F]valley's hushed and [G]white with snow,
 it's [C]I'll be [C7]here in [F]sunshine or in [C]shadow,
 oh Danny [Am]boy, oh [F]Danny boy, I [G7]love you [C]so!
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-greensleeves', level: 2, tags: ['Englisch', 'Folk'], text: `{title: Greensleeves}
+  {
+    id: "pd-greensleeves",
+    level: 2,
+    tags: ["Englisch", "Folk"],
+    text: `{title: Greensleeves}
 {artist: Traditional (16. Jahrhundert)}
 {key: Am}
 {time: 3/4}
@@ -595,9 +714,14 @@ de[Am]lighting [E]in your [Am]company.
 [Am]Greensleeves was [E]my delight,
 [C]Greensleeves was my [G]heart of gold,
 and [Am]who but my [E]lady [Am]Greensleeves.
-{end_of_chorus}` },
+{end_of_chorus}`,
+  },
 
-{ id: 'pd-auld-lang-syne', level: 1, tags: ['Englisch', 'Folk'], text: `{title: Auld Lang Syne}
+  {
+    id: "pd-auld-lang-syne",
+    level: 1,
+    tags: ["Englisch", "Folk"],
+    text: `{title: Auld Lang Syne}
 {artist: Robert Burns (1788)}
 {key: G}
 {start_of_verse}
@@ -612,9 +736,14 @@ For [G]auld [D7]lang syne, my [G]dear,
 for [G7]auld [C]lang syne,
 we'll [G]take a [D7]cup o' kindness [G]yet,
 for [Em]auld [C]lang [D7]syne. [G]
-{end_of_chorus}` },
+{end_of_chorus}`,
+  },
 
-{ id: 'pd-happy-birthday', level: 1, tags: ['Englisch', 'Anlass'], text: `{title: Happy Birthday}
+  {
+    id: "pd-happy-birthday",
+    level: 1,
+    tags: ["Englisch", "Anlass"],
+    text: `{title: Happy Birthday}
 {artist: Mildred und Patty Hill (1893)}
 {key: G}
 {time: 3/4}
@@ -623,9 +752,14 @@ Happy [G]birthday to [D7]you,
 happy birthday to [G]you,
 happy [G7]birthday, dear [C]Name,
 happy [G]birthday [D7]to [G]you!
-{end_of_verse}` },
+{end_of_verse}`,
+  },
 
-{ id: 'pd-ode-freude-tab', level: 1, tags: ['Tab', 'Melodie', 'Klassik'], text: `{title: Ode an die Freude}
+  {
+    id: "pd-ode-freude-tab",
+    level: 1,
+    tags: ["Tab", "Melodie", "Klassik"],
+    text: `{title: Ode an die Freude}
 {artist: Ludwig van Beethoven (1824), Melodie}
 {key: C}
 {comment: Melodie auf den zwei hohen Saiten. Ein Strich zwischen | ist ein Viertel.}
@@ -647,9 +781,14 @@ A|---------|---------|---------|---------|
 E|-0-0-1-3-|-3-1-0---|-------0-|---------|
 C|---------|-------2-|-0-0-2---|-2---0-0-|
 G|---------|---------|---------|---------|
-{end_of_tab}` },
+{end_of_tab}`,
+  },
 
-{ id: 'pd-fuer-elise-tab', level: 2, tags: ['Tab', 'Melodie', 'Klassik'], text: `{title: Für Elise (Anfang, vereinfacht)}
+  {
+    id: "pd-fuer-elise-tab",
+    level: 2,
+    tags: ["Tab", "Melodie", "Klassik"],
+    text: `{title: Für Elise (Anfang, vereinfacht)}
 {artist: Ludwig van Beethoven (1810)}
 {key: Am}
 {comment: Eine Oktave tiefer als im Original, damit es in der ersten Lage bleibt.}
@@ -667,9 +806,14 @@ G|---------------------2-------|---------2-----|
 D|-----------------------------|-------2-------|
 A|-----------------------------|-0-3-----------|
 E|-----------------------------|---------------|
-{end_of_tab}` },
+{end_of_tab}`,
+  },
 
-{ id: 'of-arpeggio-uebung', level: 1, tags: ['Tab', 'Übung'], text: `{title: Arpeggio-Übung Am, C, D, F}
+  {
+    id: "of-arpeggio-uebung",
+    level: 1,
+    tags: ["Tab", "Übung"],
+    text: `{title: Arpeggio-Übung Am, C, D, F}
 {artist: OpenFret Übung}
 {key: Am}
 {time: 6/8}
@@ -690,5 +834,6 @@ A|-------0-----|-------3-----|-------0-----|-------0-----|
 E|-----0---0---|-----0---0---|-----2---2---|-----1---1---|
 C|---0-------0-|---0-------0-|---2-------2-|---0-------0-|
 G|-2-----------|-0-----------|-2-----------|-2-----------|
-{end_of_tab}` },
+{end_of_tab}`,
+  },
 ];

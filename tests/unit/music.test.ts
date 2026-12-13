@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as M from "../../src/music";
-import { PD_SONGS } from "../../public/songs.js";
+import { PD_SONGS } from "../../src/features/songbook/builtin-songs";
 
 /** Referenz aus dem früheren public/music.js (tools/make_golden_music.mjs). */
 interface Golden {

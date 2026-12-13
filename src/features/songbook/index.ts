@@ -9,3 +9,7 @@ export {
   unzip,
 } from "./import";
 export type { ImportStore, ImportSummary } from "./import";
+export { PD_SONGS } from "./builtin-songs";
+export type { BuiltinSong } from "./builtin-songs";
+export { createLibrary } from "./library";
+export type { Library, LibraryDeps, LibrarySong } from "./library";
