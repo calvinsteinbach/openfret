@@ -76,8 +76,8 @@ network requests for your data. The app is in German for now. Free for personal 
 | `tools/make_icons.py` | Zeichnet die App-Symbole |
 | `.github/workflows/pwa.yml` | Baut die PWA bei jedem Push auf `main` und veröffentlicht sie auf dem Branch `gh-pages` |
 
-Lokal ausprobieren: `python3 -I tools/build_pwa.py` und dann `python3 -m http.server -d dist/pwa 8000`,
-im Browser `http://localhost:8000` öffnen. Ohne Framework, ohne npm.
+Lokal ausprobieren: `npm ci && npm run build` und dann `python3 -m http.server -d dist/pwa 8000`,
+im Browser `http://localhost:8000` öffnen. Ohne Framework. Für das TypeScript-Bundle braucht der Build Node (siehe docs/ARCHITEKTUR.md): `npm ci && npm run build`.
 
 ## Quellen und Lizenzen
 

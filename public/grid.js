@@ -2,7 +2,11 @@
 // Fest: bpm und off (Zeit der "Eins"). Dynamisch (vom neuronalen Netz): beats = alle Beat-Zeiten, downs = Zeiten der Taktanfänge.
 import { clamp } from './util.js';
 
-export function makeGrid({ md, cur, quantOn }) {
+// Das Grid zählt Schläge in Viertelnoten und geht von 4 pro Takt aus (für 6/8 gibt es noch keine eigene Taktart im Grid).
+const BEATS_PER_BAR = 4;
+
+// isDownbeat(index, beatsPerBar) kommt von außen (src/music/rhythm/bar.ts), damit die Rechnung nur einmal existiert.
+export function makeGrid({ md, cur, quantOn, isDownbeat }) {
   const r3 = v => Math.round(v * 1000) / 1000, r2 = v => Math.round(v * 100) / 100;
   const lowerBound = (arr, t) => { let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] < t) lo = mid + 1; else hi = mid; } return lo; };
   const dyn = () => !!(md().beats && md().beats.length > 8);
@@ -27,7 +31,7 @@ export function makeGrid({ md, cur, quantOn }) {
   const gridLines = (t0, t1) => {
     const m = md(), out = [];
     if (dyn()) { const ds = new Set((m.downs || []).map(x => Math.round(x * 1000))); for (let i = lowerBound(m.beats, t0); i < m.beats.length && m.beats[i] <= t1; i++) out.push({ t: m.beats[i], bar: ds.has(Math.round(m.beats[i] * 1000)) }); }
-    else if (m.bpm > 0) { const b = 60 / m.bpm; for (let k = Math.ceil((t0 - m.off) / b); k <= Math.floor((t1 - m.off) / b); k++) out.push({ t: m.off + k * b, bar: ((k % 4) + 4) % 4 === 0 }); }
+    else if (m.bpm > 0) { const b = 60 / m.bpm; for (let k = Math.ceil((t0 - m.off) / b); k <= Math.floor((t1 - m.off) / b); k++) out.push({ t: m.off + k * b, bar: isDownbeat(k, BEATS_PER_BAR) }); }
     return out;
   };
   // dynamisches Grid in ein festes umwandeln (Ausgleichsgerade durch alle Beats)

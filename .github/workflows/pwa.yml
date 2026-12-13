@@ -20,8 +20,17 @@ jobs:
       - name: Code holen
         uses: actions/checkout@v7
 
-      - name: PWA bauen
-        run: python3 -I tools/build_pwa.py
+      - name: Node einrichten
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Abhängigkeiten installieren
+        run: npm ci
+
+      - name: PWA bauen (TypeScript-Bundle und Service Worker)
+        run: npm run build
 
       - name: Auf gh-pages veröffentlichen
         env:

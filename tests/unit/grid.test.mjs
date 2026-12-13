@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGrid } from '../../public/grid.js';
+import { isDownbeat } from '../../src/music/rhythm/bar.ts';
 
 // Ein Grid mit festem Tempo: 120 BPM, Eins bei 1,0 s. Oder ein dynamisches Grid mit eigenen Beat-Zeiten.
-function fixed(bpm = 120, off = 1) { const m = { bpm, off }; let t = 0, q = true; const g = makeGrid({ md: () => m, cur: () => t, quantOn: () => q }); return { g, m, at: v => { t = v; }, quant: v => { q = v; } }; }
-function dynamic(beats, downs = []) { const m = { beats, downs, bpm: 0, off: 0 }; let t = 0; const g = makeGrid({ md: () => m, cur: () => t, quantOn: () => true }); return { g, m, at: v => { t = v; } }; }
+function fixed(bpm = 120, off = 1) { const m = { bpm, off }; let t = 0, q = true; const g = makeGrid({ md: () => m, cur: () => t, quantOn: () => q, isDownbeat }); return { g, m, at: v => { t = v; }, quant: v => { q = v; } }; }
+function dynamic(beats, downs = []) { const m = { beats, downs, bpm: 0, off: 0 }; let t = 0; const g = makeGrid({ md: () => m, cur: () => t, quantOn: () => true, isDownbeat }); return { g, m, at: v => { t = v; } }; }
 
 test('festes Grid: hasGrid, beat und dyn', () => {
   const { g } = fixed(120);
@@ -90,4 +91,16 @@ test('fitConst wandelt ein dynamisches Grid in ein festes um', () => {
   assert.equal(m.beats, undefined);
   assert.equal(m.downs, undefined);
   assert.ok(Math.abs(m.off - 0.25) < 1e-6);
+});
+
+test('gridLines markiert jeden vierten Schlag ab der Eins als Taktanfang, auch davor (Auftakt)', () => {
+  const { g } = fixed(120, 1); // Eins bei 1,0 s, Schlag alle 0,5 s
+  const lines = g.gridLines(0, 4);
+  assert.deepEqual(lines.map(l => l.t), [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4]);
+  assert.deepEqual(lines.map(l => l.bar), [false, false, true, false, false, false, true, false, false]);
+});
+
+test('gridLines mit Versatz 0: Takt bei 0, 2, 4 s', () => {
+  const { g } = fixed(120, 0);
+  assert.deepEqual(g.gridLines(0, 4).filter(l => l.bar).map(l => l.t), [0, 2, 4]);
 });

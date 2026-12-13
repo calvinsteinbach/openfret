@@ -9,6 +9,7 @@
 // Diese Datei steckt die Teile zusammen und hält den Lebenszyklus: aufbauen, ans System anbinden, abbauen.
 import { ac, audioMode } from './audio.js';
 import { decodeTrack } from './decode.js';
+import { isDownbeat } from './bundle/core.js';
 import { makeGrid } from './grid.js';
 import { resetOverview } from './waveform.js';
 import { files as fileDb, settings } from './store.js';
@@ -62,7 +63,7 @@ function buildPlayer(song, tracks, el) {
   const hooks = { notify: toast, playState: noop, sync: noop, rateChanged: noop, loopExited: noop, durationKnown: noop, audioStarted: () => keepAwake(true) };
   const engine = createEngine({ audio: new Audio(), state, webAudio: { ac, audioMode }, hooks });
   const quantOn = () => settings.get().quant !== false;
-  const grid = makeGrid({ md: data.meta, cur: engine.cur, quantOn });
+  const grid = makeGrid({ md: data.meta, cur: engine.cur, quantOn, isDownbeat });
 
   let compact, deck; // die Ansichten brauchen die Steuerungen und umgekehrt: sie werden erst unten angelegt
   const changed = () => deck.render();

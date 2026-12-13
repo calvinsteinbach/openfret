@@ -1,0 +1,26 @@
+# Migrationsplan und Fortschritt
+
+Nach jedem Schritt: `npm run check` und `npm run test:e2e` grün, dann ein Commit auf `architektur-migration`.
+
+## Bestand (2026-12-13)
+public/: rund 3.700 Zeilen JavaScript ohne Typen. Größte Dateien: songs.js (Startsongs, Daten), player.js und player/* (neu gebaut, mit Unit- und Browsertests), audio.js (Gitarrenklang, Stimmgerät, Metronom), song-view.js, tuner-view.js, music.js (Akkorde, Transponieren, ChordPro), store.js (Speicher, Sicherung). src/ enthält Verträge ohne Implementierung (Transport, Mixer, Looper …) und isDownbeat.
+
+## Reihenfolge (nach Risiko und Nutzen)
+1. **Bundle-Brücke und erste Funktion** (fertig): isDownbeat ersetzt die Taktrechnung in grid.js.
+2. **Reine Logik nach src/music**: music.js (ChordPro, Transponieren, Akkordnamen), Tuning-Tabellen aus tuner-view.js, tabs.js, loop-math.js. Kein DOM, gut testbar, geringes Risiko. Je Datei: Referenztests zuerst, dann Wechsel.
+3. **Speicher nach src/storage**: store.js mit Repositories und Migrationen. Vor dem Wechsel Tests mit Daten aus dem alten Format und simuliertem Abbruch (AGENTS.md). Höchstes Datenrisiko, deshalb erst nach 2.
+4. **Audio-Kern**: Transport und Mixer aus player/engine.js und audio.js nach src/audio, Metronom-Zeitplanung nach src/audio mit tests/audio.
+5. **KI-Schicht**: nn.js und beatnn-worker.js nach src/ai (ModelManager mit Quelle, Version, Lizenz, Prüfsumme; Worker mit Abbruch und Fortschritt).
+6. **Oberfläche**: Views nach src/features und src/ui, zuletzt, weil sie von allem abhängen. Stem-Modell nur nach gesonderter Prüfung (Lizenz, Laufzeit, Speicher).
+
+## Erledigt
+- Gerüst auf aktuellen main-Stand übertragen, check-Skript um alte Tests erweitert.
+- Schritt 1: Bundle-Pipeline (Vite → build/bundle/core.js → dist/pwa/bundle, im SW-Cache, im Workflow). grid.js nutzt isDownbeat. Zusatztests für gridLines mit Auftakt.
+
+## Technische Schulden
+- Das Grid kennt keine Taktart (fest 4 Schläge). shiftGrid und fitConst rechnen ebenfalls mit 4. Für 3/4 oder 6/8 braucht meta einen Wert beatsPerBar.
+- Offline-Neustart mit dem neuen Bundle ist nur über die SW-Dateiliste geprüft, nicht im Browser (e2e deaktiviert/ignoriert den Service Worker nicht ausdrücklich). Gerätetest auf iPhone und Android steht aus.
+- Die Python-Build-Schritte setzen jetzt npm voraus (README „ohne npm“ ist überholt).
+- e2e gehört nicht zu `npm run check` (braucht Chromium) und ist nicht in check.yml.
+- Playwright-freier e2e-Server ist eigener Code, keine Standardbibliothek.
+- Die leeren Zielordner in src/ sind in Git unsichtbar, bis sie Dateien enthalten.

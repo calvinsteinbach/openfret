@@ -3,6 +3,7 @@ Alles läuft im Browser, Daten bleiben auf dem Gerät. Pfade sind relativ, damit
 import json, os, re, shutil, subprocess
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PUB, OUT = os.path.join(ROOT, 'public'), os.path.join(ROOT, 'dist', 'pwa')
+BUNDLE = os.path.join(ROOT, 'build', 'bundle')
 
 def module_files(root):
     """Alle Module der App: die JS-Dateien im Hauptordner (ohne Service Worker, PDF und Worker) und in Unterordnern."""
@@ -18,6 +19,9 @@ def module_files(root):
 def main():
     if os.path.isdir(OUT): shutil.rmtree(OUT)
     shutil.copytree(PUB, OUT)
+    # TypeScript-Bundle aus src/ (npm run bundle). Ohne Bundle startet die App nicht, deshalb bricht der Build ab.
+    if not os.path.isfile(os.path.join(BUNDLE, 'core.js')): raise SystemExit('build/bundle/core.js fehlt: erst "npm run bundle" ausführen (oder "npm run build")')
+    shutil.copytree(BUNDLE, os.path.join(OUT, 'bundle'))
     html = open(os.path.join(OUT, 'index.html'), encoding='utf-8').read()
     ver = build_number() or re.search(r'style\.css\?v=(\d+)', html).group(1)
     # Versionsnummer automatisch: Cache-Nummer ?v=N und angezeigte Version 1.0.N
