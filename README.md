@@ -1,3 +1,5 @@
+[Projektstruktur und lokaler Start](docs/ARCHITEKTUR.md) · [Agentenregeln](AGENTS.md)
+
 <img width="1280" height="640" alt="OpenFret Social Preview" src="public/og.png" />
 
 # OpenFret
