@@ -7268,6 +7268,13 @@ function createTunerView({ audio }) {
 			e.preventDefault();
 			setTuning(f());
 		};
+		const root = document.documentElement;
+		root.classList.add("of-noscroll");
+		const noMove = (e) => {
+			if (e.cancelable && e.touches.length < 2) e.preventDefault();
+		};
+		document.addEventListener("touchmove", noMove, { passive: false });
+		window.scrollTo(0, 0);
 		sizePedal();
 		window.addEventListener("resize", sizePedal);
 		window.visualViewport?.addEventListener("resize", sizePedal);
@@ -7288,6 +7295,8 @@ function createTunerView({ audio }) {
 			tuner?.stop();
 			tuner = null;
 			cancelAnimationFrame(sAnim);
+			root.classList.remove("of-noscroll");
+			document.removeEventListener("touchmove", noMove);
 			window.removeEventListener("resize", sizePedal);
 			window.visualViewport?.removeEventListener("resize", sizePedal);
 			keepAwake(false);
