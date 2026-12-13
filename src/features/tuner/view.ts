@@ -179,6 +179,7 @@ export function createTunerView({ audio }: TunerViewDeps) {
       const pd = $opt("#pd");
       const tn = $opt("#tn");
       if (!pd || !tn) return;
+      pd.style.transform = "";
       const vh = window.visualViewport?.height ?? window.innerHeight;
       const top = pd.getBoundingClientRect().top + window.scrollY;
       const below =
@@ -192,6 +193,12 @@ export function createTunerView({ audio }: TunerViewDeps) {
       pd.style.width = Math.floor(w) + "px";
       // Höhe übrig: Pedal (Display) strecken statt Leerraum darunter
       extra = extraFor(Math.floor(w), h);
+      // Pedal mittig zwischen Überschrift und Tab-Leiste: den Raum bis zur Leiste gleich auf oben und unten verteilen
+      const tabsTop =
+        document.querySelector("nav.tabs")?.getBoundingClientRect().top ?? vh;
+      const free =
+        tabsTop - 8 - top + window.scrollY - pedalHeight(Math.floor(w), extra);
+      pd.style.transform = `translateY(${Math.max(0, Math.floor(free / 2))}px)`; // verschiebt nur, vergrößert die Seite nicht
       const ids = {
         kn: "knob",
         vb: "button",
