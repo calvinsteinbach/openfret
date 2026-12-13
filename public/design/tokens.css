@@ -43,6 +43,14 @@
 --os-color-fill-control-selected:light-dark(#ffffff,#636366);
 --os-shadow-control:0 1px 3px rgba(0,0,0,.12);
 --os-shadow-card:0 1px 2px light-dark(rgba(0,0,0,.05),rgba(0,0,0,.3)),0 0 0 .5px light-dark(rgba(0,0,0,.04),rgba(255,255,255,.05));
+--os-color-bg-bar:light-dark(rgba(242,242,247,.82),rgba(28,28,30,.82));
+--os-color-bg-toast:light-dark(rgba(28,28,30,.94),rgba(242,242,247,.96));
+--os-color-text-on-toast:light-dark(#ffffff,#000000);
+--os-color-fill-on-toast:light-dark(rgba(255,255,255,.18),rgba(0,0,0,.1));
+--os-color-scrim:rgba(0,0,0,.32);
+--os-color-switch-knob:#ffffff;
+--os-shadow-knob:0 2px 4px rgba(0,0,0,.25);
+--os-shadow-floating:0 10px 30px -10px rgba(0,0,0,.5);
 --os-accent-700:#323981;
 --os-accent-600:#4c55bc;
 --os-accent-500:#616dd0;
