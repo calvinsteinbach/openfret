@@ -5928,6 +5928,77 @@ function pickGoal(midi, notes, target) {
 }
 /** Abweichung in Cent, auf ±50 begrenzt. */
 var centsFrom = (midi, goal) => Math.max(-50, Math.min(50, (midi - goal) * 100));
+// src/features/tuner/led.ts
+/** LED-Zeichner und Punktmatrix-Zeichensatz für die Stimmgerät-Anzeige im Retro-Stil. */
+/** Großbuchstaben A bis H als 5 mal 7 Punkte, Zeilen durch Leerzeichen getrennt (H ist die deutsche Note). */
+var LETTERS = {
+	A: "01110 10001 10001 11111 10001 10001 10001",
+	B: "11110 10001 10001 11110 10001 10001 11110",
+	C: "01110 10001 10000 10000 10000 10001 01110",
+	D: "11110 10001 10001 10001 10001 10001 11110",
+	E: "11111 10000 10000 11110 10000 10000 11111",
+	F: "11111 10000 10000 11110 10000 10000 10000",
+	G: "01110 10001 10000 10111 10001 10001 01110",
+	H: "10001 10001 10001 11111 10001 10001 10001",
+	"-": "00000 00000 00000 01110 00000 00000 00000"
+};
+var ACCIDENTALS = {
+	"#": "01010 11111 01010 11111 01010",
+	b: "10000 10000 11100 10010 11100"
+};
+var DIGITS = {
+	"0": "111 101 101 101 111",
+	"1": "010 110 010 010 111",
+	"2": "111 001 111 100 111",
+	"3": "111 001 111 001 111",
+	"4": "101 101 111 001 001",
+	"5": "111 100 111 001 111",
+	"6": "111 100 111 101 111",
+	"7": "111 001 001 001 001",
+	"8": "111 101 111 101 111",
+	"9": "111 101 111 001 111"
+};
+/** Die leuchtenden Punkte eines Zeichens als [Spalte, Zeile]. */
+function glyphDots(glyph) {
+	const out = [];
+	(glyph ?? "").split(" ").forEach((row, r) => {
+		[...row].forEach((v, c) => {
+			if (v === "1") out.push([c, r]);
+		});
+	});
+	return out;
+}
+/** Eine LED: dunkel eingelassen, bei Helligkeit > 0 mit Kern und Schein (additiv). */
+function drawLed(g, x, y, r, hue, on) {
+	g.fillStyle = "rgba(255,255,255,.07)";
+	g.beginPath();
+	g.arc(x, y, r, 0, Math.PI * 2);
+	g.fill();
+	if (on <= .02) return;
+	const a = Math.min(1, on);
+	g.fillStyle = `hsla(${hue.toFixed(0)},95%,${55 + 10 * a}%,${(.35 + .65 * a).toFixed(3)})`;
+	g.beginPath();
+	g.arc(x, y, r, 0, Math.PI * 2);
+	g.fill();
+	g.globalCompositeOperation = "lighter";
+	const gr = g.createRadialGradient(x, y, 0, x, y, r * 2.5);
+	gr.addColorStop(0, `hsla(${hue.toFixed(0)},100%,60%,${(.38 * a).toFixed(3)})`);
+	gr.addColorStop(1, `hsla(${hue.toFixed(0)},100%,60%,0)`);
+	g.fillStyle = gr;
+	g.beginPath();
+	g.arc(x, y, r * 2.5, 0, Math.PI * 2);
+	g.fill();
+	g.globalCompositeOperation = "source-over";
+}
+/** Farbton einer LED an der Stelle cents der Skala: grün in der Mitte, Bernstein, Rot außen. */
+function ledHue(cents) {
+	const a = Math.abs(cents);
+	if (a < 6) return 135;
+	if (a < 20) return 135 - (a - 6) / 14 * 90;
+	return Math.max(4, 45 - (a - 20) / 30 * 41);
+}
+/** Helligkeit einer LED an Position pos (in LED-Schritten), wenn die Marke bei at steht: weiche Verteilung auf Nachbarn. */
+var spread = (pos, at) => Math.max(0, 1 - Math.abs(pos - at));
 // src/features/tuner/motion.ts
 /** Feder mit Dämpfung (leichtes Überschwingen). Rechnet in kleinen Schritten, damit lange Bildpausen nichts sprengen. */
 function springStep(s, target, dt, stiffness = 190, damping = 17) {
@@ -5941,24 +6012,25 @@ function springStep(s, target, dt, stiffness = 190, damping = 17) {
 /** Weich auf einen Wert zulaufen, unabhängig von der Bildrate. */
 var approach = (x, target, rate, dt) => x + (target - x) * (1 - Math.exp(-rate * dt));
 var clamp$1 = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-var lerp = (a, b, t) => a + (b - a) * t;
-/** Farbton (HSL) zur Abweichung: grün bis 5 Cent, über Gelb bei 20 Cent nach Rot ab 45 Cent. */
-function tuneHue(cents) {
-	const a = Math.abs(cents);
-	if (a <= 5) return 135;
-	if (a <= 20) return lerp(135, 48, (a - 5) / 15);
-	return lerp(48, 2, clamp$1((a - 20) / 25, 0, 1));
-}
-var tuneColor = (cents, alpha = 1, light = 58) => `hsla(${tuneHue(cents).toFixed(0)},92%,${light}%,${alpha.toFixed(3)})`;
 // src/features/tuner/scene-poly.ts
 /**
-* Polyphon-Szene, bewusst ruhig: je Saite eine dünne senkrechte Skala mit Strichen alle 10 Cent und einer grünen
-* Mitte. Ein Marker gleitet nach oben (zu hoch) oder unten (zu tief). Ist die Saite gestimmt, füllt sich ihre Spalte grün.
+* Polyphon-Szene im Retro-LED-Stil: je Saite eine senkrechte LED-Säule von -50 bis +50 Cent mit Lampe oben.
+* Die Marke gleitet weich zwischen den LEDs, der Weg von der Mitte leuchtet matt. Beim Einschalten läuft ein Licht
+* durch alle Säulen, im Leerlauf wandert ein Scanner. Sind alle Saiten gestimmt, läuft eine Lichtwelle über die Lampen.
 */
+var ROWS = 15;
+var MID$1 = 7;
+var STEP$1 = 50 / MID$1;
 function createPolyScene() {
 	let cols = [];
+	let time = 0;
+	let boot = 0;
+	let wave = -1;
+	let allOk = false;
 	return {
 		update(dt, input, ok) {
+			time += dt;
+			boot = Math.min(2, boot + dt / 1.2);
 			while (cols.length < input.length) cols.push({
 				pos: {
 					x: 0,
@@ -5969,6 +6041,7 @@ function createPolyScene() {
 				wasLive: false
 			});
 			if (cols.length > input.length) cols = cols.slice(0, input.length);
+			let all = input.length > 0;
 			input.forEach((inp, i) => {
 				const c = cols[i];
 				if (!c) return;
@@ -5977,68 +6050,52 @@ function createPolyScene() {
 						c.pos.x = inp.cents;
 						c.pos.v = 0;
 					}
-					springStep(c.pos, clamp$1(inp.cents, -60, 60), dt, 170, 24);
+					springStep(c.pos, clamp$1(inp.cents, -60, 60), dt, 200, 28);
 				}
 				c.wasLive = inp.live;
-				const target = inp.live ? clamp$1(1 - inp.age / 1500, .35, 1) : 0;
-				c.level = approach(c.level, target, target > c.level ? 20 : 3, dt);
-				c.ok = approach(c.ok, inp.live && ok[i] === true ? 1 : 0, 9, dt);
+				const target = inp.live ? clamp$1(1 - inp.age / 1500, .4, 1) : 0;
+				c.level = approach(c.level, target, target > c.level ? 22 : 3, dt);
+				const isOk = inp.live && ok[i] === true;
+				c.ok = approach(c.ok, isOk ? 1 : 0, 10, dt);
+				if (!isOk) all = false;
 			});
+			if (all && !allOk) wave = 0;
+			allOk = all;
+			if (wave >= 0) {
+				wave += dt * 2.2;
+				if (wave > 1.6) wave = -1;
+			}
 		},
 		draw(g, w, h) {
 			g.clearRect(0, 0, w, h);
-			g.lineCap = "round";
-			const cw = w / Math.max(1, cols.length);
-			const top = 22;
-			const bot = h - 22;
-			const mid = (top + bot) / 2;
-			const half = (bot - top) / 2;
+			const n = Math.max(1, cols.length);
+			const cw = w / n;
+			const top = h * .2;
+			const pitch = (h - 14 - top) / 14;
+			const r = Math.min(pitch * .34, cw * .14);
 			cols.forEach((c, i) => {
 				const x = (i + .5) * cw;
-				g.fillStyle = `hsla(140,70%,50%,${.04 + .2 * c.ok})`;
-				g.beginPath();
-				g.roundRect(x - cw / 2 + 4, 6, cw - 8, h - 12, 14);
-				g.fill();
-				g.strokeStyle = "rgba(255,255,255,.16)";
-				g.lineWidth = 1.5;
-				g.beginPath();
-				g.moveTo(x, top);
-				g.lineTo(x, bot);
-				g.stroke();
-				for (let t = -50; t <= 50; t += 10) {
-					const y = mid - t / 50 * half;
-					const len = t === 0 ? 11 : t % 50 === 0 ? 8 : 4;
-					g.strokeStyle = t === 0 ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.2)";
-					g.beginPath();
-					g.moveTo(x - len, y);
-					g.lineTo(x + len, y);
-					g.stroke();
-				}
-				const zh = .1 * half;
-				g.strokeStyle = `hsla(140,80%,58%,${.35 + .65 * c.ok})`;
-				g.lineWidth = 3;
-				g.beginPath();
-				g.moveTo(x, mid - zh);
-				g.lineTo(x, mid + zh);
-				g.stroke();
-				if (c.level > .02) {
-					const y = mid - clamp$1(c.pos.x, -55, 55) / 50 * half;
-					const r = 8 + 2 * c.ok;
-					g.globalAlpha = c.level;
-					g.fillStyle = tuneColor(c.pos.x, 1, 60);
-					g.beginPath();
-					g.arc(x, y, r, 0, Math.PI * 2);
-					g.fill();
-					if (c.ok > .5) {
-						g.strokeStyle = "rgba(10,25,14,.9)";
-						g.lineWidth = 2.2;
-						g.beginPath();
-						g.moveTo(x - 3.5, y);
-						g.lineTo(x - 1, y + 3);
-						g.lineTo(x + 4, y - 3);
-						g.stroke();
+				const live = c.level > .03;
+				const at = MID$1 - clamp$1(c.pos.x, -55, 55) / STEP$1;
+				const hueNow = c.ok > .5 ? 135 : ledHue(c.pos.x);
+				const lampOn = Math.max(c.ok, live ? .35 * c.level : 0, wave >= 0 ? Math.max(0, 1 - Math.abs(i / n - (wave - .3)) * 5) : 0);
+				drawLed(g, x, h * .09, r * 1.7, c.ok > .5 || wave >= 0 ? 135 : 45, lampOn);
+				for (let k = 0; k < ROWS; k++) {
+					const cents = (MID$1 - k) * STEP$1;
+					let on = 0;
+					if (live) {
+						on = spread(k, at) * c.level;
+						if (k >= Math.min(MID$1, at) && k <= Math.max(MID$1, at)) on = Math.max(on, .18 * c.level);
+						if (c.ok > .01 && Math.abs(cents) < 8) on = Math.max(on, c.ok * (.75 + .25 * Math.sin(time * 9 + i)));
+					} else if (boot < 1.6) {
+						const t = boot * 1.3 - i * .12;
+						on = Math.max(0, 1 - Math.abs(1 - k / 14 - t) * 6);
+					} else {
+						const s = (Math.sin(time * 1.1 + i * .5) * .5 + .5) * 14;
+						on = .35 * spread(k, s);
 					}
-					g.globalAlpha = 1;
+					const big = k === MID$1 ? 1.25 : 1;
+					drawLed(g, x, top + k * pitch, r * big, hueNow === 135 && c.ok > .5 ? 135 : ledHue(cents), on);
 				}
 			});
 		}
@@ -6046,10 +6103,14 @@ function createPolyScene() {
 }
 // src/features/tuner/scene-single.ts
 /**
-* Szene des chromatischen Stimmgeräts, nach dem Vorbild klarer Tuner-Apps: oben der große Notenname, darunter die
-* Abweichung in Cent, unten eine waagerechte Skala mit gleitendem Marker. Bei gestimmtem Ton färbt sich alles grün.
-* Der Strobe-Modus zeigt ein Streifenband, das nach links oder rechts läuft und bei gestimmtem Ton stehen bleibt.
+* Chromatisches Stimmgerät im Retro-LED-Stil: Der Notenname erscheint als Punktmatrix, darunter läuft eine LED-Zeile
+* von -50 bis +50 Cent. Die Marke gleitet weich zwischen den LEDs, dahinter leuchtet der Weg von der Mitte matt nach.
+* Beim Einschalten läuft ein Lichtstreifen über die Zeile, im Leerlauf wandert ein Scanner. Der Strobe-Modus zeigt zwei
+* gegenläufige LED-Ketten, die bei gestimmtem Ton stehen bleiben und grün werden.
 */
+var N = 41;
+var MID = 20;
+var STEP = 2.5;
 function createSingleScene() {
 	const pos = {
 		x: 0,
@@ -6058,8 +6119,12 @@ function createSingleScene() {
 	let lvl = 0;
 	let okAmt = 0;
 	let wasPresent = false;
+	let time = 0;
+	let boot = 0;
 	let phase = 0;
 	let speed = 0;
+	let flash = 0;
+	let wasOk = false;
 	let input = {
 		note: null,
 		cents: 0,
@@ -6070,112 +6135,136 @@ function createSingleScene() {
 	};
 	let shown = null;
 	return {
-		heightFor: (w) => Math.round(Math.min(340, w * .82)),
+		heightFor: (w) => Math.round(Math.min(380, w * .9)),
 		update(dt, inp) {
 			input = inp;
+			time += dt;
+			boot = Math.min(1.4, boot + dt / 1.1);
 			if (inp.note) shown = inp.note;
 			if (inp.present) {
 				if (!wasPresent) {
 					pos.x = inp.cents;
 					pos.v = 0;
 				}
-				springStep(pos, inp.cents, dt, 200, 26);
+				springStep(pos, inp.cents, dt, 260, 30);
 			}
 			wasPresent = inp.present;
-			lvl = approach(lvl, inp.present ? 1 : 0, inp.present ? 18 : 2.5, dt);
+			lvl = approach(lvl, inp.present ? 1 : 0, inp.present ? 20 : 3, dt);
 			const ok = inp.present && inp.ok;
-			okAmt = approach(okAmt, ok ? 1 : 0, 8, dt);
-			const want = ok ? 0 : clamp$1(inp.cents, -50, 50) * 1.6;
-			speed = approach(speed, inp.present ? want : 0, 6, dt);
+			okAmt = approach(okAmt, ok ? 1 : 0, 10, dt);
+			if (ok && !wasOk) flash = 1;
+			wasOk = ok;
+			flash = Math.max(0, flash - dt * 2.2);
+			const want = ok ? 0 : clamp$1(inp.cents, -50, 50) * .55;
+			speed = approach(speed, inp.present ? want : 0, 7, dt);
 			phase += speed * dt;
 		},
 		draw(g, w, h) {
 			g.clearRect(0, 0, w, h);
-			g.lineCap = "round";
-			g.textAlign = "center";
-			const cents = pos.x;
 			const cx = w / 2;
-			const col = (a = 1) => okAmt > .5 ? `hsla(140,80%,60%,${a})` : `rgba(255,255,255,${a})`;
-			if (okAmt > .01) {
-				const gr = g.createRadialGradient(cx, h * .4, 0, cx, h * .4, w * .6);
-				gr.addColorStop(0, `hsla(140,80%,50%,${.22 * okAmt})`);
-				gr.addColorStop(1, "hsla(140,80%,50%,0)");
-				g.fillStyle = gr;
-				g.fillRect(0, 0, w, h);
-			}
-			const fs = h * .4;
-			const baseY = h * .42;
-			g.textBaseline = "alphabetic";
-			if (shown) {
-				g.globalAlpha = .25 + .75 * lvl;
-				g.font = `700 ${Math.round(fs)}px system-ui,sans-serif`;
-				g.fillStyle = col();
-				g.fillText(shown.letter, cx, baseY);
-				const lw = g.measureText(shown.letter).width;
-				g.font = `600 ${Math.round(fs * .34)}px system-ui,sans-serif`;
-				if (shown.acc) g.fillText(shown.acc === "#" ? "♯" : "♭", cx + lw / 2 + fs * .18, baseY - fs * .55);
-				g.fillStyle = col(.6);
-				g.fillText(String(shown.octave), cx + lw / 2 + fs * .16, baseY);
-				g.globalAlpha = 1;
-			} else {
-				g.fillStyle = "rgba(255,255,255,.22)";
-				g.font = `700 ${Math.round(fs)}px system-ui,sans-serif`;
-				g.fillText("–", cx, baseY);
-			}
-			const rc = Math.round(clamp$1(input.cents, -99, 99));
-			g.font = `600 ${Math.round(h * .075)}px system-ui,sans-serif`;
-			g.fillStyle = col(.75 * lvl + .001);
-			g.fillText(okAmt > .5 ? "gestimmt" : `${rc > 0 ? "+" : ""}${rc} Cent`, cx, baseY + h * .14);
-			const x0 = w * .08;
-			const x1 = w * .92;
-			const X = (c) => cx + clamp$1(c, -55, 55) / 50 * ((x1 - x0) / 2);
-			const my = h * .82;
-			if (input.strobe) {
-				const bh = h * .13;
-				g.save();
+			const cents = pos.x;
+			const live = lvl > .03;
+			const okHue = 135;
+			const hueNow = okAmt > .5 ? okHue : ledHue(cents);
+			const ly = h * .075;
+			const lr = Math.max(4, w * .014);
+			const flat = live && cents < -5.5 ? 1 : 0;
+			const sharp = live && cents > 5.5 ? 1 : 0;
+			const tri = (x, dir, on, hue) => {
+				const s = lr * 1.9;
+				g.fillStyle = on > 0 ? `hsla(${hue},95%,60%,${.4 + .6 * on})` : "rgba(255,255,255,.08)";
 				g.beginPath();
-				g.roundRect(x0, my - bh / 2, x1 - x0, bh, bh / 2);
-				g.clip();
-				g.fillStyle = "rgba(255,255,255,.07)";
-				g.fillRect(x0, my - bh / 2, x1 - x0, bh);
-				const sp = 22;
-				g.fillStyle = tuneColor(cents, (.15 + .8 * lvl) * (okAmt > .5 ? 1 : .9), 58);
-				const off = (phase % sp + sp) % sp;
-				for (let x = x0 - sp + off; x < x1; x += sp) g.fillRect(x, my - bh / 2, sp / 2, bh);
-				g.restore();
-				g.strokeStyle = "rgba(255,255,255,.6)";
-				g.lineWidth = 2;
-				g.beginPath();
-				g.moveTo(cx, my - bh / 2 - 7);
-				g.lineTo(cx, my + bh / 2 + 7);
-				g.stroke();
-			} else {
-				g.fillStyle = `hsla(140,80%,55%,${.14 + .3 * okAmt})`;
-				g.beginPath();
-				g.roundRect(X(-5), my - 18, X(5) - X(-5), 36, 10);
+				g.moveTo(x + dir * s, ly);
+				g.lineTo(x - dir * s * .6, ly - s * .8);
+				g.lineTo(x - dir * s * .6, ly + s * .8);
+				g.closePath();
 				g.fill();
-				for (let c = -50; c <= 50; c += 5) {
-					const len = c === 0 ? 14 : c % 10 === 0 ? 9 : 5;
-					g.strokeStyle = c === 0 ? "rgba(255,255,255,.6)" : "rgba(255,255,255,.22)";
-					g.lineWidth = c === 0 ? 2.5 : 1.5;
-					g.beginPath();
-					g.moveTo(X(c), my - len);
-					g.lineTo(X(c), my + len);
-					g.stroke();
+				if (on > 0) {
+					g.globalCompositeOperation = "lighter";
+					const gr = g.createRadialGradient(x, ly, 0, x, ly, s * 2.2);
+					gr.addColorStop(0, `hsla(${hue},100%,60%,${.35 * on})`);
+					gr.addColorStop(1, `hsla(${hue},100%,60%,0)`);
+					g.fillStyle = gr;
+					g.fillRect(x - s * 2.2, ly - s * 2.2, s * 4.4, s * 4.4);
+					g.globalCompositeOperation = "source-over";
 				}
-				g.fillStyle = "rgba(255,255,255,.4)";
-				g.font = `600 ${Math.round(h * .06)}px system-ui,sans-serif`;
-				g.textBaseline = "middle";
-				g.fillText("♭", x0 - 2, my + 30);
-				g.fillText("♯", x1 + 2, my + 30);
-				if (lvl > .02) {
-					g.globalAlpha = lvl;
-					g.fillStyle = tuneColor(cents, 1, 60);
-					g.beginPath();
-					g.roundRect(X(cents) - 4, my - 26, 8, 52, 4);
-					g.fill();
-					g.globalAlpha = 1;
+			};
+			tri(w * .12, -1, flat, ledHue(cents));
+			tri(w * .88, 1, sharp, ledHue(cents));
+			drawLed(g, cx, ly, lr * 1.5, okHue, Math.max(okAmt, flash) * (.85 + .15 * Math.sin(time * 14)));
+			g.fillStyle = "rgba(255,255,255,.3)";
+			g.font = `600 ${Math.round(w * .028)}px ui-monospace,monospace`;
+			g.textAlign = "center";
+			g.textBaseline = "middle";
+			g.fillText("IN TUNE", cx, ly + lr * 3.6);
+			const p = w * .062;
+			const x0 = cx - 4.7 * p;
+			const y0 = h * .17;
+			const r = p * .4;
+			const lit = (v) => v * (.25 + .75 * lvl);
+			const letter = shown?.letter ?? "-";
+			const all = (cols, rows, fn, ox, oy, pp, rr, hue) => {
+				for (let rowI = 0; rowI < rows; rowI++) for (let c = 0; c < cols; c++) drawLed(g, ox + c * pp, oy + rowI * pp, rr, hue, fn(c, rowI));
+			};
+			const dots = new Set(glyphDots(LETTERS[shown && live ? letter : "-"]).map(([c, rr]) => `${c},${rr}`));
+			const bootGlyph = boot < 1;
+			all(5, 7, (c, rr) => dots.has(`${c},${rr}`) ? lit(shown && live ? 1 : .4) : bootGlyph && c / 5 < boot - .1 && c / 5 > boot - .4 ? .5 : 0, x0, y0, p, r, hueNow);
+			if (shown && live) {
+				const q = p * .62;
+				if (shown.acc) {
+					const ad = new Set(glyphDots(ACCIDENTALS[shown.acc]).map(([c, rr]) => `${c},${rr}`));
+					all(5, 5, (c, rr) => ad.has(`${c},${rr}`) ? lit(1) : 0, x0 + 5.8 * p, y0, q, q * .4, hueNow);
 				}
+				const dd = new Set(glyphDots(DIGITS[String(clamp$1(shown.octave, 0, 9))]).map(([c, rr]) => `${c},${rr}`));
+				all(3, 5, (c, rr) => dd.has(`${c},${rr}`) ? lit(.8) : 0, x0 + 5.8 * p, y0 + 4.2 * p, q, q * .4, hueNow);
+			}
+			g.font = `700 ${Math.round(w * .04)}px ui-monospace,monospace`;
+			g.textBaseline = "alphabetic";
+			const rc = Math.round(clamp$1(input.cents, -99, 99));
+			g.fillStyle = live ? `hsla(${hueNow},90%,62%,${.55 + .4 * lvl})` : "rgba(255,255,255,.2)";
+			g.fillText(live ? `${rc > 0 ? "+" : ""}${rc} CENT` : "-- CENT", cx, h * .77);
+			const mx0 = w * .06;
+			const mw = w * .88;
+			const pitch = mw / 40;
+			const mr = Math.max(3, pitch * .4);
+			const my = h * .88;
+			const at = MID + clamp$1(cents, -55, 55) / STEP;
+			if (input.strobe) {
+				for (let row = 0; row < 2; row++) {
+					const dir = row === 0 ? 1 : -1;
+					const per = row === 0 ? 4 : 3;
+					const off = phase * dir * (row === 0 ? 1 : 1.5);
+					for (let i = 0; i < N; i++) {
+						const k = ((i + off) % per + per) % per;
+						const on = k < 1 ? 1 : k < 2 ? .35 : 0;
+						drawLed(g, mx0 + i * pitch, my - mr * 1.8 + row * mr * 3.6, mr, hueNow, live ? on * lvl : 0);
+					}
+				}
+				drawLed(g, cx, my - mr * 5, mr * 1.1, okHue, okAmt);
+			} else for (let i = 0; i < N; i++) {
+				const c = (i - MID) * STEP;
+				let on = 0;
+				if (live) {
+					on = spread(i, at) * lvl;
+					if (i >= Math.min(MID, at) && i <= Math.max(MID, at)) on = Math.max(on, .2 * lvl);
+					if (okAmt > .01 && Math.abs(c) < 6) on = Math.max(on, okAmt * (.7 + .3 * Math.sin(time * 10)));
+				} else if (boot < 1.3) on = Math.max(0, 1 - Math.abs(i / 40 - boot * 1.1 + .05) * 9);
+				else {
+					const s = (Math.sin(time * 1.3) * .5 + .5) * 40;
+					on = .5 * spread(i, s) + .12 * spread(i, s + (Math.cos(time * 1.3) > 0 ? -1 : 1));
+				}
+				const markBig = i % 4 === 0 ? 1.18 : 1;
+				drawLed(g, mx0 + i * pitch, my, mr * markBig, live && okAmt > .5 ? okHue : ledHue(c), on);
+			}
+			if (!input.strobe) {
+				g.fillStyle = "rgba(255,255,255,.35)";
+				g.font = `600 ${Math.round(w * .03)}px ui-monospace,monospace`;
+				g.textAlign = "left";
+				g.fillText("-50", mx0 - 2, my + mr * 4.8);
+				g.textAlign = "center";
+				g.fillText("0", cx, my + mr * 4.8);
+				g.textAlign = "right";
+				g.fillText("+50", mx0 + mw + 2, my + mr * 4.8);
 			}
 		}
 	};
@@ -6247,7 +6336,7 @@ function createTunerView({ audio }) {
 		const drawMatrix = (dt) => {
 			const cv = $opt("#pcv");
 			if (!cv) return;
-			const f = fitCanvas(cv, (w) => Math.round(Math.min(230, Math.max(180, w * .55))));
+			const f = fitCanvas(cv, (w) => Math.round(Math.min(300, Math.max(230, w * .7))));
 			if (!f) return;
 			const py = $opt("#py");
 			if (py) {
